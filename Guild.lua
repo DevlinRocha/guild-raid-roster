@@ -1,0 +1,61 @@
+local _, ns = ...
+local Guild = {}
+ns.Guild = Guild
+
+local function visible(value)
+    if not issecretvalue or not issecretvalue(value) then return value end
+end
+
+function Guild.Identity()
+    if not IsInGuild() then return "personal", nil, nil end
+    local name = visible(GetGuildInfo("player"))
+    if not name then return nil end
+    local faction = visible(UnitFactionGroup("player")) or ""
+    local fallback = ("guild:%s:%s"):format(faction, name:lower())
+    local club = C_Club and C_Club.GetGuildClubId and visible(C_Club.GetGuildClubId())
+    local key = club and club ~= 0 and "club:" .. tostring(club) or fallback
+    return key, name, fallback
+end
+
+function Guild.Request()
+    if not IsInGuild() then return end
+    if C_GuildInfo and C_GuildInfo.GuildRoster then
+        C_GuildInfo.GuildRoster()
+    elseif GuildRoster then
+        GuildRoster()
+    end
+end
+
+function Guild.Read(scope)
+    local count = visible(GetNumGuildMembers()) or 0
+    if count == 0 then return end
+    local members, byId = {}, {}
+    local onlineCount = 0
+    for index = 1, count do
+        local fullName, rank, _, level, _, _, _, _, online, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(index)
+        fullName = visible(fullName)
+        if fullName and fullName ~= "" then
+            local name = Ambiguate(fullName, "short") or fullName
+            local nameId = "name:" .. fullName:lower()
+            local id = visible(guid)
+            -- Keep any records created while the roster was missing GUIDs.
+            if not id or id == "" or scope.people[nameId] then id = nameId end
+            if not byId[id] then
+                level = visible(level)
+                local member = {
+                    id = id, name = name, class = visible(class), level = level and level > 0 and level or nil,
+                    rank = visible(rank), online = visible(online) == true,
+                }
+                members[#members + 1] = member
+                byId[id] = member
+                if member.online then onlineCount = onlineCount + 1 end
+                if scope.people[id] then ns.Plans.SavePerson(scope, member) end
+            end
+        end
+    end
+    table.sort(members, function(left, right)
+        if left.name == right.name then return left.id < right.id end
+        return left.name:lower() < right.name:lower()
+    end)
+    return members, byId, onlineCount
+end

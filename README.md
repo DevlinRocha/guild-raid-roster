@@ -1,0 +1,35 @@
+# Guild Raid Roster for World of Warcraft: Forever
+
+Guild Raid Roster is an in-game guild raid planner for Forever client interface `16001`. It uses WoW's guild roster, class colors, icons, tooltips, and context menus. It has no addon or website dependencies.
+
+## Getting started
+
+1. Keep the `GuildRaidRoster` folder in `_forever_/Interface/AddOns` and enable **Guild Raid Roster** in the character select AddOns menu. If the game was open when the addon was installed, restart the client so it discovers the new addon.
+2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Select **New plan** and choose 10, 20, or 40 players.
+3. Search the guild list by character or class, filter it by role or online status, and drag players into groups. Click a character to edit their main spec, off-spec, and roles, or to move them using the menu. Once a player is assigned, the menu can switch their planned spec for that raid.
+4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Dropping a new guild member on an occupied raid slot benches the previous occupant. Use **+ Guest** to add someone outside the guild.
+5. Use the plan selector to switch rosters. The **Plan** menu lets you rename, resize, duplicate, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
+
+Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. Use **Copy as text** to share an arrangement with another officer.
+
+## Keyboard shortcut
+
+Ctrl+J opens the planner if the shortcut is free when the addon first checks your current binding set. To change or clear it, use **Esc → Options → Keybindings → Guild Raid Roster** or **Esc → Options → AddOns → Guild Raid Roster**. Both menus edit the same WoW binding.
+
+## Guild data and coverage
+
+The guild API supplies character names, classes, levels, ranks, and online status. Record main and off-spec manually. A spec suggests a default role, and you can override it for hybrid or unusual builds. Open an assigned player's tooltip to see both saved specs and the one planned for that raid.
+
+The Composition panel counts players in active raid groups. Coverage estimates potential providers for selected buffs, debuffs, and utility from their classes, levels, and planned specs. **Check** means the ability may depend on a talent, other training, or an unknown level. **Set spec** means a relevant character needs a spec assignment. Hover effects for provider names, party coverage, and stacking notes. The catalog follows [Blizzard's Forever class notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696).
+
+## Code layout
+
+| Path | Responsibility |
+| --- | --- |
+| `GuildRaidRoster.toc`, `Core.lua` | Load order, saved variables, events, and slash commands |
+| `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
+| `Guild.lua` | Guild identity, roster requests, and member snapshots |
+| `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
+| `Model/Plans.lua`, `Model/Composition.lua` | Plan operations, export, and composition calculations |
+| `UI/Widgets.lua`, `UI/Dialogs.lua` | Shared controls, lists, tooltips, and dialogs |
+| `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua`, `UI/Window.lua` | Planner panels, layout, and interaction |

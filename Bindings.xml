@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="GUILDRAIDROSTER_TOGGLE" category="BINDING_HEADER_GUILDRAIDROSTER">
+        GuildRaidRoster_Toggle();
+    </Binding>
+</Bindings>
