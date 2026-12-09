@@ -54,8 +54,12 @@ function Guild.Read(scope)
         end
     end
     table.sort(members, function(left, right)
-        if left.name == right.name then return left.id < right.id end
-        return left.name:lower() < right.name:lower()
+        local leftLevel, rightLevel = left.level or 0, right.level or 0
+        if leftLevel ~= rightLevel then return leftLevel > rightLevel end
+
+        local leftName, rightName = left.name:lower(), right.name:lower()
+        if leftName ~= rightName then return leftName < rightName end
+        return left.id < right.id
     end)
     return members, byId, onlineCount
 end

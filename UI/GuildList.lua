@@ -1,8 +1,31 @@
 local _, ns = ...
 local W = ns.Widgets
 
-local filters = { { value = "ALL", label = "All roles" } }
-for _, role in ipairs(ns.roleOrder) do filters[#filters + 1] = { value = role, label = ns.roles[role].name } end
+local raidLevel = 60
+local roleFilters = { { value = "ALL", label = "All roles" } }
+for _, role in ipairs(ns.roleOrder) do roleFilters[#roleFilters + 1] = { value = role, label = ns.roles[role].name } end
+
+local function levelLabel(level)
+    return level == "ALL" and "All levels" or "Level " .. level
+end
+
+local function levelFilters(members, selected)
+    local seen = { ALL = true, [raidLevel] = true }
+    local levels = {}
+    local function add(level)
+        if not level or seen[level] then return end
+        seen[level] = true
+        levels[#levels + 1] = level
+    end
+
+    add(selected)
+    for _, member in ipairs(members) do add(member.level) end
+    table.sort(levels, function(left, right) return left > right end)
+
+    local choices = { { value = "ALL", label = levelLabel("ALL") }, { value = raidLevel, label = levelLabel(raidLevel) } }
+    for _, level in ipairs(levels) do choices[#choices + 1] = { value = level, label = levelLabel(level) } end
+    return choices
+end
 
 local function includesRole(person, role)
     if role == "ALL" then return true end
@@ -14,7 +37,7 @@ local function includesText(member, text)
 end
 
 function ns.CreateGuildList(panel, window)
-    local filter, onlineOnly = "ALL", false
+    local roleFilter, levelFilter, onlineOnly = "ALL", "ALL", false
     local title = W.Text(panel, "GameFontNormalLarge", W.colors.gold, "Guild roster")
     title:SetPoint("TOPLEFT", 13, -13)
     title:SetPoint("TOPRIGHT", -68, -13)
@@ -33,20 +56,31 @@ function ns.CreateGuildList(panel, window)
     search:HookScript("OnEditFocusLost", function(self) hint:SetShown(self:GetText() == "") end)
     search:SetScript("OnEnterPressed", search.ClearFocus)
 
-    local roleButton = W.Button(panel, 107, 23, "All roles  v", function(button)
-        W.Choices(button, filters, filter, function(role)
-            filter = role
+    local roleButton = W.Button(panel, 80, 23, "All roles  v", function(button)
+        W.Choices(button, roleFilters, roleFilter, function(role)
+            roleFilter = role
             button:SetText((ns.roles[role] and ns.roles[role].name or "All roles") .. "  v")
             panel:Refresh(true)
         end)
     end)
     roleButton:SetPoint("TOPLEFT", 13, -89)
-    local onlineButton = W.Button(panel, 108, 23, "Online only", function(button)
+    local levelButton = W.Button(panel, 72, 23, levelLabel(levelFilter) .. "  v", function(button)
+        local choices = levelFilters(window.members, levelFilter)
+        W.Choices(button, choices, levelFilter, function(level)
+            levelFilter = level
+            button:SetText(levelLabel(level) .. "  v")
+            panel:Refresh(true)
+        end, #choices > 12 and 260 or nil)
+    end)
+    levelButton:SetPoint("LEFT", roleButton, "RIGHT", 6, 0)
+    local onlineButton = W.Button(panel, 60, 23, "Any status", function(button)
         onlineOnly = not onlineOnly
-        button:SetText(onlineOnly and "Online only: On" or "Online only")
+        button:SetText(onlineOnly and "Online" or "Any status")
+        W.Color(button:GetFontString(), onlineOnly and W.colors.gold or W.colors.cream)
         panel:Refresh(true)
     end)
-    onlineButton:SetPoint("LEFT", roleButton, "RIGHT", 9, 0)
+    onlineButton:SetPoint("LEFT", levelButton, "RIGHT", 6, 0)
+    W.TooltipOn(onlineButton, function(self) W.Tooltip(self, "Show online members only"):Show() end)
     W.Line(panel, 13, 120, 224)
 
     local list = W.ScrollList(panel, 224, 32, 12, function(parent, width, height, index)
@@ -91,7 +125,8 @@ function ns.CreateGuildList(panel, window)
         local matches = {}
         for _, member in ipairs(members) do
             local person = window.scope.people[member.id] or member
-            if (not onlineOnly or member.online) and includesText(member, text) and includesRole(person, filter) then
+            if (levelFilter == "ALL" or member.level == levelFilter) and (not onlineOnly or member.online)
+                and includesText(member, text) and includesRole(person, roleFilter) then
                 matches[#matches + 1] = member
             end
         end
