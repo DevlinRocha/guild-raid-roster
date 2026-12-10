@@ -21,6 +21,12 @@ function W.Fill(frame, layer, r, g, b, alpha)
     return texture
 end
 
+function W.StripeRow(row, index)
+    row.back = row.back or row:CreateTexture(nil, "BACKGROUND")
+    row.back:SetAllPoints(row)
+    row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
+end
+
 function W.Inset(parent)
     return CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
 end
@@ -265,9 +271,7 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow)
                 row:SetHeight(rowHeight)
             else
                 row = createRow(viewport, width, rowHeight)
-                row.back = row.back or row:CreateTexture(nil, "BACKGROUND")
-                row.back:SetAllPoints(row)
-                row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
+                W.StripeRow(row, index)
                 row:EnableMouseWheel(true)
                 row:SetScript("OnMouseWheel", wheel)
                 rows[index] = row

@@ -1,7 +1,10 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
-local groupTop, groupHeight, groupGap = 32, 162, 6
-local benchPageSize, benchColumns = 8, 4
+local groupTop, groupGap, cardInset = 32, 7, W.listInset
+local headerHeight, seatHeight = 22, 27
+local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
+local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
+local benchColumns = 4
 
 local function dropTint(widget)
     widget.dropTint = W.Fill(widget, "OVERLAY", 0.85, 0.65, 0.26, 0.22)
@@ -9,16 +12,17 @@ local function dropTint(widget)
 end
 
 local function newSeat(parent, window)
-    local row = W.PlayerRow(parent, 130, 25, window)
+    local row = W.PlayerRow(parent, 130, seatHeight, window)
+    row.role = W.Text(row)
+    row.role:SetPoint("RIGHT", -seatTextRight, 6)
     row.name:SetFontObject("GameFontHighlightSmall")
     row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", 26, 6)
-    row.name:SetPoint("RIGHT", -45, 6)
-    row.role = W.Text(row)
-    row.role:SetPoint("RIGHT", -6, 6)
+    row.name:SetPoint("LEFT", seatTextLeft, 6)
+    row.name:SetPoint("RIGHT", row.role, "LEFT", -textGap, 0)
     row.detail:ClearAllPoints()
-    row.detail:SetPoint("LEFT", 26, -6)
-    local toggle = W.ToggleButton(row, 33, 12, "Main", function(_, button)
+    row.detail:SetPoint("LEFT", seatTextLeft, -6)
+    row.empty:SetPoint("LEFT", seatTextLeft, 0)
+    local toggle = W.ToggleButton(row, toggleWidth, 12, "Main", function(_, button)
         if not row.playerId then return end
         if button == "RightButton" then
             window:OpenPlayerMenu(row, row.playerId)
@@ -26,7 +30,7 @@ local function newSeat(parent, window)
             window:ToggleOffSpec(row.playerId)
         end
     end)
-    toggle:SetPoint("RIGHT", -4, -6)
+    toggle:SetPoint("RIGHT", -seatTextRight, -6)
     toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     W.TooltipOn(toggle, function(self)
         if row.playerId and not window.drag then
@@ -58,18 +62,31 @@ local function updateSeat(row, window, entry, empty)
         toggle:SetText(choice == "off" and "Off" or "Main")
         toggle:SetSelected(choice == "off")
     end
-    row.detail:SetPoint("RIGHT", hasOffSpec and -40 or -6, -6)
+    local detailInset = seatTextRight + (hasOffSpec and (toggleWidth + textGap) or 0)
+    row.detail:SetPoint("RIGHT", -detailInset, -6)
     row.role:SetShown(person ~= nil)
     W.UpdatePlayerRow(row, entry and entry.id, person, detail, entry and "Unknown character" or empty)
-    row.back:SetColorTexture(0.19, 0.21, 0.25, person and 0.58 or 0.23)
+    row.back:SetAlpha(person and 1 or 0.4)
+end
+
+local function createCardHeader(card, frameType)
+    local header = CreateFrame(frameType, nil, card)
+    header:SetPoint("TOPLEFT", cardInset, -cardInset)
+    header:SetPoint("TOPRIGHT", -cardInset, -cardInset)
+    header:SetHeight(headerHeight)
+    W.Fill(header, "BACKGROUND", 0.22, 0.24, 0.28, 0.52)
+    local divider = header:CreateTexture(nil, "BORDER")
+    divider:SetPoint("BOTTOMLEFT")
+    divider:SetPoint("BOTTOMRIGHT")
+    divider:SetHeight(1)
+    divider:SetColorTexture(0.59, 0.62, 0.66, 0.23)
+    return header
 end
 
 local function createGroup(panel, window, number)
     local group = W.Inset(panel)
     dropTint(group)
-    local header = CreateFrame("Button", nil, group)
-    header:SetPoint("TOPLEFT", 1, -1)
-    header:SetPoint("TOPRIGHT", -1, -1)
+    local header = createCardHeader(group, "Button")
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     header:RegisterForDrag("LeftButton")
     W.Highlight(header)
@@ -82,33 +99,31 @@ local function createGroup(panel, window, number)
         if group.roleText then tip:AddLine(group.roleText, 0.65, 0.69, 0.74) end
         tip:Show()
     end)
-    group.header = header
     group.title = W.Text(header, "GameFontNormal", W.colors.gold)
-    group.title:SetPoint("LEFT", 8, 0)
-    group.title:SetPoint("RIGHT", -32, 0)
     group.count = W.Text(header, nil, W.colors.muted)
     group.count:SetPoint("RIGHT", -8, 0)
-    group.roles = W.Text(group, nil, W.colors.muted)
+    group.roles = W.Text(header, nil, W.colors.muted)
     group.roles:SetPoint("RIGHT", group.count, "LEFT", -10, 0)
     group.rows = {}
     for index = 1, ns.groupSize do
-        group.rows[index] = newSeat(group, window)
+        local row = newSeat(group, window)
+        row:SetPoint("TOPLEFT", cardInset, -(cardInset + headerHeight + (index - 1) * seatHeight))
+        W.StripeRow(row, index)
+        group.rows[index] = row
     end
     return group
 end
 
-local function drawGroup(group, window, plan, number)
-    local compact = plan.size == 40
-    local columns = compact and 4 or 2
-    local width = (group:GetParent():GetWidth() - (columns - 1) * groupGap) / columns
-    local step = 27
+local function drawGroup(group, window, plan, number, columns, width)
+    local compact = columns == 4
     local column = (number - 1) % columns
     local rowIndex = math.floor((number - 1) / columns)
     group:ClearAllPoints()
     group:SetPoint("TOPLEFT", column * (width + groupGap), -(groupTop + rowIndex * (groupHeight + groupGap)))
     group:SetSize(width, groupHeight)
-    group.header:SetHeight(21)
-    group.title:SetPoint("RIGHT", compact and -32 or -111, 0)
+    group.title:ClearAllPoints()
+    group.title:SetPoint("LEFT", 8, 0)
+    group.title:SetPoint("RIGHT", compact and group.count or group.roles, "LEFT", -8, 0)
     group.title:SetText(Plans.GroupLabel(plan, number))
     local first = (number - 1) * ns.groupSize
     local filled, tanks, healers = 0, 0, 0
@@ -121,15 +136,39 @@ local function drawGroup(group, window, plan, number)
             if role == "TANK" then tanks = tanks + 1 end
             if role == "HEALER" then healers = healers + 1 end
         end
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 4, -(23 + (index - 1) * step))
-        row:SetSize(width - 8, step - 2)
+        row:SetWidth(width - 2 * cardInset)
         updateSeat(row, window, entry, "Open slot")
     end
     group.count:SetText(filled .. "/" .. ns.groupSize)
     group.roleText = ("%d tank  ·  %d healer"):format(tanks, healers)
     group.roles:SetText(group.roleText)
     group.roles:SetShown(not compact)
+end
+
+local function createBenchSeats(grid, window, width)
+    local columnGap = 2
+    local widthPerSeat = (width - (benchColumns - 1) * columnGap) / benchColumns
+    local bands = {
+        { top = "TOPLEFT", bottom = "RIGHT" },
+        { top = "LEFT", bottom = "BOTTOMRIGHT" },
+    }
+    local seats = {}
+    for index, points in ipairs(bands) do
+        local band = CreateFrame("Frame", nil, grid)
+        band:SetPoint("TOPLEFT", grid, points.top)
+        band:SetPoint("BOTTOMRIGHT", grid, points.bottom)
+        W.StripeRow(band, index)
+        for column = 1, benchColumns do
+            local seat = newSeat(band, window)
+            local x = (column - 1) * (widthPerSeat + columnGap)
+            seat.back:Hide()
+            seat:SetWidth(widthPerSeat)
+            seat:SetPoint("TOPLEFT", x, 0)
+            seat:SetPoint("BOTTOMLEFT", x, 0)
+            seats[#seats + 1] = seat
+        end
+    end
+    return seats
 end
 
 function ns.CreateBoard(panel, window)
@@ -149,29 +188,27 @@ function ns.CreateBoard(panel, window)
     local bench = W.Inset(panel)
     bench:SetPoint("BOTTOMRIGHT", 0, 0)
     dropTint(bench)
-    local benchTitle = W.Text(bench, "GameFontNormal", W.colors.gold, "Bench")
-    benchTitle:SetPoint("TOPLEFT", 8, -8)
-    local benchCount = W.Text(bench, nil, W.colors.muted)
-    benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 9, 0)
+    local benchHeader = createCardHeader(bench, "Frame")
+    local benchTitle = W.Text(benchHeader, "GameFontNormal", W.colors.gold, "Bench")
+    benchTitle:SetPoint("LEFT", 8, 0)
+    local benchCount = W.Text(benchHeader, nil, W.colors.muted)
+    benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 8, 0)
     local benchPage = 1
     local pages = 1
-    local nextPage = W.PageButton(bench, true, function() benchPage = benchPage + 1 panel:Refresh() end)
-    nextPage:SetPoint("TOPRIGHT", -9, -7)
-    local pageLabel = W.Text(bench, nil, W.colors.muted)
-    pageLabel:SetPoint("RIGHT", nextPage, "LEFT", -8, 0)
-    local previous = W.PageButton(bench, false, function() benchPage = benchPage - 1 panel:Refresh() end)
-    previous:SetPoint("RIGHT", pageLabel, "LEFT", -8, 0)
-    local benchEmpty = W.Text(bench, nil, W.colors.faint, "No reserves")
-    benchEmpty:SetPoint("CENTER", 0, -9)
-    local benchRows = {}
-    local benchStep = (panel:GetWidth() - 11) / benchColumns
-    for index = 1, benchPageSize do
-        local row = newSeat(bench, window)
-        row:SetSize(benchStep - 5, 28)
-        row:SetPoint("TOPLEFT", 8 + ((index - 1) % benchColumns) * benchStep,
-            -(30 + math.floor((index - 1) / benchColumns) * 31))
-        benchRows[index] = row
-    end
+    local nextPage = W.PageButton(benchHeader, true, function() benchPage = benchPage + 1 panel:Refresh() end)
+    nextPage:SetPoint("RIGHT", -6, 0)
+    local pageLabel = W.Text(benchHeader, nil, W.colors.muted)
+    pageLabel:SetPoint("RIGHT", nextPage, "LEFT", -4, 0)
+    local previous = W.PageButton(benchHeader, false, function() benchPage = benchPage - 1 panel:Refresh() end)
+    previous:SetPoint("RIGHT", pageLabel, "LEFT", -4, 0)
+
+    local benchGrid = CreateFrame("Frame", nil, bench)
+    benchGrid:SetPoint("TOPLEFT", cardInset, -(cardInset + headerHeight))
+    benchGrid:SetPoint("BOTTOMRIGHT", -cardInset, cardInset)
+    local benchRows = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset)
+    local benchPageSize = #benchRows
+    local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
+    benchEmpty:SetPoint("CENTER")
 
     function panel:Refresh(reset)
         local plan = window.plan
@@ -180,15 +217,19 @@ function ns.CreateBoard(panel, window)
         count:SetShown(plan ~= nil)
         bench:SetShown(plan ~= nil)
         placeholder:SetShown(plan == nil)
+        local groupCount = plan and plan.size / ns.groupSize or 0
+        local columns = plan and plan.size == 40 and 4 or 2
+        local groupWidth = (panel:GetWidth() - (columns - 1) * groupGap) / columns
         for number, group in ipairs(groups) do
-            local visible = plan and number <= plan.size / ns.groupSize
-            if visible then drawGroup(group, window, plan, number) end
-            group:SetShown(visible and true or false)
+            local visible = number <= groupCount
+            if visible then drawGroup(group, window, plan, number, columns, groupWidth) end
+            group:SetShown(visible)
         end
         if not plan then return end
 
         count:SetText(("%d / %d"):format(window.analysis.total, plan.size))
-        bench:SetPoint("TOPLEFT", 0, -(groupTop + (plan.size == 10 and 1 or 2) * (groupHeight + groupGap)))
+        local groupRows = math.ceil(groupCount / columns)
+        bench:SetPoint("TOPLEFT", 0, -(groupTop + groupRows * (groupHeight + groupGap)))
         benchCount:SetText(#plan.bench > 0 and tostring(#plan.bench) or "")
         benchEmpty:SetShown(#plan.bench == 0)
         pages = math.max(1, math.ceil(#plan.bench / benchPageSize))
