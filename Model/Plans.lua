@@ -252,25 +252,41 @@ function Plans.Move(plan, id, to, index)
     return true
 end
 
+local function markdownText(text)
+    return (text:gsub("([\\`*_<>%[%]#~])", "\\%1"))
+end
+
 function Plans.Export(scope, plan)
-    local lines = { ("%s (%d-player raid)"):format(plan.name, plan.size) }
-    if plan.savedAt then lines[#lines + 1] = "Saved " .. Plans.HistoryDate(plan) end
-    local people = Plans.People(scope, plan)
-    local function formatEntry(entry)
-        local player = people[entry.id]
-        if not player then return "Unknown character" end
-        return ("%s [%s, %s]"):format(player.name, ns.ClassName(player.class), ns.SpecText(player, Plans.SpecChoice(player, entry)))
+    local lines = { ("# %s (%d-player raid)"):format(markdownText(plan.name), plan.size) }
+    if plan.savedAt then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "Saved " .. Plans.HistoryDate(plan)
     end
-    for first = 1, plan.size, ns.groupSize do
-        lines[#lines + 1] = Plans.GroupLabel(plan, math.ceil(first / ns.groupSize))
-        for index = first, first + ns.groupSize - 1 do
-            local entry = plan.slots[index]
-            lines[#lines + 1] = "  " .. (entry and formatEntry(entry) or "Open")
+
+    local people = Plans.People(scope, plan)
+    local function addSection(title)
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "## " .. markdownText(title)
+        lines[#lines + 1] = ""
+    end
+    local function addPlayer(entry)
+        local player = entry and people[entry.id]
+        if not player then
+            lines[#lines + 1] = entry and "- Unknown character" or "- Open"
+            return
         end
+        local class = ns.ClassName(player.class)
+        local spec = ns.SpecText(player, Plans.SpecChoice(player, entry))
+        lines[#lines + 1] = ("- %s [%s, %s]"):format(markdownText(player.name), markdownText(class), markdownText(spec))
+    end
+
+    for first = 1, plan.size, ns.groupSize do
+        addSection(Plans.GroupLabel(plan, math.ceil(first / ns.groupSize)))
+        for index = first, first + ns.groupSize - 1 do addPlayer(plan.slots[index]) end
     end
     if #plan.bench > 0 then
-        lines[#lines + 1] = "Bench"
-        for _, entry in ipairs(plan.bench) do lines[#lines + 1] = "  " .. formatEntry(entry) end
+        addSection("Bench")
+        for _, entry in ipairs(plan.bench) do addPlayer(entry) end
     end
     return table.concat(lines, "\n")
 end
