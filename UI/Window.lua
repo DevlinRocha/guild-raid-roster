@@ -1,5 +1,6 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
+local windowTitle = "Guild Raid Roster"
 local Window = {}
 Window.__index = Window
 
@@ -244,6 +245,9 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
         self:CancelDrag()
         self.members, self.byId, self.onlineCount = {}, {}, 0
     end
+    if self.guildName ~= name then
+        self.frame.TitleContainer.TitleText:SetText(name and (windowTitle .. "  ·  " .. name) or windowTitle)
+    end
     self.scopeKey, self.guildName, self.scope = key, name, scope
     if members then self.members, self.byId, self.onlineCount = members, byId, onlineCount end
     if self.frame:IsShown() then self:Refresh() end
@@ -346,7 +350,7 @@ end
 function ns.CreateWindow(database)
     local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "DefaultPanelTemplate")
     frame:SetSize(width, compactHeight)
-    frame.TitleContainer.TitleText:SetText("Guild Raid Roster")
+    frame.TitleContainer.TitleText:SetText(windowTitle)
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
     close:SetScript("OnClick", function() frame:Hide() end)
     frame:SetMovable(true)
