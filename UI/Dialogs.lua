@@ -81,69 +81,209 @@ local function createPlanDialog(overlay, window)
     return panel
 end
 
+local iconPath = "Interface\\Icons\\"
+local noChoiceIcon = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
+local roleArt = {
+    TANK = { atlas = "groupfinder-icon-role-large-tank", icon = "INV_Shield_05" },
+    HEALER = { atlas = "groupfinder-icon-role-large-heal", icon = "Spell_Holy_Heal" },
+    MELEE = { icon = "Ability_Warrior_Cleave" },
+    RANGED = { icon = "Ability_Marksmanship" },
+}
+
+local function setRoleIcon(texture, role)
+    local art = roleArt[role]
+    local atlas = art and art.atlas
+    if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
+        texture:SetAtlas(atlas)
+    else
+        texture:SetTexture(art and iconPath .. art.icon or noChoiceIcon)
+        texture:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+local choiceColumns, choiceHeight, choiceGap = 2, 28, 4
+local choicePadding, choiceIconSize, choiceIconGap = 8, 18, 6
+local noSpecLabel = "No spec"
+
+local function autoRoleLabel(role)
+    return role and "Auto · " .. ns.roles[role].name or "Auto"
+end
+
+local function specEditorLayout(parent)
+    local label = W.Text(parent)
+    label:Hide()
+    local widest, specCount = 0, 0
+    local function measure(text)
+        label:SetText(text)
+        widest = math.max(widest, label:GetUnboundedStringWidth())
+    end
+
+    measure(noSpecLabel)
+    for _, class in pairs(ns.classes) do
+        specCount = math.max(specCount, #class.specs)
+        for _, spec in ipairs(class.specs) do measure(spec[2]) end
+    end
+
+    local roles = { false, "UNKNOWN" }
+    measure(autoRoleLabel())
+    for _, role in ipairs(ns.roleOrder) do
+        if role ~= "UNKNOWN" then roles[#roles + 1] = role end
+        measure(ns.roles[role].name)
+        measure(autoRoleLabel(role))
+    end
+
+    local choiceWidth = math.max(130, math.ceil(widest) + 2 * choicePadding + choiceIconSize + choiceIconGap + 4)
+    local rowPitch = choiceHeight + choiceGap
+    local specTop = 28
+    local roleLabelTop = specTop + math.ceil((specCount + 1) / choiceColumns) * rowPitch + 3
+    local roleTop = roleLabelTop + 15
+    return {
+        choiceWidth = choiceWidth, specCount = specCount, roles = roles,
+        specTop = specTop, roleLabelTop = roleLabelTop, roleTop = roleTop,
+        width = 2 * choicePadding + choiceColumns * choiceWidth + (choiceColumns - 1) * choiceGap,
+        height = roleTop + math.ceil(#roles / choiceColumns) * rowPitch - choiceGap + choicePadding,
+    }
+end
+
+local function placeChoice(button, index, top, width)
+    local column = (index - 1) % choiceColumns
+    local row = math.floor((index - 1) / choiceColumns)
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", choicePadding + column * (width + choiceGap), -top - row * (choiceHeight + choiceGap))
+end
+
+local function createIconChoice(parent, width, label, onClick)
+    local button = W.ToggleButton(parent, width, choiceHeight, label, onClick)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(choiceIconSize, choiceIconSize)
+    icon:SetPoint("LEFT", choicePadding, 0)
+    button.icon = icon
+
+    local text = button:GetFontString()
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", icon, "RIGHT", choiceIconGap, 0)
+    text:SetPoint("RIGHT", button, "RIGHT", -choicePadding, 0)
+    return button
+end
+
+local function createSpecSection(panel, key, title, layout)
+    local card = W.Inset(panel)
+    card:SetSize(layout.width, layout.height)
+    local titleLabel = W.Text(card, "GameFontNormal", W.colors.gold, title)
+    titleLabel:SetPoint("TOPLEFT", choicePadding, -9)
+    fieldLabel(card, "Role", choicePadding, layout.roleLabelTop)
+
+    local section = { card = card, specs = {}, roles = {} }
+    local function selectSpec(button)
+        panel.draft[key .. "Spec"] = button.value or nil
+        panel:RefreshSelections()
+    end
+    local function selectRole(button)
+        panel.draft[key .. "Role"] = button.value or nil
+        panel:RefreshSelections()
+    end
+
+    for index = 1, layout.specCount do
+        local button = createIconChoice(card, layout.choiceWidth, "", selectSpec)
+        placeChoice(button, index, layout.specTop, layout.choiceWidth)
+        section.specs[index] = button
+    end
+    local none = createIconChoice(card, layout.choiceWidth, noSpecLabel, selectSpec)
+    none.icon:SetTexture(noChoiceIcon)
+
+    for index, role in ipairs(layout.roles) do
+        local label = role and ns.roles[role].name or autoRoleLabel()
+        local button = createIconChoice(card, layout.choiceWidth, label, selectRole)
+        button.value = role
+        placeChoice(button, index, layout.roleTop, layout.choiceWidth)
+        setRoleIcon(button.icon, role)
+        section.roles[role] = button
+    end
+
+    function section:SetClass(class, icons, canEdit)
+        for index, button in ipairs(self.specs) do
+            local spec = class and class.specs[index]
+            button:SetShown(spec ~= nil)
+            if spec then
+                button.value = spec[1]
+                button:SetText(spec[2])
+                button.icon:SetTexture(icons[spec[1]])
+                button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            end
+        end
+        placeChoice(none, (class and #class.specs or 0) + 1, layout.specTop, layout.choiceWidth)
+        none:SetEnabled(canEdit)
+        none:SetAlpha(canEdit and 1 or 0.45)
+        for _, button in pairs(self.roles) do
+            button:SetEnabled(canEdit)
+            button:SetAlpha(canEdit and 1 or 0.45)
+        end
+    end
+
+    function section:Refresh(draft)
+        local spec = ns.Spec(draft, key)
+        local role = draft[key .. "Role"]
+        for _, button in ipairs(self.specs) do button:SetSelected(spec ~= nil and spec[1] == button.value) end
+        none:SetSelected(spec == nil)
+        for value, button in pairs(self.roles) do button:SetSelected(value == (ns.roles[role] and role or false)) end
+
+        local auto = self.roles[false]
+        auto:SetText(autoRoleLabel(spec and spec[3]))
+        setRoleIcon(auto.icon, spec and spec[3])
+    end
+
+    return section
+end
+
 local function createPlayerDialog(overlay, window)
-    local panel = createDialog(overlay, 414, 248, "Save")
-    local guestLabel = fieldLabel(panel, "Guest name", 18, 39)
-    local classLabel = fieldLabel(panel, "Class", 239, 39)
-    local input = W.Input(panel, 208, 48)
-    input:SetPoint("TOPLEFT", 18, -54)
+    local layout = specEditorLayout(overlay)
+    local inset, gap, top, guestSpace, footer = 18, 10, 32, 46, 54
+    local classX = inset + layout.width + gap
+    local width = 2 * (inset + layout.width) + gap
+    local editHeight = top + layout.height + footer
+    local panel = createDialog(overlay, width, editHeight, "Save")
+    local guestLabel = fieldLabel(panel, "Guest name", inset, 34)
+    local classLabel = fieldLabel(panel, "Class", classX, 34)
+    local input = W.Input(panel, layout.width - 5, 48)
+    input:SetPoint("TOPLEFT", inset + 5, -49)
     input:SetScript("OnEscapePressed", function() overlay:Hide() end)
-    local detail = fieldLabel(panel, nil, 18, 40)
+    input:SetScript("OnEnterPressed", function() panel:Submit() end)
     local errorText = errorLabel(panel)
 
-    local roleChoices = { { value = false, label = "Use spec default" } }
-    for _, role in ipairs(ns.roleOrder) do
-        roleChoices[#roleChoices + 1] = { value = role, label = ns.roles[role].name }
-    end
     local classChoices = {}
-    for _, class in ipairs(ns.classOrder) do classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) } end
-    local classButton = W.Dropdown(panel, 157, "Choose a class", function(_, root)
+    for _, class in ipairs(ns.classOrder) do
+        classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) }
+    end
+    local classButton = W.Dropdown(panel, layout.width, "Choose a class", function(_, root)
         if not panel.draft then return end
         W.Choices(root, classChoices, panel.draft.class, function(class)
             if panel.draft.class == class then return end
             panel.draft = { class = class }
+            errorText:SetText("")
             panel:RefreshFields()
         end)
     end)
-    classButton:SetPoint("TOPLEFT", 239, -54)
+    classButton:SetPoint("TOPLEFT", classX, -49)
+    local guestFields = { guestLabel, classLabel, input, classButton }
 
-    local specRows = {}
-    local function createSpecRow(choice, title, y)
-        fieldLabel(panel, title, 18, y)
-        fieldLabel(panel, "Role", 239, y)
-        local specButton = W.Dropdown(panel, 208, "No spec", function(_, root)
-            if not panel.draft then return end
-            local values = { { value = false, label = "No spec" } }
-            local class = ns.classes[panel.draft.class]
-            for _, spec in ipairs(class and class.specs or {}) do values[#values + 1] = { value = spec[1], label = spec[2] } end
-            W.Choices(root, values, panel.draft[choice .. "Spec"] or false, function(value)
-                panel.draft[choice .. "Spec"] = value or nil
-                panel:RefreshFields()
-            end)
-        end)
-        specButton:SetPoint("TOPLEFT", 18, -(y + 17))
-        local roleButton = W.Dropdown(panel, 157, "Role", function(_, root)
-            if not panel.draft then return end
-            W.Choices(root, roleChoices, panel.draft[choice .. "Role"] or false, function(value)
-                panel.draft[choice .. "Role"] = value or nil
-                panel:RefreshFields()
-            end)
-        end)
-        roleButton:SetPoint("TOPLEFT", 239, -(y + 17))
-        specRows[choice] = { spec = specButton, role = roleButton }
+    local main = createSpecSection(panel, "main", "Main spec", layout)
+    local off = createSpecSection(panel, "off", "Off-spec", layout)
+    off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
+
+    function panel:RefreshSelections()
+        main:Refresh(self.draft)
+        off:Refresh(self.draft)
     end
-    createSpecRow("main", "Main spec", 91)
-    createSpecRow("off", "Off-spec", 142)
 
     function panel:RefreshFields()
-        classButton:SetText(self.draft.class and ns.ClassName(self.draft.class) or "Choose a class")
-        for choice, row in pairs(specRows) do
-            local spec = ns.Spec(self.draft, choice)
-            local role = ns.roles[ns.Role(self.draft, choice)].name
-            row.spec:SetText(spec and spec[2] or "No spec")
-            row.role:SetText(self.draft[choice .. "Role"] and role or (role .. " (auto)"))
-            row.spec:SetEnabled(ns.classes[self.draft.class] ~= nil)
-        end
+        local classToken = self.draft.class
+        local class = ns.classes[classToken]
+        local icons = ns.SpecIcons(classToken)
+        local canEdit = self.player ~= nil or class ~= nil
+        classButton:OverrideText(classToken and ns.ClassName(classToken) or "Choose a class")
+        main:SetClass(class, icons, canEdit)
+        off:SetClass(class, icons, canEdit)
+        self:RefreshSelections()
     end
 
     function panel:Open(player)
@@ -152,11 +292,12 @@ local function createPlayerDialog(overlay, window)
             class = player.class, mainSpec = player.mainSpec, mainRole = player.mainRole,
             offSpec = player.offSpec, offRole = player.offRole,
         } or {}
-        self.title:SetText(player and player.name or "Add a guest")
+        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or "Add a guest")
         self.action:SetText(player and "Save" or "Add guest")
-        detail:SetText(player and ns.ClassName(player.class) or "")
-        detail:SetShown(player ~= nil)
-        for _, widget in ipairs({ guestLabel, classLabel, input, classButton }) do widget:SetShown(player == nil) end
+        for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
+        self:SetHeight(editHeight + (player and 0 or guestSpace))
+        main.card:ClearAllPoints()
+        main.card:SetPoint("TOPLEFT", inset, -(top + (player and 0 or guestSpace)))
         input:SetText("")
         errorText:SetText("")
         self:RefreshFields()

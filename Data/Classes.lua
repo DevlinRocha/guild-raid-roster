@@ -13,41 +13,75 @@ ns.roles = {
 
 ns.classOrder = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 ns.classes = {
-    WARRIOR = { name = "Warrior", specs = {
-        { "arms", "Arms", "MELEE" }, { "fury", "Fury", "MELEE" }, { "protection", "Protection", "TANK" },
+    WARRIOR = { name = "Warrior", id = 1, specs = {
+        { "arms", "Arms", "MELEE", "Ability_Warrior_SavageBlow" },
+        { "fury", "Fury", "MELEE", "Ability_Warrior_InnerRage" },
+        { "protection", "Protection", "TANK", "Ability_Warrior_DefensiveStance" },
     } },
-    PALADIN = { name = "Paladin", specs = {
-        { "holy", "Holy", "HEALER" }, { "protection", "Protection", "TANK" }, { "retribution", "Retribution", "MELEE" },
+    PALADIN = { name = "Paladin", id = 2, specs = {
+        { "holy", "Holy", "HEALER", "Spell_Holy_HolyBolt" },
+        { "protection", "Protection", "TANK", "Spell_Holy_DevotionAura" },
+        { "retribution", "Retribution", "MELEE", "Spell_Holy_AuraOfLight" },
     } },
-    HUNTER = { name = "Hunter", specs = {
-        { "beast_mastery", "Beast Mastery", "RANGED" }, { "marksmanship", "Marksmanship", "RANGED" },
-        { "survival", "Survival", "MELEE" },
+    HUNTER = { name = "Hunter", id = 3, specs = {
+        { "beast_mastery", "Beast Mastery", "RANGED", "Ability_Hunter_BeastTaming" },
+        { "marksmanship", "Marksmanship", "RANGED", "Ability_Marksmanship" },
+        { "survival", "Survival", "MELEE", "Ability_Hunter_SwiftStrike" },
     } },
-    ROGUE = { name = "Rogue", specs = {
-        { "assassination", "Assassination", "MELEE" }, { "combat", "Combat", "MELEE" }, { "subtlety", "Subtlety", "MELEE" },
+    ROGUE = { name = "Rogue", id = 4, specs = {
+        { "assassination", "Assassination", "MELEE", "Ability_Rogue_Eviscerate" },
+        { "combat", "Combat", "MELEE", "Ability_BackStab" },
+        { "subtlety", "Subtlety", "MELEE", "Ability_Stealth" },
     } },
-    PRIEST = { name = "Priest", specs = {
-        { "discipline", "Discipline", "HEALER" }, { "holy", "Holy", "HEALER" }, { "shadow", "Shadow", "RANGED" },
+    PRIEST = { name = "Priest", id = 5, specs = {
+        { "discipline", "Discipline", "HEALER", "Spell_Holy_WordFortitude" },
+        { "holy", "Holy", "HEALER", "Spell_Holy_GuardianSpirit" },
+        { "shadow", "Shadow", "RANGED", "Spell_Shadow_ShadowWordPain" },
     } },
-    SHAMAN = { name = "Shaman", specs = {
-        { "elemental", "Elemental", "RANGED" }, { "enhancement", "Enhancement", "MELEE" },
-        { "restoration", "Restoration", "HEALER" },
+    SHAMAN = { name = "Shaman", id = 7, specs = {
+        { "elemental", "Elemental", "RANGED", "Spell_Nature_Lightning" },
+        { "enhancement", "Enhancement", "MELEE", "Spell_Nature_LightningShield" },
+        { "restoration", "Restoration", "HEALER", "Spell_Nature_HealingWaveGreater" },
     } },
-    MAGE = { name = "Mage", specs = {
-        { "arcane", "Arcane", "RANGED" }, { "fire", "Fire", "RANGED" }, { "frost", "Frost", "RANGED" },
+    MAGE = { name = "Mage", id = 8, specs = {
+        { "arcane", "Arcane", "RANGED", "Spell_Holy_MagicalSentry" },
+        { "fire", "Fire", "RANGED", "Spell_Fire_FireBolt02" },
+        { "frost", "Frost", "RANGED", "Spell_Frost_FrostBolt02" },
     } },
-    WARLOCK = { name = "Warlock", specs = {
-        { "affliction", "Affliction", "RANGED" }, { "demonology", "Demonology", "RANGED" },
-        { "destruction", "Destruction", "RANGED" },
+    WARLOCK = { name = "Warlock", id = 9, specs = {
+        { "affliction", "Affliction", "RANGED", "Spell_Shadow_DeathCoil" },
+        { "demonology", "Demonology", "RANGED", "Spell_Shadow_Metamorphosis" },
+        { "destruction", "Destruction", "RANGED", "Spell_Shadow_RainOfFire" },
     } },
-    DRUID = { name = "Druid", specs = {
-        { "balance", "Balance", "RANGED" }, { "feral", "Feral Combat", "MELEE" }, { "restoration", "Restoration", "HEALER" },
+    DRUID = { name = "Druid", id = 11, specs = {
+        { "balance", "Balance", "RANGED", "Spell_Nature_StarFall" },
+        { "feral", "Feral Combat", "MELEE", "Ability_Racial_BearForm" },
+        { "restoration", "Restoration", "HEALER", "Spell_Nature_HealingTouch" },
     } },
 }
 
 function ns.ClassName(token)
     return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]
         or ns.classes[token] and ns.classes[token].name or "Unknown class"
+end
+
+function ns.SpecIcons(token)
+    local class = ns.classes[token]
+    local icons = {}
+    if not class then return icons end
+
+    local nativeIcons = {}
+    local api = C_SpecializationInfo
+    if api and api.GetNumSpecializationsForClassID and api.GetSpecializationInfo then
+        for index = 1, api.GetNumSpecializationsForClassID(class.id) or 0 do
+            local _, name, _, icon = api.GetSpecializationInfo(index, false, false, nil, nil, nil, class.id)
+            if name then nativeIcons[name] = icon end
+        end
+    end
+    for _, spec in ipairs(class.specs) do
+        icons[spec[1]] = nativeIcons[spec[2]] or "Interface\\Icons\\" .. spec[4]
+    end
+    return icons
 end
 
 function ns.Spec(player, choice)
