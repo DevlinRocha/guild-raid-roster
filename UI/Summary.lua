@@ -40,6 +40,7 @@ local function showEffect(row)
     else
         tip:AddLine("No eligible provider in the active groups.", 0.66, 0.62, 0.55, true)
     end
+    tip:AddLine("Click to toggle this class in the guild roster filter.", 0.65, 0.69, 0.74, true)
     tip:Show()
 end
 
@@ -51,10 +52,27 @@ local function createLinkTint(frame)
     return tint
 end
 
+local function createFilterCell(parent, width, height)
+    local cell = CreateFrame("Button", nil, parent)
+    cell:SetSize(width, height)
+    cell:RegisterForClicks("LeftButtonUp")
+    W.Highlight(cell)
+    cell.selectionTint = cell:CreateTexture(nil, "BACKGROUND")
+    cell.selectionTint:SetPoint("TOPLEFT", 1, -1)
+    cell.selectionTint:SetPoint("BOTTOMRIGHT", -1, 1)
+    cell.selectionTint:SetColorTexture(0.94, 0.75, 0.46, 0.19)
+    cell.selectionTint:Hide()
+    return cell
+end
+
+local function showFilterTooltip(owner, label)
+    local tip = W.Tooltip(owner, label, "ANCHOR_LEFT")
+    tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74)
+    tip:Show()
+end
+
 local function createClassCell(parent, class, width)
-    local cell = CreateFrame("Frame", nil, parent)
-    cell:SetSize(width, 34)
-    cell:EnableMouse(true)
+    local cell = createFilterCell(parent, width, 34)
     local icon = cell:CreateTexture(nil, "ARTWORK")
     icon:SetSize(16, 16)
     icon:SetPoint("TOP", 0, -1)
@@ -76,8 +94,22 @@ end
 function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
-    local classCells, coverageRows = {}, {}
+    local filters = window.guildList.filters
+    local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered
+
+    local function toggleFilter(group, value)
+        if value and not window.drag then filters:ToggleSelection(group, value) end
+    end
+
+    local function bindFilter(cell, group, value)
+        cell:SetScript("OnClick", function() toggleFilter(group, value) end)
+    end
+
+    function panel:RefreshFilterSelection()
+        for role, cell in pairs(roleCells) do cell.selectionTint:SetShown(filters:IsSelected("roles", role)) end
+        for class, cell in pairs(classCells) do cell.selectionTint:SetShown(filters:IsSelected("classes", class)) end
+    end
 
     local function highlightCoverageRow(row)
         local class = hovered and hovered.class
@@ -134,16 +166,22 @@ function ns.CreateSummary(panel, window)
     title:SetPoint("TOPLEFT", inset + 2, -9)
     local unassigned = W.Text(panel, nil, W.colors.muted)
     unassigned:SetPoint("TOPRIGHT", -inset - 1, -10)
-    local roles = {}
     for index = 1, #ns.roleOrder - 1 do
         local role = ns.roleOrder[index]
-        local x = inset + 2 + ((index - 1) % 2) * (width / 2)
-        local y = 30 + math.floor((index - 1) / 2) * 18
-        local label = W.Text(panel, nil, ns.roles[role].color, ns.roles[role].name)
-        label:SetPoint("TOPLEFT", x, -y)
-        local value = W.Text(panel, "GameFontHighlight", W.colors.cream)
-        value:SetPoint("TOPLEFT", x + 55, -y + 1)
-        roles[role] = value
+        local info = ns.roles[role]
+        local x = inset - 1 + ((index - 1) % 2) * (width / 2)
+        local y = 28 + math.floor((index - 1) / 2) * 18
+        local cell = createFilterCell(panel, width / 2 - 4, 17)
+        cell:SetPoint("TOPLEFT", x, -y)
+        local label = W.Text(cell, nil, info.color, info.name)
+        label:SetPoint("TOPLEFT", 3, -2)
+        cell.value = W.Text(cell, "GameFontHighlight", W.colors.cream)
+        cell.value:SetPoint("TOPLEFT", 58, -1)
+        bindFilter(cell, "roles", role)
+        W.TooltipOn(cell, function(owner)
+            if not window.drag then showFilterTooltip(owner, info.name) end
+        end)
+        roleCells[role] = cell
     end
 
     W.Line(panel, inset, 68, width)
@@ -151,9 +189,10 @@ function ns.CreateSummary(panel, window)
         local cellWidth = width / #ns.classOrder
         local cell = createClassCell(panel, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
+        bindFilter(cell, "classes", class)
         trackHover(cell, function(owner)
             highlightClass(owner.class)
-            W.Tooltip(owner, ns.ClassName(owner.class), "ANCHOR_LEFT"):Show()
+            showFilterTooltip(owner, ns.ClassName(owner.class))
         end)
         classCells[class] = cell
     end
@@ -176,9 +215,14 @@ function ns.CreateSummary(panel, window)
 
     local listTop, minRowHeight, bottomInset = 173, 19, 4
     local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, height)
-        local row = CreateFrame("Frame", nil, parent)
-        row:EnableMouse(true)
+        local row = CreateFrame("Button", nil, parent)
         row:SetSize(rowWidth, height)
+        row:RegisterForClicks("LeftButtonUp")
+        W.Highlight(row)
+        row:SetScript("OnClick", function(owner)
+            local report = owner.report
+            toggleFilter("classes", report and report.effect.class)
+        end)
         row.status = W.Text(row)
         row.status:SetPoint("RIGHT", -(W.scrollbarGutter + 4), 0)
         row.name = W.Text(row, nil, W.colors.cream)
@@ -213,7 +257,7 @@ function ns.CreateSummary(panel, window)
         if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
-        for role, label in pairs(roles) do label:SetText(result.roles[role] or 0) end
+        for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
         for class, cell in pairs(classCells) do
@@ -223,6 +267,7 @@ function ns.CreateSummary(panel, window)
             cell.icon:SetAlpha(alpha)
             cell.value:SetAlpha(alpha)
         end
+        self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
         categoryMenu:SetText(window.category)
         categoryMenu:SetEnabled(plan ~= nil)

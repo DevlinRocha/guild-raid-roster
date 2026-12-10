@@ -12,13 +12,12 @@ local function roleName(role)
     return ns.roles[role].name
 end
 
-local function addMultiSelect(menu, options, labelFor, selected, changed)
+local function addMultiSelect(menu, options, labelFor, button, group)
     local function isSelected(value)
-        return selected[value] == true
+        return button:IsSelected(group, value)
     end
     local function toggle(value)
-        selected[value] = not selected[value] or nil
-        changed()
+        button:ToggleSelection(group, value)
     end
     for _, value in ipairs(options) do
         menu:CreateCheckbox(labelFor(value), isSelected, toggle, value)
@@ -80,17 +79,28 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     button:SetSize(width, 20)
     button:SetText("Filter")
     button:EnableMouseWheel(false)
-    button:SetupMenu(function(owner, root)
-        local clear
-        local function changed()
-            local count = activeCount(filters)
-            owner:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
-            clear:SetEnabled(count > 0)
-            onChange()
-        end
 
-        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, ns.ClassName, filters.classes, changed)
-        addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, filters.roles, changed)
+    local clear
+    local function changed()
+        local count = activeCount(filters)
+        button:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
+        if clear then clear:SetEnabled(count > 0) end
+        onChange()
+    end
+
+    function button:IsSelected(group, value)
+        return filters[group][value] == true
+    end
+
+    function button:ToggleSelection(group, value)
+        local selected = filters[group]
+        selected[value] = not self:IsSelected(group, value) or nil
+        changed()
+    end
+
+    button:SetupMenu(function(owner, root)
+        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, ns.ClassName, owner, "classes")
+        addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, owner, "roles")
         addToggle(root, "Online", filters, "onlineOnly", changed)
         addToggle(root, "Unassigned", filters, "hideAssigned", changed)
         addLevelMenu(root:CreateButton("Level"), filters, getMembers(), changed)
