@@ -1,6 +1,6 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
-local groupTop, groupGap, cardInset = 32, 7, W.listInset
+local groupTop, groupGap, cardInset = 32, 2, W.listInset
 local headerHeight, seatHeight = 22, 27
 local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
 local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
@@ -114,6 +114,25 @@ local function createGroup(panel, window, number)
     return group
 end
 
+local function countRole(counts, people, entry)
+    local person = people[entry.id]
+    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or "UNKNOWN"
+    counts[role] = (counts[role] or 0) + 1
+end
+
+local function benchRoleTally(entries, people)
+    if #entries == 0 then return "" end
+    local counts, labels = {}, {}
+    for _, entry in ipairs(entries) do countRole(counts, people, entry) end
+    for _, role in ipairs(ns.roleOrder) do
+        local count = counts[role] or 0
+        if role ~= "UNKNOWN" or count > 0 then
+            labels[#labels + 1] = ("%d %s"):format(count, ns.roles[role].name:lower())
+        end
+    end
+    return table.concat(labels, "  ·  ")
+end
+
 local function drawGroup(group, window, plan, number, columns, width)
     local compact = columns == 4
     local column = (number - 1) % columns
@@ -126,21 +145,18 @@ local function drawGroup(group, window, plan, number, columns, width)
     group.title:SetPoint("RIGHT", compact and group.count or group.roles, "LEFT", -8, 0)
     group.title:SetText(Plans.GroupLabel(plan, number))
     local first = (number - 1) * ns.groupSize
-    local filled, tanks, healers = 0, 0, 0
+    local filled, roles = 0, {}
     for index, row in ipairs(group.rows) do
         local entry = plan.slots[first + index]
         if entry then
             filled = filled + 1
-            local player = window.scope.people[entry.id]
-            local role = player and ns.Role(player, Plans.SpecChoice(player, entry))
-            if role == "TANK" then tanks = tanks + 1 end
-            if role == "HEALER" then healers = healers + 1 end
+            countRole(roles, window.scope.people, entry)
         end
         row:SetWidth(width - 2 * cardInset)
         updateSeat(row, window, entry, "Open slot")
     end
     group.count:SetText(filled .. "/" .. ns.groupSize)
-    group.roleText = ("%d tank  ·  %d healer"):format(tanks, healers)
+    group.roleText = ("%d tank  ·  %d healer"):format(roles.TANK or 0, roles.HEALER or 0)
     group.roles:SetText(group.roleText)
     group.roles:SetShown(not compact)
 end
@@ -201,6 +217,9 @@ function ns.CreateBoard(panel, window)
     pageLabel:SetPoint("RIGHT", nextPage, "LEFT", -4, 0)
     local previous = W.PageButton(benchHeader, false, function() benchPage = benchPage - 1 panel:Refresh() end)
     previous:SetPoint("RIGHT", pageLabel, "LEFT", -4, 0)
+    local benchRoles = W.Text(benchHeader, nil, W.colors.muted)
+    benchRoles:SetPoint("LEFT", benchCount, "RIGHT", 12, 0)
+    benchRoles:SetPoint("RIGHT", previous, "LEFT", -10, 0)
 
     local benchGrid = CreateFrame("Frame", nil, bench)
     benchGrid:SetPoint("TOPLEFT", cardInset, -(cardInset + headerHeight))
@@ -231,6 +250,7 @@ function ns.CreateBoard(panel, window)
         local groupRows = math.ceil(groupCount / columns)
         bench:SetPoint("TOPLEFT", 0, -(groupTop + groupRows * (groupHeight + groupGap)))
         benchCount:SetText(#plan.bench > 0 and tostring(#plan.bench) or "")
+        benchRoles:SetText(benchRoleTally(plan.bench, window.scope.people))
         benchEmpty:SetShown(#plan.bench == 0)
         pages = math.max(1, math.ceil(#plan.bench / benchPageSize))
         benchPage = math.min(benchPage, pages)

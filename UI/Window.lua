@@ -4,8 +4,8 @@ local Window = {}
 Window.__index = Window
 
 local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
-local padding, gap, sidePaneTop, boardTop = 8, 6, 25, 58
-local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + gap)
+local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 6, 25, 58
+local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + paneGap)
 local compactHeight, fullHeight = 366, 533
 
 function Window:GetPerson(id)
@@ -297,7 +297,7 @@ local function createToolbar(frame, window)
     local selectorWidth, buttonWidth, buttonHeight, buttonGap = 222, 83, 23, 10
     local toolbar = CreateFrame("Frame", nil, frame)
     toolbar:SetSize(selectorWidth + 2 * (buttonWidth + buttonGap), buttonHeight)
-    toolbar:SetPoint("BOTTOM", window.board, "TOP", 0, gap)
+    toolbar:SetPoint("BOTTOM", window.board, "TOP", 0, toolbarGap)
 
     window.selector = W.Dropdown(toolbar, selectorWidth, "No raid plan", function(_, root)
         local scope = window.scope
@@ -362,10 +362,10 @@ function ns.CreateWindow(database)
         surface:SetWidth(size)
         return surface
     end
-    local boardX = padding + rosterWidth + gap
+    local boardX = padding + rosterWidth + paneGap
     window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, sidePaneTop, true), window)
     window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop, false), window)
-    window.summary = ns.CreateSummary(pane(boardX + boardWidth + gap, summaryWidth, sidePaneTop, true), window)
+    window.summary = ns.CreateSummary(pane(boardX + boardWidth + paneGap, summaryWidth, sidePaneTop, true), window)
     createToolbar(frame, window)
     window.ghost = createGhost(frame, window)
     window.dialogs = ns.CreateDialogs(window)
