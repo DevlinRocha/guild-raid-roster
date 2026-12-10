@@ -64,11 +64,20 @@ end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     local filters = { classes = {}, roles = {}, onlineOnly = false }
-    local button = W.Dropdown(parent, width, "Filters", function(owner, root)
+    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
+    button.resizeToText = false
+    button.baseFontObject = GameFontNormalSmall
+    button.Text:SetFontObject(button.baseFontObject)
+    button.Text:ClearAllPoints()
+    button.Text:SetPoint("CENTER", -4, 0)
+    button:SetSize(width, 20)
+    button:SetText("Filter")
+    button:EnableMouseWheel(false)
+    button:SetupMenu(function(owner, root)
         local clear
         local function changed()
             local count = activeCount(filters)
-            owner:OverrideText(count > 0 and ("Filters (%d)"):format(count) or "Filters")
+            owner:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
             clear:SetEnabled(count > 0)
             onChange()
         end

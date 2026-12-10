@@ -14,7 +14,6 @@ end
 
 function ns.CreateGuildList(panel, window)
     local inset = 8
-    local width = panel:GetWidth()
     local hovered
 
     local function highlightAssignment(row)
@@ -42,31 +41,19 @@ function ns.CreateGuildList(panel, window)
         clearHover(hovered)
     end
 
+    local filterWidth, filterArtOutset, controlGap, toolbarY = 82, 4, 3, -18
+    local filters = ns.CreateGuildFilters(panel, filterWidth, function() return window.members end, function()
+        panel:Refresh(true)
+    end)
+    filters:SetPoint("RIGHT", panel, "TOPRIGHT", -(inset + filterArtOutset), toolbarY)
+
     local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
-    search:SetSize(width - 2 * inset, 24)
-    search:SetPoint("TOPLEFT", inset, -6)
+    search:SetHeight(24)
+    search:SetPoint("LEFT", panel, "TOPLEFT", inset, toolbarY)
+    search:SetPoint("RIGHT", filters, "LEFT", -(filterArtOutset + controlGap), 0)
     search:SetAutoFocus(false)
     search:SetMaxLetters(70)
     search:SetScript("OnEnterPressed", search.ClearFocus)
-
-    local filterWidth, filterInset, searchInset = 82, 3, 22
-    local filters = ns.CreateGuildFilters(search, filterWidth, function() return window.members end, function()
-        panel:Refresh(true)
-    end)
-    filters:SetPoint("RIGHT", -filterInset, 0)
-    filters.Background:Hide()
-    filters:EnableMouseWheel(false)
-    local searchRightInset = filterWidth + filterInset + searchInset
-    search:SetTextInsets(searchInset, searchRightInset, 0, 0)
-    search.Instructions:SetPoint("BOTTOMRIGHT", -searchRightInset, 0)
-    search.clearButton:ClearAllPoints()
-    search.clearButton:SetPoint("RIGHT", filters, "LEFT", -3, 0)
-
-    local divider = search:CreateTexture(nil, "BORDER")
-    divider:SetWidth(1)
-    divider:SetPoint("TOP", filters, "TOPLEFT", 0, -4)
-    divider:SetPoint("BOTTOM", filters, "BOTTOMLEFT", 0, 4)
-    divider:SetColorTexture(0.59, 0.62, 0.66, 0.23)
 
     local listTop, minRowHeight, footerHeight = 36, 24, 20
     local textInset = W.scrollbarGutter + 4
