@@ -96,6 +96,13 @@ function W.PageButton(parent, forward, onClick)
     return button
 end
 
+function W.StepOnWheel(frame, step)
+    frame:EnableMouseWheel(true)
+    frame:SetScript("OnMouseWheel", function(_, delta)
+        if delta ~= 0 then step(delta < 0 and 1 or -1) end
+    end)
+end
+
 function W.Input(parent, width, maxLetters)
     local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     input:SetSize(width, 22)
@@ -226,7 +233,7 @@ function W.UpdatePlayerRow(row, id, person, detail, empty)
     end
 end
 
-function W.ScrollList(parent, top, minRowHeight, createRow, updateRow)
+function W.ScrollList(parent, top, minRowHeight, createRow, updateRow, wheelStep)
     local width = parent:GetWidth() - 2 * W.listInset
     local viewport = CreateFrame("Frame", nil, parent)
     viewport:SetWidth(width)
@@ -260,6 +267,15 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow)
         bar:SetScrollPercentage(target / maxOffset, true)
     end
 
+    local function bindWheel(frame)
+        if wheelStep then
+            W.StepOnWheel(frame, wheelStep)
+        else
+            frame:EnableMouseWheel(true)
+            frame:SetScript("OnMouseWheel", wheel)
+        end
+    end
+
     local function layout(height)
         layoutHeight = height
         visibleRows = math.max(1, math.floor(height / minRowHeight))
@@ -272,15 +288,14 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow)
             else
                 row = createRow(viewport, width, rowHeight)
                 W.StripeRow(row, index)
-                row:EnableMouseWheel(true)
-                row:SetScript("OnMouseWheel", wheel)
+                bindWheel(row)
                 rows[index] = row
             end
             row:SetPoint("TOPLEFT", 0, -(index - 1) * rowHeight)
         end
     end
-    viewport:EnableMouseWheel(true)
-    viewport:SetScript("OnMouseWheel", wheel)
+    bindWheel(viewport)
+    if wheelStep then bindWheel(bar) end
 
     function viewport:SetItems(newItems, reset, height)
         items = newItems

@@ -197,25 +197,49 @@ function ns.CreateSummary(panel, window)
         classCells[class] = cell
     end
 
-    W.Line(panel, inset, 113, width)
-    local effectsTitle = W.Text(panel, "GameFontNormal", W.colors.gold, "Coverage")
-    effectsTitle:SetPoint("TOPLEFT", inset + 2, -124)
-    local effectCount = W.Text(panel, nil, W.colors.muted)
-    effectCount:SetPoint("TOPRIGHT", -inset - 1, -125)
+    local coverageTop = 113
+    W.Line(panel, inset, coverageTop, width)
+    local coverage = CreateFrame("Frame", nil, panel)
+    coverage:SetWidth(panel:GetWidth())
+    coverage:SetPoint("TOPLEFT", 0, -coverageTop)
+    coverage:SetPoint("BOTTOMLEFT", 0, 0)
+
+    local headerTop, tabsOffset, tabHeight, tabGap = 8, 22, 20, 2
+    local headerHeight = tabsOffset + tabHeight
+    local header = CreateFrame("Frame", nil, coverage)
+    header:SetPoint("TOPLEFT", inset, -headerTop)
+    header:SetSize(width, headerHeight)
+
+    local effectsTitle = W.Text(header, "GameFontNormal", W.colors.gold, "Coverage")
+    effectsTitle:SetPoint("TOPLEFT", 2, -3)
+    local effectCount = W.Text(header, nil, W.colors.muted)
+    effectCount:SetPoint("TOPRIGHT", -1, -4)
+
+    local function stepCategory(direction)
+        for index, category in ipairs(ns.effectOrder) do
+            if category == window.category then
+                local nextCategory = ns.effectOrder[index + direction]
+                if nextCategory then window:SetCoverageCategory(nextCategory) end
+                return
+            end
+        end
+    end
 
     local tabs = {}
-    local tabsTop, tabHeight, tabGap = 143, 20, 2
     local tabWidth = (width - (#ns.effectOrder - 1) * tabGap) / #ns.effectOrder
+    W.StepOnWheel(coverage, stepCategory)
+    W.StepOnWheel(header, stepCategory)
     for index, category in ipairs(ns.effectOrder) do
-        local tab = W.ToggleButton(panel, tabWidth, tabHeight, category, function()
+        local tab = W.ToggleButton(header, tabWidth, tabHeight, category, function()
             window:SetCoverageCategory(category)
         end)
-        tab:SetPoint("TOPLEFT", inset + (index - 1) * (tabWidth + tabGap), -tabsTop)
+        tab:SetPoint("TOPLEFT", (index - 1) * (tabWidth + tabGap), -tabsOffset)
+        W.StepOnWheel(tab, stepCategory)
         tabs[category] = tab
     end
 
-    local listTop, minRowHeight, bottomInset = tabsTop + tabHeight + 4, 19, 4
-    local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, height)
+    local listTop, minRowHeight, bottomInset = headerTop + headerHeight + 4, 19, 4
+    local list = W.ScrollList(coverage, listTop, minRowHeight, function(parent, rowWidth, height)
         local row = CreateFrame("Button", nil, parent)
         row:SetSize(rowWidth, height)
         row:RegisterForClicks("LeftButtonUp")
@@ -249,9 +273,9 @@ function ns.CreateSummary(panel, window)
             highlightEffect(report)
         end
         if GameTooltip:IsOwned(row) then showEffect(row) end
-    end)
+    end, stepCategory)
 
-    local empty = W.Text(panel, nil, W.colors.muted, "No raid plan selected.")
+    local empty = W.Text(coverage, nil, W.colors.muted, "No raid plan selected.")
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
 
     function panel:Refresh(reset)
@@ -279,7 +303,7 @@ function ns.CreateSummary(panel, window)
             if report.status == "Available" then count = count + 1 end
         end
         effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
-        list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - listTop - bottomInset)
+        list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
         empty:SetShown(plan == nil)
     end
     return panel

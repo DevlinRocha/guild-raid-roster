@@ -172,7 +172,7 @@ local function drawGroup(group, window, plan, number, columns, width)
     group.roles:SetShown(not compact)
 end
 
-local function createBenchSeats(grid, window, width)
+local function createBenchSeats(grid, window, width, stepPage)
     local columnGap = 2
     local widthPerSeat = (width - (benchColumns - 1) * columnGap) / benchColumns
     local bands = {
@@ -185,6 +185,7 @@ local function createBenchSeats(grid, window, width)
         band:SetPoint("TOPLEFT", grid, points.top)
         band:SetPoint("BOTTOMRIGHT", grid, points.bottom)
         W.StripeRow(band, index)
+        W.StepOnWheel(band, stepPage)
         for column = 1, benchColumns do
             local seat = newSeat(band, window)
             local x = (column - 1) * (widthPerSeat + columnGap)
@@ -192,6 +193,8 @@ local function createBenchSeats(grid, window, width)
             seat:SetWidth(widthPerSeat)
             seat:SetPoint("TOPLEFT", x, 0)
             seat:SetPoint("BOTTOMLEFT", x, 0)
+            W.StepOnWheel(seat, stepPage)
+            W.StepOnWheel(seat.specToggle, stepPage)
             seats[#seats + 1] = seat
         end
     end
@@ -223,11 +226,17 @@ function ns.CreateBoard(panel, window)
     benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 8, 0)
     local benchPage = 1
     local pages = 1
-    local nextPage = W.PageButton(benchHeader, true, function() benchPage = benchPage + 1 panel:Refresh() end)
+    local function stepPage(direction)
+        local page = math.max(1, math.min(pages, benchPage + direction))
+        if not window.plan or page == benchPage then return end
+        benchPage = page
+        panel:Refresh()
+    end
+    local nextPage = W.PageButton(benchHeader, true, function() stepPage(1) end)
     nextPage:SetPoint("RIGHT", -6, 0)
     local pageLabel = W.Text(benchHeader, nil, W.colors.muted)
     pageLabel:SetPoint("RIGHT", nextPage, "LEFT", -4, 0)
-    local previous = W.PageButton(benchHeader, false, function() benchPage = benchPage - 1 panel:Refresh() end)
+    local previous = W.PageButton(benchHeader, false, function() stepPage(-1) end)
     previous:SetPoint("RIGHT", pageLabel, "LEFT", -4, 0)
     local benchRoles = W.Text(benchHeader, nil, W.colors.muted)
     benchRoles:SetPoint("LEFT", benchCount, "RIGHT", 12, 0)
@@ -236,7 +245,10 @@ function ns.CreateBoard(panel, window)
     local benchGrid = CreateFrame("Frame", nil, bench)
     benchGrid:SetPoint("TOPLEFT", cardInset, -(cardInset + headerHeight))
     benchGrid:SetPoint("BOTTOMRIGHT", -cardInset, cardInset)
-    local benchRows = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset)
+    for _, target in ipairs({ bench, benchHeader, benchGrid, nextPage, previous }) do
+        W.StepOnWheel(target, stepPage)
+    end
+    local benchRows = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset, stepPage)
     local benchPageSize = #benchRows
     local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
     benchEmpty:SetPoint("CENTER")
