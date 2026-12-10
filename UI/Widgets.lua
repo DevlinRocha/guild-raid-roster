@@ -3,9 +3,8 @@ local W = {}
 ns.Widgets = W
 
 W.colors = {
-    gold = { 0.93, 0.77, 0.44 }, cream = { 0.92, 0.87, 0.76 }, muted = { 0.66, 0.62, 0.55 },
-    faint = { 0.53, 0.49, 0.43 }, outline = { 0.33, 0.27, 0.18 },
-    green = { 0.57, 0.83, 0.54 }, red = { 0.93, 0.49, 0.43 },
+    gold = { 1, 0.82, 0 }, cream = { 0.91, 0.92, 0.94 }, muted = { 0.65, 0.69, 0.74 },
+    faint = { 0.54, 0.58, 0.64 }, green = { 0.55, 0.83, 0.55 }, red = { 0.94, 0.40, 0.37 },
 }
 
 function W.Color(label, color)
@@ -19,12 +18,8 @@ function W.Fill(frame, layer, r, g, b, alpha)
     return texture
 end
 
-function W.Panel(parent, r, g, b, alpha)
-    local panel = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    panel:SetBackdropColor(r, g, b, alpha or 1)
-    panel:SetBackdropBorderColor(unpack(W.colors.outline))
-    return panel
+function W.Inset(parent)
+    return CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
 end
 
 function W.Text(parent, font, color, text)
@@ -38,57 +33,86 @@ end
 
 function W.Line(parent, x, y, width)
     local line = parent:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(0.30, 0.24, 0.16, 0.78)
+    line:SetColorTexture(0.59, 0.62, 0.66, 0.23)
     line:SetPoint("TOPLEFT", x, -y)
     line:SetSize(width, 1)
     return line
 end
 
-function W.Button(parent, width, height, label, action, primary)
-    local button = CreateFrame("Button", nil, parent, "BackdropTemplate")
+function W.Highlight(parent)
+    local highlight = parent:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    highlight:SetBlendMode("ADD")
+    highlight:SetAlpha(0.45)
+    highlight:SetAllPoints(parent)
+end
+
+function W.Button(parent, width, height, label, onClick)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     button:SetSize(width, height)
-    button:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    button:SetBackdropColor(primary and 0.28 or 0.14, primary and 0.18 or 0.11, primary and 0.08 or 0.08, 1)
-    button:SetBackdropBorderColor(primary and 0.63 or 0.35, primary and 0.44 or 0.29, primary and 0.22 or 0.20, 1)
-    local text = W.Text(button, "GameFontNormalSmall", primary and W.colors.gold or W.colors.cream, label)
-    text:SetPoint("LEFT", 6, 0)
-    text:SetPoint("RIGHT", -6, 0)
-    text:SetJustifyH("CENTER")
+    button:SetText(label)
+    if onClick then button:SetScript("OnClick", onClick) end
+    return button
+end
+
+function W.ToggleButton(parent, width, height, label, onClick)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(width, height)
+    local background = W.Fill(button, "BACKGROUND", 0.20, 0.23, 0.28, 0.62)
+    local text = W.Text(button, "GameFontHighlightSmall", W.colors.cream, label)
+    text:SetPoint("CENTER")
     button:SetFontString(text)
-    button:SetPushedTextOffset(0, -1)
-    button:SetHighlightTexture(W.Fill(button, "HIGHLIGHT", 1, 0.81, 0.42, 0.14))
-    button:HookScript("OnEnable", function(self) self:SetAlpha(1) end)
-    button:HookScript("OnDisable", function(self) self:SetAlpha(0.42) end)
-    if action then button:SetScript("OnClick", action) end
+    W.Highlight(button)
+    button:SetScript("OnClick", onClick)
+
+    function button:SetSelected(selected)
+        if selected then
+            background:SetColorTexture(0.35, 0.27, 0.12, 0.86)
+        else
+            background:SetColorTexture(0.20, 0.23, 0.28, 0.62)
+        end
+        W.Color(text, selected and W.colors.gold or W.colors.cream)
+    end
+    return button
+end
+
+function W.PageButton(parent, forward, onClick)
+    local button = CreateFrame("Button", nil, parent)
+    local prefix = "Interface\\Buttons\\UI-SpellbookIcon-" .. (forward and "NextPage-" or "PrevPage-")
+    button:SetSize(18, 18)
+    button:SetNormalTexture(prefix .. "Up")
+    button:SetPushedTexture(prefix .. "Down")
+    button:SetDisabledTexture(prefix .. "Disabled")
+    button:SetScript("OnClick", onClick)
     return button
 end
 
 function W.Input(parent, width, maxLetters)
-    local border = W.Panel(parent, 0.075, 0.067, 0.055)
-    border:SetSize(width, 26)
-    local input = CreateFrame("EditBox", nil, border)
-    input:SetPoint("TOPLEFT", 8, -1)
-    input:SetPoint("BOTTOMRIGHT", -8, 1)
-    input:SetFontObject("GameFontHighlightSmall")
+    local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    input:SetSize(width, 22)
     input:SetAutoFocus(false)
     input:SetMaxLetters(maxLetters)
-    input:SetScript("OnEscapePressed", input.ClearFocus)
-    input:SetScript("OnEditFocusGained", function() border:SetBackdropBorderColor(0.78, 0.56, 0.30, 1) end)
-    input:SetScript("OnEditFocusLost", function() border:SetBackdropBorderColor(unpack(W.colors.outline)) end)
-    return border, input
+    return input
 end
 
 function W.Menu(owner, populate)
     MenuUtil.CreateContextMenu(owner, function(_, root) populate(root) end)
 end
 
-function W.Choices(button, items, current, change, maxHeight)
-    W.Menu(button, function(root)
-        if maxHeight then root:SetScrollMode(maxHeight) end
-        for _, item in ipairs(items) do
-            root:CreateRadio(item.label, function(value) return value == current end, change, item.value)
-        end
-    end)
+function W.Dropdown(parent, width, label, populate)
+    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+    button:SetSize(width, 23)
+    button.Text:SetFontObject("GameFontHighlightSmall")
+    button:OverrideText(label)
+    button:SetupMenu(populate)
+    return button
+end
+
+function W.Choices(root, items, current, change)
+    if #items > 12 then root:SetScrollMode(260) end
+    for _, item in ipairs(items) do
+        root:CreateRadio(item.label, function(value) return value == current end, change, item.value)
+    end
 end
 
 function W.ClassColor(class)
@@ -149,17 +173,17 @@ function W.PlayerRow(parent, width, height, window)
     row:SetSize(width, height)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:RegisterForDrag("LeftButton")
-    row.back = W.Fill(row, "BACKGROUND", 0.115, 0.104, 0.084, 1)
-    W.Fill(row, "HIGHLIGHT", 0.74, 0.56, 0.29, 0.17)
+    row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
+    W.Highlight(row)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(18, 18)
-    row.icon:SetPoint("LEFT", 6, 0)
+    row.icon:SetSize(16, 16)
+    row.icon:SetPoint("LEFT", 5, 0)
     row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
-    row.name:SetPoint("TOPLEFT", 30, -3)
-    row.name:SetPoint("TOPRIGHT", -7, -3)
+    row.name:SetPoint("TOPLEFT", 26, -2)
+    row.name:SetPoint("TOPRIGHT", -7, -2)
     row.detail = W.Text(row, nil, W.colors.muted)
-    row.detail:SetPoint("BOTTOMLEFT", 30, 3)
-    row.detail:SetPoint("BOTTOMRIGHT", -7, 3)
+    row.detail:SetPoint("BOTTOMLEFT", 26, 2)
+    row.detail:SetPoint("BOTTOMRIGHT", -7, 2)
     row.empty = W.Text(row, nil, W.colors.faint)
     row.empty:SetPoint("LEFT", 8, 0)
 
@@ -193,41 +217,37 @@ function W.UpdatePlayerRow(row, id, person, detail, empty)
     end
 end
 
-function W.ScrollList(parent, width, rowHeight, rowCount, createRow, updateRow)
+function W.ScrollList(parent, width, rowHeight, maxRows, createRow, updateRow)
     local viewport = CreateFrame("Frame", nil, parent)
-    viewport:SetSize(width, rowHeight * rowCount)
+    viewport:SetSize(width, rowHeight * maxRows)
     local rows, items = {}, {}
-    local offset = 0
-    local bar = CreateFrame("Slider", nil, viewport)
-    bar:SetPoint("TOPRIGHT", -1, -2)
-    bar:SetPoint("BOTTOMRIGHT", -1, 2)
-    bar:SetWidth(8)
-    bar:SetOrientation("VERTICAL")
-    bar:SetValueStep(1)
-    bar:SetObeyStepOnDrag(true)
-    local track = W.Fill(bar, "BACKGROUND", 0.28, 0.22, 0.15, 0.45)
-    track:ClearAllPoints()
-    track:SetPoint("TOP", 0, -2)
-    track:SetPoint("BOTTOM", 0, 2)
-    track:SetWidth(2)
-    local thumb = bar:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(6, 23)
-    thumb:SetColorTexture(0.59, 0.47, 0.30, 1)
-    bar:SetThumbTexture(thumb)
+    local offset, maxOffset, visibleRows = 0, 0, maxRows
+    local bar = CreateFrame("EventFrame", nil, viewport, "MinimalScrollBar")
+    bar:SetPoint("TOPRIGHT", -1, -1)
+    bar:SetPoint("BOTTOMRIGHT", -1, 1)
+
+    bar:Init(1, 1)
 
     local function draw()
         for index, row in ipairs(rows) do
-            local item = items[offset + index]
+            local item = index <= visibleRows and items[offset + index] or nil
             if item then updateRow(row, item, offset + index) end
             row:SetShown(item ~= nil)
         end
     end
 
+    bar:RegisterCallback(ScrollBarMixin.Event.OnScroll, function(_, percentage)
+        offset = math.floor(percentage * maxOffset + 0.5)
+        draw()
+    end, viewport)
+
     local function wheel(_, delta)
-        bar:SetValue(offset - delta * 3)
+        if maxOffset == 0 then return end
+        local target = math.min(maxOffset, math.max(0, offset - delta * 3))
+        bar:SetScrollPercentage(target / maxOffset, true)
     end
-    for index = 1, rowCount do
-        local row = createRow(viewport, width - 12, rowHeight, index)
+    for index = 1, maxRows do
+        local row = createRow(viewport, width - 13, rowHeight, index)
         row:SetPoint("TOPLEFT", 0, -(index - 1) * rowHeight)
         row:EnableMouseWheel(true)
         row:SetScript("OnMouseWheel", wheel)
@@ -235,21 +255,18 @@ function W.ScrollList(parent, width, rowHeight, rowCount, createRow, updateRow)
     end
     viewport:EnableMouseWheel(true)
     viewport:SetScript("OnMouseWheel", wheel)
-    bar:EnableMouseWheel(true)
-    bar:SetScript("OnMouseWheel", wheel)
-    bar:SetScript("OnValueChanged", function(_, value)
-        offset = math.floor(value + 0.5)
-        draw()
-    end)
 
-    function viewport:SetItems(newItems, reset)
+    function viewport:SetItems(newItems, reset, rowCount)
         items = newItems
-        local maxOffset = math.max(0, #items - rowCount)
-        bar:SetMinMaxValues(0, math.max(1, maxOffset))
+        visibleRows = math.min(maxRows, math.max(1, rowCount or maxRows))
+        maxOffset = math.max(0, #items - visibleRows)
         offset = reset and 0 or math.min(offset, maxOffset)
-        bar:SetValue(offset)
+        self:SetHeight(visibleRows * rowHeight)
+        bar:SetVisibleExtentPercentage(visibleRows / math.max(visibleRows, #items))
+        bar:SetPanExtentPercentage(1 / math.max(1, maxOffset))
+        bar:SetScrollAllowed(maxOffset > 0)
         bar:SetShown(maxOffset > 0)
-        draw()
+        bar:SetScrollPercentage(maxOffset > 0 and offset / maxOffset or 0, true)
     end
     return viewport
 end

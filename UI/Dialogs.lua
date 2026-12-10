@@ -8,19 +8,15 @@ local function fieldLabel(parent, text, x, y)
 end
 
 local function createDialog(overlay, width, height, actionLabel)
-    local panel = W.Panel(overlay, 0.12, 0.097, 0.074)
+    local panel = CreateFrame("Frame", nil, overlay, "DefaultPanelTemplate")
     panel:SetPoint("CENTER")
     panel:SetSize(width, height)
-    panel:SetBackdropBorderColor(0.57, 0.42, 0.24, 1)
-    panel.title = W.Text(panel, "GameFontNormalLarge", W.colors.gold)
-    panel.title:SetPoint("TOPLEFT", 18, -17)
-    panel.title:SetPoint("TOPRIGHT", -18, -17)
-    W.Line(panel, 18, 43, width - 36)
+    panel.title = panel.TitleContainer.TitleText
 
     local cancel = W.Button(panel, 80, 24, actionLabel and "Cancel" or "Done", function() overlay:Hide() end)
-    cancel:SetPoint("BOTTOMRIGHT", -16, 14)
+    cancel:SetPoint("BOTTOMRIGHT", -12, 11)
     if actionLabel then
-        panel.action = W.Button(panel, 90, 24, actionLabel, function() panel:Submit() end, true)
+        panel.action = W.Button(panel, 83, 23, actionLabel, function() panel:Submit() end)
         panel.action:SetPoint("RIGHT", cancel, "LEFT", -7, 0)
     end
     panel:Hide()
@@ -29,29 +25,29 @@ end
 
 local function errorLabel(panel)
     local label = W.Text(panel, nil, W.colors.red)
-    label:SetPoint("BOTTOMLEFT", 18, 49)
+    label:SetPoint("BOTTOMLEFT", 18, 40)
     return label
 end
 
 local function createPlanDialog(overlay, window)
-    local panel = createDialog(overlay, 380, 236, "Save")
-    fieldLabel(panel, "Plan name", 18, 56)
-    local field, input = W.Input(panel, 344, 72)
-    field:SetPoint("TOPLEFT", 18, -73)
-    fieldLabel(panel, "Raid size", 18, 113)
+    local panel = createDialog(overlay, 368, 193, "Save")
+    fieldLabel(panel, "Plan name", 18, 40)
+    local input = W.Input(panel, 332, 72)
+    input:SetPoint("TOPLEFT", 18, -55)
+    fieldLabel(panel, "Raid size", 18, 88)
     local errorText = errorLabel(panel)
     local sizes = {}
     for _, size in ipairs(ns.raidSizes) do sizes[#sizes + 1] = { label = size .. " players", value = size } end
-    local sizeButton = W.Button(panel, 135, 26, nil, function(button)
-        W.Choices(button, sizes, panel.size, function(size) panel:SetSizeChoice(size) end)
+    local sizeButton = W.Dropdown(panel, 133, "Raid size", function(_, root)
+        W.Choices(root, sizes, panel.size, function(size) panel:SetSizeChoice(size) end)
     end)
-    sizeButton:SetPoint("TOPLEFT", 18, -130)
+    sizeButton:SetPoint("TOPLEFT", 18, -102)
     local resizeHint = W.Text(panel, nil, W.colors.muted, "Overflow moves to the bench.")
     resizeHint:SetPoint("LEFT", sizeButton, "RIGHT", 9, 0)
 
     function panel:SetSizeChoice(size)
         self.size = size
-        sizeButton:SetText(size .. " players  v")
+        sizeButton:SetText(size .. " players")
         resizeHint:SetShown(self.plan ~= nil and size < self.plan.size)
     end
 
@@ -86,13 +82,13 @@ local function createPlanDialog(overlay, window)
 end
 
 local function createPlayerDialog(overlay, window)
-    local panel = createDialog(overlay, 414, 298, "Save")
-    local guestLabel = fieldLabel(panel, "Guest name", 18, 56)
-    local classLabel = fieldLabel(panel, "Class", 239, 56)
-    local nameField, input = W.Input(panel, 208, 48)
-    nameField:SetPoint("TOPLEFT", 18, -73)
+    local panel = createDialog(overlay, 414, 248, "Save")
+    local guestLabel = fieldLabel(panel, "Guest name", 18, 39)
+    local classLabel = fieldLabel(panel, "Class", 239, 39)
+    local input = W.Input(panel, 208, 48)
+    input:SetPoint("TOPLEFT", 18, -54)
     input:SetScript("OnEscapePressed", function() overlay:Hide() end)
-    local detail = fieldLabel(panel, nil, 18, 66)
+    local detail = fieldLabel(panel, nil, 18, 40)
     local errorText = errorLabel(panel)
 
     local roleChoices = { { value = false, label = "Use spec default" } }
@@ -101,31 +97,34 @@ local function createPlayerDialog(overlay, window)
     end
     local classChoices = {}
     for _, class in ipairs(ns.classOrder) do classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) } end
-    local classButton = W.Button(panel, 157, 26, nil, function(button)
-        W.Choices(button, classChoices, panel.draft.class, function(class)
+    local classButton = W.Dropdown(panel, 157, "Choose a class", function(_, root)
+        if not panel.draft then return end
+        W.Choices(root, classChoices, panel.draft.class, function(class)
             if panel.draft.class == class then return end
             panel.draft = { class = class }
             panel:RefreshFields()
         end)
     end)
-    classButton:SetPoint("TOPLEFT", 239, -73)
+    classButton:SetPoint("TOPLEFT", 239, -54)
 
     local specRows = {}
     local function createSpecRow(choice, title, y)
         fieldLabel(panel, title, 18, y)
         fieldLabel(panel, "Role", 239, y)
-        local specButton = W.Button(panel, 208, 26, nil, function(button)
+        local specButton = W.Dropdown(panel, 208, "No spec", function(_, root)
+            if not panel.draft then return end
             local values = { { value = false, label = "No spec" } }
             local class = ns.classes[panel.draft.class]
             for _, spec in ipairs(class and class.specs or {}) do values[#values + 1] = { value = spec[1], label = spec[2] } end
-            W.Choices(button, values, panel.draft[choice .. "Spec"] or false, function(value)
+            W.Choices(root, values, panel.draft[choice .. "Spec"] or false, function(value)
                 panel.draft[choice .. "Spec"] = value or nil
                 panel:RefreshFields()
             end)
         end)
         specButton:SetPoint("TOPLEFT", 18, -(y + 17))
-        local roleButton = W.Button(panel, 157, 26, nil, function(button)
-            W.Choices(button, roleChoices, panel.draft[choice .. "Role"] or false, function(value)
+        local roleButton = W.Dropdown(panel, 157, "Role", function(_, root)
+            if not panel.draft then return end
+            W.Choices(root, roleChoices, panel.draft[choice .. "Role"] or false, function(value)
                 panel.draft[choice .. "Role"] = value or nil
                 panel:RefreshFields()
             end)
@@ -133,16 +132,16 @@ local function createPlayerDialog(overlay, window)
         roleButton:SetPoint("TOPLEFT", 239, -(y + 17))
         specRows[choice] = { spec = specButton, role = roleButton }
     end
-    createSpecRow("main", "Main spec", 116)
-    createSpecRow("off", "Off-spec", 174)
+    createSpecRow("main", "Main spec", 91)
+    createSpecRow("off", "Off-spec", 142)
 
     function panel:RefreshFields()
-        classButton:SetText((self.draft.class and ns.ClassName(self.draft.class) or "Choose a class") .. "  v")
+        classButton:SetText(self.draft.class and ns.ClassName(self.draft.class) or "Choose a class")
         for choice, row in pairs(specRows) do
             local spec = ns.Spec(self.draft, choice)
             local role = ns.roles[ns.Role(self.draft, choice)].name
-            row.spec:SetText((spec and spec[2] or "No spec") .. "  v")
-            row.role:SetText((self.draft[choice .. "Role"] and role or "Auto: " .. role) .. "  v")
+            row.spec:SetText(spec and spec[2] or "No spec")
+            row.role:SetText(self.draft[choice .. "Role"] and role or (role .. " (auto)"))
             row.spec:SetEnabled(ns.classes[self.draft.class] ~= nil)
         end
     end
@@ -157,7 +156,7 @@ local function createPlayerDialog(overlay, window)
         self.action:SetText(player and "Save" or "Add guest")
         detail:SetText(player and ns.ClassName(player.class) or "")
         detail:SetShown(player ~= nil)
-        for _, widget in ipairs({ guestLabel, classLabel, nameField, classButton }) do widget:SetShown(player == nil) end
+        for _, widget in ipairs({ guestLabel, classLabel, input, classButton }) do widget:SetShown(player == nil) end
         input:SetText("")
         errorText:SetText("")
         self:RefreshFields()
@@ -191,11 +190,11 @@ local function createPlayerDialog(overlay, window)
 end
 
 local function createGroupDialog(overlay, window)
-    local panel = createDialog(overlay, 380, 190, "Save")
-    fieldLabel(panel, "Group name", 18, 60)
-    local field, input = W.Input(panel, 344, 32)
-    field:SetPoint("TOPLEFT", 18, -78)
-    local hint = fieldLabel(panel, nil, 18, 118)
+    local panel = createDialog(overlay, 364, 145, "Save")
+    fieldLabel(panel, "Group name", 18, 39)
+    local input = W.Input(panel, 328, 32)
+    input:SetPoint("TOPLEFT", 18, -54)
+    local hint = fieldLabel(panel, nil, 18, 86)
 
     function panel:Open(plan, number)
         self.plan, self.number = plan, number
@@ -221,11 +220,11 @@ local function createGroupDialog(overlay, window)
 end
 
 local function createDeleteDialog(overlay, window)
-    local panel = createDialog(overlay, 370, 160, "Delete")
+    local panel = createDialog(overlay, 370, 128, "Delete")
     panel.title:SetText("Delete raid plan?")
     local message = W.Text(panel, "GameFontHighlight", W.colors.cream)
-    message:SetPoint("TOPLEFT", 18, -58)
-    message:SetPoint("TOPRIGHT", -18, -58)
+    message:SetPoint("TOPLEFT", 18, -45)
+    message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
     function panel:Open(plan)
@@ -243,17 +242,17 @@ local function createDeleteDialog(overlay, window)
 end
 
 local function createExportDialog(overlay)
-    local panel = createDialog(overlay, 512, 386)
+    local panel = createDialog(overlay, 492, 318)
     panel.title:SetText("Copy raid roster")
-    fieldLabel(panel, "Press Ctrl+C to copy. You can select individual groups too.", 18, 55)
-    local surface = W.Panel(panel, 0.065, 0.059, 0.049)
-    surface:SetPoint("TOPLEFT", 16, -77)
-    surface:SetSize(480, 258)
+    fieldLabel(panel, "Ctrl+C to copy", 14, 34)
+    local surface = W.Inset(panel)
+    surface:SetPoint("TOPLEFT", 12, -53)
+    surface:SetPoint("BOTTOMRIGHT", -12, 42)
     local scroll = CreateFrame("ScrollFrame", nil, surface, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 8, -5)
     scroll:SetPoint("BOTTOMRIGHT", -26, 5)
     local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetSize(440, 248)
+    edit:SetSize(430, 212)
     edit:SetMultiLine(true)
     edit:SetAutoFocus(false)
     edit:SetFontObject("GameFontHighlightSmall")

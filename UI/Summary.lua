@@ -42,73 +42,76 @@ local function showEffect(row)
     tip:Show()
 end
 
-local function createClassCell(parent, class)
-    local cell = W.Panel(parent, 0.125, 0.113, 0.089)
-    cell:SetSize(70, 25)
+local function createClassCell(parent, class, width)
+    local cell = CreateFrame("Frame", nil, parent)
+    cell:SetSize(width, 34)
     cell:EnableMouse(true)
     local icon = cell:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(15, 15)
-    icon:SetPoint("LEFT", 7, 0)
+    icon:SetSize(16, 16)
+    icon:SetPoint("TOP", 0, -1)
     W.ClassIcon(icon, class)
-    local value = W.Text(cell, "GameFontHighlight", W.colors.cream)
-    value:SetPoint("RIGHT", -8, 0)
+    local value = W.Text(cell, nil, W.colors.cream)
+    value:SetPoint("TOP", icon, "BOTTOM", 0, -3)
     W.TooltipOn(cell, function(self) W.Tooltip(self, ns.ClassName(class), "ANCHOR_LEFT"):Show() end)
     cell.value = value
     return cell
 end
 
 function ns.CreateSummary(panel, window)
-    local title = W.Text(panel, "GameFontNormalLarge", W.colors.gold, "Composition")
-    title:SetPoint("TOPLEFT", 13, -13)
+    local inset = 8
+    local width = panel:GetWidth() - 2 * inset
+    local title = W.Text(panel, "GameFontNormal", W.colors.gold, "Composition")
+    title:SetPoint("TOPLEFT", inset + 2, -9)
+    local unassigned = W.Text(panel, nil, W.colors.muted)
+    unassigned:SetPoint("TOPRIGHT", -inset - 1, -10)
     local roles = {}
     for index = 1, #ns.roleOrder - 1 do
         local role = ns.roleOrder[index]
-        local card = W.Panel(panel, 0.13, 0.113, 0.088)
-        card:SetSize(109, 31)
-        card:SetPoint("TOPLEFT", 13 + ((index - 1) % 2) * 117, -(43 + math.floor((index - 1) / 2) * 37))
-        local label = W.Text(card, nil, ns.roles[role].color, ns.roles[role].name)
-        label:SetPoint("LEFT", 8, 0)
-        local value = W.Text(card, "GameFontNormalLarge", W.colors.cream)
-        value:SetPoint("RIGHT", -8, 0)
+        local x = inset + 2 + ((index - 1) % 2) * (width / 2)
+        local y = 30 + math.floor((index - 1) / 2) * 18
+        local label = W.Text(panel, nil, ns.roles[role].color, ns.roles[role].name)
+        label:SetPoint("TOPLEFT", x, -y)
+        local value = W.Text(panel, "GameFontHighlight", W.colors.cream)
+        value:SetPoint("TOPLEFT", x + 55, -y + 1)
         roles[role] = value
     end
 
-    local unassigned = W.Text(panel, nil, W.colors.muted)
-    unassigned:SetPoint("TOPLEFT", 13, -118)
-    local classTitle = W.Text(panel, "GameFontNormal", W.colors.gold, "Classes")
-    classTitle:SetPoint("TOPLEFT", 13, -140)
+    W.Line(panel, inset, 68, width)
     local classCells = {}
     for index, class in ipairs(ns.classOrder) do
-        local cell = createClassCell(panel, class)
-        cell:SetPoint("TOPLEFT", 13 + ((index - 1) % 3) * 78, -(160 + math.floor((index - 1) / 3) * 29))
+        local cellWidth = width / #ns.classOrder
+        local cell = createClassCell(panel, class, cellWidth)
+        cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
         classCells[class] = cell
     end
 
-    W.Line(panel, 13, 257, 226)
-    local effectsTitle = W.Text(panel, "GameFontNormalLarge", W.colors.gold, "Coverage")
-    effectsTitle:SetPoint("TOPLEFT", 13, -267)
+    W.Line(panel, inset, 113, width)
+    local effectsTitle = W.Text(panel, "GameFontNormal", W.colors.gold, "Coverage")
+    effectsTitle:SetPoint("TOPLEFT", inset + 2, -124)
     local effectCount = W.Text(panel, nil, W.colors.muted)
-    effectCount:SetPoint("TOPRIGHT", -13, -273)
-    local tabs = {}
-    for index, category in ipairs(ns.effectOrder) do
-        local tab = W.Button(panel, 72, 24, category, function()
+    effectCount:SetPoint("TOPRIGHT", -inset - 1, -125)
+
+    local categories = {}
+    for _, category in ipairs(ns.effectOrder) do categories[#categories + 1] = { label = category, value = category } end
+    local categoryMenu = W.Dropdown(panel, width - 10, window.category, function(_, root)
+        W.Choices(root, categories, window.category, function(category)
             window.category = category
             window:Refresh(true)
         end)
-        tab:SetPoint("TOPLEFT", 13 + (index - 1) * 77, -295)
-        tabs[category] = tab
-    end
+    end)
+    categoryMenu:SetPoint("TOPLEFT", inset + 4, -143)
 
-    local list = W.ScrollList(panel, 226, 23, 8, function(parent, width, height, index)
+    local listTop, rowHeight = 173, 19
+    local list = W.ScrollList(panel, width, rowHeight, 16, function(parent, rowWidth, height, index)
         local row = CreateFrame("Frame", nil, parent)
         row:EnableMouse(true)
-        row:SetSize(width, height - 1)
-        if index % 2 == 0 then W.Fill(row, "BACKGROUND", 0.15, 0.132, 0.103, 1) end
+        row:SetSize(rowWidth, height)
+        if index % 2 == 0 then W.Fill(row, "BACKGROUND", 0.18, 0.20, 0.23, 0.46) end
         row.name = W.Text(row, nil, W.colors.cream)
-        row.name:SetPoint("LEFT", 5, 0)
-        row.name:SetPoint("RIGHT", -67, 0)
+        row.name:SetPoint("LEFT", 3, 0)
+        row.name:SetPoint("RIGHT", -54, 0)
         row.status = W.Text(row)
-        row.status:SetPoint("RIGHT", -5, 0)
+        row.status:SetPoint("RIGHT", -3, 0)
         W.TooltipOn(row, showEffect)
         return row
     end, function(row, report)
@@ -118,38 +121,31 @@ function ns.CreateSummary(panel, window)
         W.Color(row.status, statusColors[report.status])
         if GameTooltip:IsOwned(row) then showEffect(row) end
     end)
-    list:SetPoint("TOPLEFT", 13, -327)
+    list:SetPoint("TOPLEFT", inset, -listTop)
 
-    local note = W.Text(panel, nil, W.colors.muted)
-    note:SetPoint("BOTTOMLEFT", 13, 13)
-    local empty = W.Text(panel, nil, W.colors.muted, "Create a plan to check coverage.")
-    empty:SetPoint("TOPLEFT", 13, -337)
+    local empty = W.Text(panel, nil, W.colors.muted, "No raid plan selected.")
+    empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
 
     function panel:Refresh(reset)
         local result = window.analysis
         local plan = window.plan
         for role, label in pairs(roles) do label:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
-        unassigned:SetText(unknown > 0 and ("%d without an assigned role"):format(unknown) or "")
+        unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)
-            cell:SetAlpha(total > 0 and 1 or 0.46)
+            cell:SetAlpha(total > 0 and 1 or 0.45)
         end
-        for category, tab in pairs(tabs) do
-            local selected = category == window.category
-            tab:SetBackdropColor(selected and 0.28 or 0.14, selected and 0.20 or 0.11, selected and 0.11 or 0.08, 1)
-            W.Color(tab:GetFontString(), selected and W.colors.gold or W.colors.muted)
-            tab:SetEnabled(plan ~= nil)
-        end
+        categoryMenu:SetText(window.category)
+        categoryMenu:SetEnabled(plan ~= nil)
         local count = 0
         for _, report in ipairs(result.effects) do
             if report.status == "Available" then count = count + 1 end
         end
         effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
-        list:SetItems(plan and result.effects or {}, reset)
+        list:SetItems(plan and result.effects or {}, reset, math.floor((window.contentHeight - listTop - inset) / rowHeight))
         empty:SetShown(plan == nil)
-        note:SetText(plan and "Estimated from active groups." or "")
     end
     return panel
 end

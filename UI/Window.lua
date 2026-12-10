@@ -3,7 +3,10 @@ local W, Plans = ns.Widgets, ns.Plans
 local Window = {}
 Window.__index = Window
 
-local width, height = 1170, 665
+local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
+local padding, gap, bodyTop = 8, 6, 58
+local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + gap)
+local compactHeight, fullHeight = 366, 533
 
 function Window:GetPerson(id)
     return self.scope and self.scope.people[id] or self.byId[id]
@@ -35,16 +38,20 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
+    local height = self.plan and self.plan.size > 10 and fullHeight or compactHeight
+    self.contentHeight = height - bodyTop - padding
+    if self.frame:GetHeight() ~= height then
+        self.frame:SetHeight(height)
+        self:Fit()
+    end
     self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
-    self.selector:SetText(self.plan and (self.plan.name .. "  v") or "No raid plan")
+    self.selector:SetText(self.plan and self.plan.name or "No raid plan")
     self.selector:SetEnabled(self.plan ~= nil)
     self.create:SetEnabled(self.scope ~= nil)
     self.manage:SetEnabled(self.plan ~= nil)
-    self.subtitle:SetText(self.guildName or "Guild raid planner")
     self.guildList:Refresh(reset)
     self.board:Refresh(previous ~= self.plan)
     self.summary:Refresh(reset or previous ~= self.plan)
-    self.footer:SetText(self.plan and "Drag players or group headers to rearrange. Right-click for options." or "Plans are saved on this account.")
 end
 
 function Window:Move(id, list, index)
@@ -242,7 +249,7 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
 end
 
 function Window:Fit()
-    local scale = math.min(1, (UIParent:GetWidth() - 22) / width, (UIParent:GetHeight() - 22) / height)
+    local scale = math.min(1, (UIParent:GetWidth() - 22) / width, (UIParent:GetHeight() - 22) / self.frame:GetHeight())
     if scale <= 0 then return end
     local saved = self.database.window
     self.frame:SetScale(scale)
@@ -251,10 +258,9 @@ function Window:Fit()
 end
 
 local function createGhost(frame, window)
-    local ghost = W.Panel(frame, 0.18, 0.13, 0.082, 0.97)
+    local ghost = W.Inset(frame)
     ghost:SetFrameStrata("TOOLTIP")
     ghost:SetSize(166, 27)
-    ghost:SetBackdropBorderColor(0.83, 0.64, 0.36, 1)
     ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
     ghost.icon:SetSize(17, 17)
     ghost.icon:SetPoint("LEFT", 5, 0)
@@ -266,11 +272,12 @@ local function createGhost(frame, window)
     return ghost
 end
 
-local function createTitlebar(frame, window)
+local function createToolbar(frame, window)
     local dragBar = CreateFrame("Frame", nil, frame)
-    dragBar:SetPoint("TOPLEFT", 2, -2)
-    dragBar:SetPoint("TOPRIGHT", -2, -2)
-    dragBar:SetHeight(74)
+    dragBar:SetPoint("TOPLEFT", 58, 2)
+    dragBar:SetPoint("TOPRIGHT", -32, 2)
+    dragBar:SetHeight(23)
+    dragBar:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
     dragBar:EnableMouse(true)
     dragBar:RegisterForDrag("LeftButton")
     dragBar:SetScript("OnDragStart", function() frame:StartMoving() end)
@@ -283,24 +290,8 @@ local function createTitlebar(frame, window)
             window.database.window.y = y * scale - UIParent:GetHeight() / 2
         end
     end)
-    local tint = W.Fill(dragBar, "BACKGROUND", 0.24, 0.16, 0.09, 1)
-    tint:SetGradient("HORIZONTAL", CreateColor(0.98, 0.80, 0.57, 1), CreateColor(0.47, 0.45, 0.43, 1))
 
-    local emblem = W.Panel(dragBar, 0.23, 0.17, 0.11)
-    emblem:SetPoint("TOPLEFT", 15, -12)
-    emblem:SetSize(49, 49)
-    emblem:SetBackdropBorderColor(0.60, 0.45, 0.26, 1)
-    local icon = emblem:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    icon:SetPoint("TOPLEFT", 3, -3)
-    icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    local title = W.Text(dragBar, "GameFontNormalHuge", W.colors.gold, "Guild Raid Roster")
-    title:SetPoint("TOPLEFT", 76, -13)
-    window.subtitle = W.Text(dragBar, "GameFontHighlight", W.colors.cream)
-    window.subtitle:SetPoint("TOPLEFT", 77, -43)
-
-    window.selector = W.Button(dragBar, 240, 28, nil, function(owner)
+    window.selector = W.Dropdown(frame, 222, "No raid plan", function(_, root)
         local scope = window.scope
         if not scope then return end
         local choices = {}
@@ -308,73 +299,65 @@ local function createTitlebar(frame, window)
             local plan = scope.plans[id]
             choices[#choices + 1] = { value = id, label = ("%s  ·  %d"):format(plan.name, plan.size) }
         end
-        W.Choices(owner, choices, scope.active, function(id)
+        W.Choices(root, choices, scope.active, function(id)
             if window.scope == scope then
                 scope.active = id
                 window:Refresh(true)
             end
-        end, 320)
-    end)
-    window.selector:SetPoint("TOPRIGHT", -230, -23)
-    window.create = W.Button(dragBar, 92, 28, "+ New plan", function() window.dialogs.plan:Open() end, true)
-    window.create:SetPoint("LEFT", window.selector, "RIGHT", 8, 0)
-    window.manage = W.Button(dragBar, 80, 28, "Plan  v", function(owner)
-        local plan, scope = window.plan, window.scope
-        if not plan then return end
-        W.Menu(owner, function(root)
-            root:CreateTitle(plan.name)
-            local function option(label, action)
-                root:CreateButton(label, function()
-                    if window.scope == scope and window.plan == plan then action() end
-                end)
-            end
-            option("Rename or change size", function() window.dialogs.plan:Open(plan) end)
-            option("Duplicate plan", function()
-                Plans.Duplicate(window.database, scope, plan)
-                window:Refresh()
-            end)
-            option("Copy as text", function() window.dialogs.export:Open(Plans.Export(scope, plan)) end)
-            root:CreateDivider()
-            option("Delete plan", function() window.dialogs.delete:Open(plan) end)
         end)
     end)
-    window.manage:SetPoint("LEFT", window.create, "RIGHT", 8, 0)
-    local close = CreateFrame("Button", nil, dragBar, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", -4, -3)
-    close:SetScript("OnClick", function() frame:Hide() end)
-    W.Line(frame, 12, 77, width - 24)
+    window.selector:SetPoint("TOPLEFT", 65, -29)
+    window.manage = W.Dropdown(frame, 83, "Plan", function(_, root)
+        local plan, scope = window.plan, window.scope
+        if not plan then return end
+        local function option(label, action)
+            root:CreateButton(label, function()
+                if window.scope == scope and window.plan == plan then action() end
+            end)
+        end
+        option("Rename or change size", function() window.dialogs.plan:Open(plan) end)
+        option("Duplicate plan", function()
+            Plans.Duplicate(window.database, scope, plan)
+            window:Refresh()
+        end)
+        option("Copy as text", function() window.dialogs.export:Open(Plans.Export(scope, plan)) end)
+        root:CreateDivider()
+        option("Delete plan", function() window.dialogs.delete:Open(plan) end)
+    end)
+    window.manage:SetPoint("TOPRIGHT", -14, -29)
+    window.create = W.Button(frame, 83, 23, "New Plan", function() window.dialogs.plan:Open() end)
+    window.create:SetPoint("RIGHT", window.manage, "LEFT", -10, 0)
 end
 
 function ns.CreateWindow(database)
-    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(width, height)
+    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "PortraitFrameTemplate")
+    frame:SetSize(width, compactHeight)
+    frame.TitleContainer.TitleText:SetText("Guild Raid Roster")
+    frame.PortraitContainer.portrait:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+    frame.CloseButton:SetScript("OnClick", function() frame:Hide() end)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:SetFrameStrata("HIGH")
-    frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-        edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 2, tile = true, tileSize = 256 })
-    frame:SetBackdropColor(0.64, 0.53, 0.42, 0.99)
-    frame:SetBackdropBorderColor(0.48, 0.36, 0.21, 1)
     frame:Hide()
     UISpecialFrames[#UISpecialFrames + 1] = frame:GetName()
 
     local window = setmetatable({
-        frame = frame, database = database, members = {}, byId = {}, onlineCount = 0, positions = {}, category = "Buffs",
+        frame = frame, database = database, contentHeight = compactHeight - bodyTop - padding, members = {}, byId = {}, onlineCount = 0, positions = {}, category = "Buffs",
     }, Window)
-    createTitlebar(frame, window)
+    createToolbar(frame, window)
 
-    local function panel(x, size)
-        local pane = W.Panel(frame, 0.091, 0.080, 0.064)
-        pane:SetPoint("TOPLEFT", x, -89)
-        pane:SetSize(size, 548)
-        return pane
+    local function pane(x, size, inset)
+        local surface = inset and W.Inset(frame) or CreateFrame("Frame", nil, frame)
+        surface:SetPoint("TOPLEFT", x, -bodyTop)
+        surface:SetPoint("BOTTOMLEFT", x, padding)
+        surface:SetWidth(size)
+        return surface
     end
-    window.guildList = ns.CreateGuildList(panel(12, 250), window)
-    window.board = ns.CreateBoard(panel(274, 620), window)
-    window.summary = ns.CreateSummary(panel(906, 252), window)
-    window.footer = W.Text(frame, nil, W.colors.muted)
-    window.footer:SetPoint("BOTTOMLEFT", 14, 9)
+    local boardX = padding + rosterWidth + gap
+    window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, true), window)
+    window.board = ns.CreateBoard(pane(boardX, boardWidth, false), window)
+    window.summary = ns.CreateSummary(pane(boardX + boardWidth + gap, summaryWidth, true), window)
     window.ghost = createGhost(frame, window)
     window.dialogs = ns.CreateDialogs(window)
     frame:SetScript("OnHide", function()
