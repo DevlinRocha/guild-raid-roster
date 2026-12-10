@@ -135,7 +135,7 @@ function ns.CreateGuildList(panel, window)
         end
         title:SetText(window.guildName or "Guild roster")
         refresh:SetShown(window.guildName ~= nil)
-        list:SetItems(matches, reset, math.floor((window.contentHeight - listTop - footerHeight) / rowHeight))
+        list:SetItems(matches, reset, math.floor((window.sidePaneHeight - listTop - footerHeight) / rowHeight))
         empty:SetShown(#matches == 0)
         if #members > 0 then
             empty:SetText("No matching guild members.")

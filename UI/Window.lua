@@ -4,7 +4,7 @@ local Window = {}
 Window.__index = Window
 
 local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
-local padding, gap, bodyTop = 8, 6, 58
+local padding, gap, sidePaneTop, boardTop = 8, 6, 25, 58
 local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + gap)
 local compactHeight, fullHeight = 366, 533
 
@@ -38,12 +38,7 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    local height = self.plan and self.plan.size > 10 and fullHeight or compactHeight
-    self.contentHeight = height - bodyTop - padding
-    if self.frame:GetHeight() ~= height then
-        self.frame:SetHeight(height)
-        self:Fit()
-    end
+    self:LayoutPanes(self.plan and self.plan.size > 10 and fullHeight or compactHeight)
     self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
     self.selector:SetText(self.plan and self.plan.name or "No raid plan")
     self.selector:SetEnabled(self.plan ~= nil)
@@ -248,6 +243,14 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     if self.frame:IsShown() then self:Refresh() end
 end
 
+function Window:LayoutPanes(height)
+    self.sidePaneHeight = height - sidePaneTop - padding
+    if self.frame:GetHeight() ~= height then
+        self.frame:SetHeight(height)
+        self:Fit()
+    end
+end
+
 function Window:Fit()
     local scale = math.min(1, (UIParent:GetWidth() - 22) / width, (UIParent:GetHeight() - 22) / self.frame:GetHeight())
     if scale <= 0 then return end
@@ -274,7 +277,7 @@ end
 
 local function createToolbar(frame, window)
     local dragBar = CreateFrame("Frame", nil, frame)
-    dragBar:SetPoint("TOPLEFT", 58, 2)
+    dragBar:SetPoint("TOPLEFT", 6, 2)
     dragBar:SetPoint("TOPRIGHT", -32, 2)
     dragBar:SetHeight(23)
     dragBar:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
@@ -291,7 +294,12 @@ local function createToolbar(frame, window)
         end
     end)
 
-    window.selector = W.Dropdown(frame, 222, "No raid plan", function(_, root)
+    local selectorWidth, buttonWidth, buttonHeight, buttonGap = 222, 83, 23, 10
+    local toolbar = CreateFrame("Frame", nil, frame)
+    toolbar:SetSize(selectorWidth + 2 * (buttonWidth + buttonGap), buttonHeight)
+    toolbar:SetPoint("BOTTOM", window.board, "TOP", 0, gap)
+
+    window.selector = W.Dropdown(toolbar, selectorWidth, "No raid plan", function(_, root)
         local scope = window.scope
         if not scope then return end
         local choices = {}
@@ -306,8 +314,7 @@ local function createToolbar(frame, window)
             end
         end)
     end)
-    window.selector:SetPoint("TOPLEFT", 65, -29)
-    window.manage = W.Dropdown(frame, 83, "Plan", function(_, root)
+    window.manage = W.Dropdown(toolbar, buttonWidth, "Plan", function(_, root)
         local plan, scope = window.plan, window.scope
         if not plan then return end
         local function option(label, action)
@@ -324,17 +331,18 @@ local function createToolbar(frame, window)
         root:CreateDivider()
         option("Delete plan", function() window.dialogs.delete:Open(plan) end)
     end)
-    window.manage:SetPoint("TOPRIGHT", -14, -29)
-    window.create = W.Button(frame, 83, 23, "New Plan", function() window.dialogs.plan:Open() end)
-    window.create:SetPoint("RIGHT", window.manage, "LEFT", -10, 0)
+    window.create = W.Button(toolbar, buttonWidth, buttonHeight, "New Plan", function() window.dialogs.plan:Open() end)
+    window.selector:SetPoint("LEFT")
+    window.create:SetPoint("LEFT", window.selector, "RIGHT", buttonGap, 0)
+    window.manage:SetPoint("LEFT", window.create, "RIGHT", buttonGap, 0)
 end
 
 function ns.CreateWindow(database)
-    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "PortraitFrameTemplate")
+    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "DefaultPanelTemplate")
     frame:SetSize(width, compactHeight)
     frame.TitleContainer.TitleText:SetText("Guild Raid Roster")
-    frame.PortraitContainer.portrait:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-    frame.CloseButton:SetScript("OnClick", function() frame:Hide() end)
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
+    close:SetScript("OnClick", function() frame:Hide() end)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
@@ -343,21 +351,22 @@ function ns.CreateWindow(database)
     UISpecialFrames[#UISpecialFrames + 1] = frame:GetName()
 
     local window = setmetatable({
-        frame = frame, database = database, contentHeight = compactHeight - bodyTop - padding, members = {}, byId = {}, onlineCount = 0, positions = {}, category = "Buffs",
+        frame = frame, database = database, members = {}, byId = {}, onlineCount = 0, positions = {}, category = "Buffs",
     }, Window)
-    createToolbar(frame, window)
+    window:LayoutPanes(compactHeight)
 
-    local function pane(x, size, inset)
+    local function pane(x, size, top, inset)
         local surface = inset and W.Inset(frame) or CreateFrame("Frame", nil, frame)
-        surface:SetPoint("TOPLEFT", x, -bodyTop)
+        surface:SetPoint("TOPLEFT", x, -top)
         surface:SetPoint("BOTTOMLEFT", x, padding)
         surface:SetWidth(size)
         return surface
     end
     local boardX = padding + rosterWidth + gap
-    window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, true), window)
-    window.board = ns.CreateBoard(pane(boardX, boardWidth, false), window)
-    window.summary = ns.CreateSummary(pane(boardX + boardWidth + gap, summaryWidth, true), window)
+    window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, sidePaneTop, true), window)
+    window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop, false), window)
+    window.summary = ns.CreateSummary(pane(boardX + boardWidth + gap, summaryWidth, sidePaneTop, true), window)
+    createToolbar(frame, window)
     window.ghost = createGhost(frame, window)
     window.dialogs = ns.CreateDialogs(window)
     frame:SetScript("OnHide", function()

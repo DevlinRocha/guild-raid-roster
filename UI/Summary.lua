@@ -144,7 +144,7 @@ function ns.CreateSummary(panel, window)
             if report.status == "Available" then count = count + 1 end
         end
         effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
-        list:SetItems(plan and result.effects or {}, reset, math.floor((window.contentHeight - listTop - inset) / rowHeight))
+        list:SetItems(plan and result.effects or {}, reset, math.floor((window.sidePaneHeight - listTop - inset) / rowHeight))
         empty:SetShown(plan == nil)
     end
     return panel
