@@ -36,20 +36,26 @@ local function includesText(member, text)
     return member.name:lower():find(text, 1, true) or ns.ClassName(member.class):lower():find(text, 1, true)
 end
 
+local function applyCircleMask(row, texture)
+    local mask = row:CreateMaskTexture(nil, "OVERLAY")
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(texture)
+    texture:AddMaskTexture(mask)
+end
+
 function ns.CreateGuildList(panel, window)
     local roleFilter, levelFilter, onlineOnly = "ALL", "ALL", false
     local inset = 8
-    local width = panel:GetWidth() - 2 * inset
+    local width = panel:GetWidth()
     local title = W.Text(panel, "GameFontNormal", W.colors.gold)
-    title:SetPoint("TOPLEFT", inset + 2, -9)
-    title:SetPoint("TOPRIGHT", -65, -9)
-    local refresh = W.ToggleButton(panel, 48, 17, "Refresh", function() ns.RefreshGuild(true) end)
-    refresh:SetPoint("TOPRIGHT", -inset, -6)
-    W.TooltipOn(refresh, function(self) W.Tooltip(self, "Refresh guild roster"):Show() end)
+    title:SetPoint("TOPLEFT", inset, -9)
+    title:SetPoint("TOPRIGHT", -inset, -9)
 
     local search = CreateFrame("EditBox", nil, panel, "SearchBoxTemplate")
-    search:SetSize(width - 10, 20)
-    search:SetPoint("TOPLEFT", inset + 4, -29)
+    -- The native search border extends five units to the left of the edit box.
+    local searchBorderOutset = 5
+    search:SetSize(width - 2 * inset - searchBorderOutset, 20)
+    search:SetPoint("TOPLEFT", inset + searchBorderOutset, -29)
     search:SetAutoFocus(false)
     search:SetMaxLetters(70)
     search:SetScript("OnEnterPressed", search.ClearFocus)
@@ -61,7 +67,7 @@ function ns.CreateGuildList(panel, window)
             panel:Refresh(true)
         end)
     end)
-    roleMenu:SetPoint("TOPLEFT", inset + 4, -51)
+    roleMenu:SetPoint("TOPLEFT", inset, -51)
     local levelMenu = W.Dropdown(panel, 78, "Levels", function(button, root)
         W.Choices(root, levelFilters(window.members, levelFilter), levelFilter, function(level)
             levelFilter = level
@@ -80,40 +86,51 @@ function ns.CreateGuildList(panel, window)
         W.Tooltip(self, onlineOnly and "Show all guild members" or "Show online members only"):Show()
     end)
 
-    W.Line(panel, inset, 80, width)
-    local nameLabel = W.Text(panel, nil, W.colors.muted, "Name")
-    nameLabel:SetPoint("TOPLEFT", inset + 25, -84)
-    local levelHeader = W.Text(panel, nil, W.colors.muted, "Lvl")
-    levelHeader:SetPoint("TOPRIGHT", -inset - 17, -84)
-    local listTop, minRowHeight, footerHeight = 96, 24, 20
-    local list = W.ScrollList(panel, width, minRowHeight, function(parent, rowWidth, rowHeight, index)
+    W.Line(panel, W.listInset, 80, width - 2 * W.listInset)
+    local listTop, minRowHeight, footerHeight = 82, 24, 20
+    local textInset = W.scrollbarGutter + 4
+    local levelWidth, assignmentWidth, textGap = 32, 64, 6
+    local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, rowHeight)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
-        row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
         row.name:SetFontObject("GameFontHighlightSmall")
-        row.name:SetPoint("TOPRIGHT", -73, -2)
-        row.detail:SetPoint("BOTTOMRIGHT", -31, 2)
-        row.tag = W.Text(row, nil, W.colors.muted)
-        row.tag:SetPoint("TOPRIGHT", -33, -3)
+        row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -2)
+
         row.level = W.Text(row, nil, W.colors.cream)
-        row.level:SetPoint("RIGHT", -5, 0)
-        row.dot = row:CreateTexture(nil, "OVERLAY")
-        row.dot:SetSize(4, 4)
-        row.dot:SetPoint("RIGHT", -25, 0)
+        row.level:SetWidth(levelWidth)
+        row.level:SetJustifyH("RIGHT")
+        row.level:SetPoint("TOPRIGHT", -textInset, -2)
+
+        row.assignment = W.Text(row, nil, W.colors.muted)
+        row.assignment:SetWidth(assignmentWidth)
+        row.assignment:SetJustifyH("RIGHT")
+        row.assignment:SetPoint("BOTTOMRIGHT", -textInset, 2)
+
+        local badgeBorder = row:CreateTexture(nil, "OVERLAY")
+        badgeBorder:SetSize(7, 7)
+        badgeBorder:SetPoint("CENTER", row.icon, "BOTTOMRIGHT", -1, 1)
+        badgeBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
+        applyCircleMask(row, badgeBorder)
+
+        row.presence = row:CreateTexture(nil, "OVERLAY", nil, 1)
+        row.presence:SetSize(5, 5)
+        row.presence:SetPoint("CENTER", badgeBorder, "CENTER")
+        row.presence:SetColorTexture(1, 1, 1, 1)
+        applyCircleMask(row, row.presence)
         return row
     end, function(row, member)
         local person = window.scope.people[member.id] or member
         local position = window.positions[member.id]
         local choice = position and ns.Plans.SpecChoice(person, position.entry) or "main"
         W.UpdatePlayerRow(row, member.id, person, ns.SpecText(person, choice))
-        row.tag:SetText(position and (position.group and "Group " .. position.group or "Bench") or "")
-        row.level:SetText(member.level or "")
-        if member.online then
-            row.dot:SetColorTexture(0.51, 0.85, 0.48, 1)
-        else
-            row.dot:SetColorTexture(0.48, 0.53, 0.59, 0.68)
-        end
+        row.level:SetText(member.level and ("Lv " .. member.level) or "")
+        row.assignment:SetText(position and position.label or "")
+        local detailInset = textInset + (position and (assignmentWidth + textGap) or 0)
+        row.detail:SetPoint("BOTTOMRIGHT", -detailInset, 2)
+
+        row.icon:SetDesaturated(not member.online)
+        local color = member.online and W.colors.green or W.colors.faint
+        row.presence:SetVertexColor(color[1], color[2], color[3], 1)
     end)
-    list:SetPoint("TOPLEFT", inset, -listTop)
 
     local empty = W.Text(panel, nil, W.colors.muted)
     empty:SetPoint("TOPLEFT", inset + 3, -listTop - 10)
@@ -134,7 +151,6 @@ function ns.CreateGuildList(panel, window)
             end
         end
         title:SetText(window.guildName or "Guild roster")
-        refresh:SetShown(window.guildName ~= nil)
         list:SetItems(matches, reset, window.sidePaneHeight - listTop - footerHeight)
         empty:SetShown(#matches == 0)
         if #members > 0 then

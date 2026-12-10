@@ -2,6 +2,9 @@ local _, ns = ...
 local W = {}
 ns.Widgets = W
 
+W.listInset = 2
+W.scrollbarGutter = 13
+
 W.colors = {
     gold = { 1, 0.82, 0 }, cream = { 0.91, 0.92, 0.94 }, muted = { 0.65, 0.69, 0.74 },
     faint = { 0.54, 0.58, 0.64 }, green = { 0.55, 0.83, 0.55 }, red = { 0.94, 0.40, 0.37 },
@@ -217,15 +220,18 @@ function W.UpdatePlayerRow(row, id, person, detail, empty)
     end
 end
 
-function W.ScrollList(parent, width, minRowHeight, createRow, updateRow)
+function W.ScrollList(parent, top, minRowHeight, createRow, updateRow)
+    local width = parent:GetWidth() - 2 * W.listInset
     local viewport = CreateFrame("Frame", nil, parent)
     viewport:SetWidth(width)
+    viewport:SetPoint("TOPLEFT", W.listInset, -top)
     local rows, items = {}, {}
     local offset, maxOffset, visibleRows = 0, 0, 0
     local layoutHeight
     local bar = CreateFrame("EventFrame", nil, viewport, "MinimalScrollBar")
     bar:SetPoint("TOPRIGHT", -1, -1)
     bar:SetPoint("BOTTOMRIGHT", -1, 1)
+    bar:SetFrameLevel(viewport:GetFrameLevel() + 2)
 
     bar:Init(1, 1)
 
@@ -247,6 +253,7 @@ function W.ScrollList(parent, width, minRowHeight, createRow, updateRow)
         local target = math.min(maxOffset, math.max(0, offset - delta * 3))
         bar:SetScrollPercentage(target / maxOffset, true)
     end
+
     local function layout(height)
         layoutHeight = height
         visibleRows = math.max(1, math.floor(height / minRowHeight))
@@ -257,7 +264,10 @@ function W.ScrollList(parent, width, minRowHeight, createRow, updateRow)
             if row then
                 row:SetHeight(rowHeight)
             else
-                row = createRow(viewport, width - 13, rowHeight, index)
+                row = createRow(viewport, width, rowHeight)
+                row.back = row.back or row:CreateTexture(nil, "BACKGROUND")
+                row.back:SetAllPoints(row)
+                row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
                 row:EnableMouseWheel(true)
                 row:SetScript("OnMouseWheel", wheel)
                 rows[index] = row

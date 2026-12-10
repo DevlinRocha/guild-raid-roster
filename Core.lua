@@ -4,8 +4,10 @@ local requestTime
 local lastKey, lastFallback
 local waitingForRoster
 
-function ns.RefreshGuild(request)
+local function refreshGuild(event, canRequestRoster)
     if not window or not window.frame:IsShown() then return end
+    local rosterUpdate = event == "GUILD_ROSTER_UPDATE"
+    local request = not rosterUpdate or canRequestRoster == true
     local key, name, fallback = ns.Guild.Identity()
     if key == fallback and fallback and fallback == lastFallback then key = lastKey end
     if key then lastKey, lastFallback = key, fallback end
@@ -25,7 +27,7 @@ function ns.RefreshGuild(request)
     window:SetRoster(key, name, scope, members, byId, onlineCount)
 
     local now = GetTime()
-    if request and (changedGuild or not requestTime or now - requestTime >= 2) then
+    if request and (rosterUpdate or changedGuild or not requestTime or now - requestTime >= 2) then
         requestTime = now
         ns.Guild.Request()
     end
@@ -39,7 +41,7 @@ function GuildRaidRoster_Toggle()
     else
         window:Fit()
         window.frame:Show()
-        ns.RefreshGuild(true)
+        refreshGuild()
     end
 end
 
@@ -65,6 +67,6 @@ events:SetScript("OnEvent", function(self, event, arg)
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
         if window and window.frame:IsShown() then window:Fit() end
     elseif event ~= "PLAYER_GUILD_UPDATE" or not arg or arg == "player" then
-        ns.RefreshGuild(event ~= "GUILD_ROSTER_UPDATE")
+        refreshGuild(event, arg)
     end
 end)

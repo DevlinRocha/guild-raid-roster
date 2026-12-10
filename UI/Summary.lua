@@ -102,16 +102,15 @@ function ns.CreateSummary(panel, window)
     categoryMenu:SetPoint("TOPLEFT", inset + 4, -143)
 
     local listTop, minRowHeight, bottomInset = 173, 19, 4
-    local list = W.ScrollList(panel, width, minRowHeight, function(parent, rowWidth, height, index)
+    local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, height)
         local row = CreateFrame("Frame", nil, parent)
         row:EnableMouse(true)
         row:SetSize(rowWidth, height)
-        if index % 2 == 0 then W.Fill(row, "BACKGROUND", 0.18, 0.20, 0.23, 0.46) end
-        row.name = W.Text(row, nil, W.colors.cream)
-        row.name:SetPoint("LEFT", 3, 0)
-        row.name:SetPoint("RIGHT", -54, 0)
         row.status = W.Text(row)
-        row.status:SetPoint("RIGHT", -3, 0)
+        row.status:SetPoint("RIGHT", -(W.scrollbarGutter + 4), 0)
+        row.name = W.Text(row, nil, W.colors.cream)
+        row.name:SetPoint("LEFT", inset - W.listInset + 3, 0)
+        row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
         W.TooltipOn(row, showEffect)
         return row
     end, function(row, report)
@@ -121,7 +120,6 @@ function ns.CreateSummary(panel, window)
         W.Color(row.status, statusColors[report.status])
         if GameTooltip:IsOwned(row) then showEffect(row) end
     end)
-    list:SetPoint("TOPLEFT", inset, -listTop)
 
     local empty = W.Text(panel, nil, W.colors.muted, "No raid plan selected.")
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
