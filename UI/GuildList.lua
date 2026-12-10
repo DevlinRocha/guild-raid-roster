@@ -122,7 +122,8 @@ function ns.CreateGuildList(panel, window)
         local matches = {}
         for _, member in ipairs(members) do
             local person = window.scope.people[member.id] or member
-            if includesText(member, text) and filters:Matches(member, person) then
+            local assigned = window.positions[member.id] ~= nil
+            if includesText(member, text) and filters:Matches(member, person, assigned) then
                 matches[#matches + 1] = member
             end
         end

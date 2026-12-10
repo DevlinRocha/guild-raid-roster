@@ -25,6 +25,13 @@ local function addMultiSelect(menu, options, labelFor, selected, changed)
     end
 end
 
+local function addToggle(menu, label, filters, key, changed)
+    menu:CreateCheckbox(label, function() return filters[key] end, function()
+        filters[key] = not filters[key]
+        changed()
+    end)
+end
+
 local function levelChoices(members, selected)
     local maxLevel = math.max(raidLevel, selected or 0)
     for _, member in ipairs(members) do
@@ -54,7 +61,7 @@ end
 
 local function activeCount(filters)
     return (next(filters.classes) and 1 or 0) + (next(filters.roles) and 1 or 0)
-        + (filters.onlineOnly and 1 or 0) + (filters.levelMode and 1 or 0)
+        + (filters.onlineOnly and 1 or 0) + (filters.hideAssigned and 1 or 0) + (filters.levelMode and 1 or 0)
 end
 
 local function includesRole(person, selected)
@@ -63,7 +70,7 @@ local function includesRole(person, selected)
 end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
-    local filters = { classes = {}, roles = {}, onlineOnly = false }
+    local filters = { classes = {}, roles = {}, onlineOnly = false, hideAssigned = false }
     local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
     button.resizeToText = false
     button.baseFontObject = GameFontNormalSmall
@@ -84,24 +91,24 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
 
         addMultiSelect(root:CreateButton("Classes"), ns.classOrder, ns.ClassName, filters.classes, changed)
         addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, filters.roles, changed)
-        root:CreateCheckbox("Online only", function() return filters.onlineOnly end, function()
-            filters.onlineOnly = not filters.onlineOnly
-            changed()
-        end)
+        addToggle(root, "Online", filters, "onlineOnly", changed)
+        addToggle(root, "Unassigned", filters, "hideAssigned", changed)
         addLevelMenu(root:CreateButton("Level"), filters, getMembers(), changed)
 
         root:CreateDivider()
         clear = root:CreateButton("Clear filters", function()
             wipe(filters.classes)
             wipe(filters.roles)
-            filters.onlineOnly, filters.levelMode, filters.level = false, nil, nil
+            filters.onlineOnly, filters.hideAssigned = false, false
+            filters.levelMode, filters.level = nil, nil
             changed()
         end)
         clear:SetEnabled(activeCount(filters) > 0)
     end)
 
-    function button:Matches(member, person)
+    function button:Matches(member, person, assigned)
         return (not filters.onlineOnly or member.online)
+            and (not filters.hideAssigned or not assigned)
             and (not filters.levelMode or (member.level and filters.levelMode.matches(member.level, filters.level)))
             and (not next(filters.classes) or filters.classes[member.class])
             and includesRole(person, filters.roles)
