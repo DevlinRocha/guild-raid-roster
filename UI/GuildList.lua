@@ -44,6 +44,7 @@ function ns.CreateGuildList(panel, window)
     local filterWidth, filterArtOutset, controlGap, toolbarY = 82, 4, 3, -18
     local filters = ns.CreateGuildFilters(panel, filterWidth, function() return window.members end, function()
         panel:Refresh(true)
+        window.board:RefreshFilterMatches()
         window.summary:RefreshFilterSelection()
     end)
     panel.filters = filters

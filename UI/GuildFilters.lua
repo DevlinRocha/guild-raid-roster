@@ -63,6 +63,10 @@ local function activeCount(filters)
         + (filters.onlineOnly and 1 or 0) + (filters.hideAssigned and 1 or 0) + (filters.levelMode and 1 or 0)
 end
 
+local function includesClass(class, selected)
+    return not next(selected) or selected[class] == true
+end
+
 local function includesRole(person, selected)
     return not next(selected) or selected[ns.Role(person, "main")]
         or (ns.HasOffSpec(person) and selected[ns.Role(person, "off")])
@@ -116,11 +120,18 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         clear:SetEnabled(activeCount(filters) > 0)
     end)
 
+    function button:MatchesCompositionFilters(class, plannedRole)
+        local hasRoles = next(filters.roles) ~= nil
+        return (next(filters.classes) ~= nil or hasRoles)
+            and includesClass(class, filters.classes)
+            and (not hasRoles or filters.roles[plannedRole] == true)
+    end
+
     function button:Matches(member, person, assigned)
         return (not filters.onlineOnly or member.online)
             and (not filters.hideAssigned or not assigned)
             and (not filters.levelMode or (member.level and filters.levelMode.matches(member.level, filters.level)))
-            and (not next(filters.classes) or filters.classes[member.class])
+            and includesClass(member.class, filters.classes)
             and includesRole(person, filters.roles)
     end
 

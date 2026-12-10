@@ -154,6 +154,12 @@ function ns.CreateSummary(panel, window)
         end)
     end
 
+    local function highlightRole(role)
+        window.board:HighlightPlayers(hovered, function(_, plannedRole)
+            if plannedRole == role then return W.colors.cream end
+        end)
+    end
+
     local function highlightEffect(report)
         local colors = {}
         for _, provider in ipairs(report.providers) do
@@ -178,8 +184,9 @@ function ns.CreateSummary(panel, window)
         cell.value = W.Text(cell, "GameFontHighlight", W.colors.cream)
         cell.value:SetPoint("TOPLEFT", 58, -1)
         bindFilter(cell, "roles", role)
-        W.TooltipOn(cell, function(owner)
-            if not window.drag then showFilterTooltip(owner, info.name) end
+        trackHover(cell, function(owner)
+            highlightRole(role)
+            showFilterTooltip(owner, info.name)
         end)
         roleCells[role] = cell
     end

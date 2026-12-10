@@ -51,6 +51,12 @@ local function newSeat(parent, window)
     row.specToggle = toggle
     dropTint(row)
     addHoverTint(row)
+    row.filterMarker = row:CreateTexture(nil, "ARTWORK")
+    row.filterMarker:SetWidth(2)
+    row.filterMarker:SetPoint("TOPLEFT", 1, -4)
+    row.filterMarker:SetPoint("BOTTOMLEFT", 1, 4)
+    row.filterMarker:SetColorTexture(0.94, 0.75, 0.46, 0.52)
+    row.filterMarker:Hide()
     return row
 end
 
@@ -59,8 +65,10 @@ local function updateSeat(row, window, entry, empty)
     local detail = ""
     local hasOffSpec = person and ns.HasOffSpec(person)
     local choice = person and Plans.SpecChoice(person, entry)
+    local role = person and ns.Role(person, choice)
+    row.plannedRole = role
+    row.playerClass = person and person.class
     if person then
-        local role = ns.Role(person, choice)
         local spec = ns.Spec(person, choice)
         detail = spec and spec[2] or "No spec"
         row.role:SetText(role ~= "UNKNOWN" and ns.roles[role].name or "")
@@ -253,11 +261,26 @@ function ns.CreateBoard(panel, window)
     local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
     benchEmpty:SetPoint("CENTER")
 
+    local filters = window.guildList.filters
+    local function updateFilterMarker(row, visible)
+        row.filterMarker:SetShown(visible and row.plannedRole ~= nil
+            and filters:MatchesCompositionFilters(row.playerClass, row.plannedRole))
+    end
+
+    function panel:RefreshFilterMatches()
+        for _, group in ipairs(groups) do
+            local visible = group:IsShown()
+            for _, row in ipairs(group.rows) do updateFilterMarker(row, visible) end
+        end
+        for _, row in ipairs(benchRows) do updateFilterMarker(row, row:IsVisible()) end
+    end
+
     local highlightOwner, colorForPlayer, highlightedBenchId
     local function applyHighlights()
         for _, group in ipairs(groups) do
             for _, row in ipairs(group.rows) do
-                local color = colorForPlayer and group:IsShown() and row.playerId and colorForPlayer(row.playerId)
+                local color = colorForPlayer and group:IsShown() and row.playerId
+                    and colorForPlayer(row.playerId, row.plannedRole)
                 setHoverTint(row, color)
             end
         end
@@ -314,6 +337,7 @@ function ns.CreateBoard(panel, window)
             if entry then updateSeat(row, window, entry, "") end
             row:SetShown(entry ~= nil)
         end
+        self:RefreshFilterMatches()
         if highlightOwner then applyHighlights() end
     end
 
