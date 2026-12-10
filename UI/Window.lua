@@ -62,11 +62,20 @@ function Window:AddToFirstOpen(id)
     self:Move(id, index and "slots" or "bench", index)
 end
 
-function Window:ShowPlayerTooltip(owner, id)
+function Window:ToggleOffSpec(id)
+    if self.drag or not self.plan then return end
+    local player = self:GetPerson(id)
+    local position = self.positions[id]
+    if not player or not position then return end
+    local enable = Plans.SpecChoice(player, position.entry) == "main"
+    if Plans.SetOffSpec(self.plan, player, enable) then self:Refresh() end
+end
+
+function Window:ShowPlayerTooltip(owner, id, instruction)
     local person = self:GetPerson(id)
     local position = self.positions[id]
     if person then
-        W.PlayerTooltip(owner, person, self.byId[id], position and position.entry, position and position.label)
+        W.PlayerTooltip(owner, person, self.byId[id], position and position.entry, position and position.label, instruction)
     end
 end
 
@@ -141,14 +150,11 @@ function Window:OpenPlayerMenu(owner, id)
             if current() then self.dialogs.player:Open(player) end
         end)
         if position then
-            local entry = position.entry
             if ns.HasOffSpec(player) then
-                local choice = Plans.SpecChoice(player, entry)
-                root:CreateButton(choice == "off" and "Plan as main spec" or "Plan as off-spec", function()
-                    if current() then
-                        entry.useOff = choice ~= "off"
-                        self:Refresh()
-                    end
+                root:CreateCheckbox("Use off-spec for this raid", function()
+                    return Plans.SpecChoice(player, position.entry) == "off"
+                end, function()
+                    if current() then self:ToggleOffSpec(id) end
                 end)
             end
             root:CreateDivider()

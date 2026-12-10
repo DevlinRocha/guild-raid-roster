@@ -122,7 +122,7 @@ function W.TooltipOn(frame, render)
     frame:HookScript("OnHide", W.HideTooltip)
 end
 
-function W.PlayerTooltip(row, person, member, entry, location)
+function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local color = W.ClassColor(person.class)
     local tip = W.Tooltip(row, person.name)
     if color then tip:SetText(person.name, color.r, color.g, color.b) end
@@ -140,7 +140,7 @@ function W.PlayerTooltip(row, person, member, entry, location)
     tip:AddLine(" ")
     tip:AddDoubleLine(choice == "main" and "Main spec (planned)" or "Main spec", ns.SpecText(person, "main"))
     tip:AddDoubleLine(choice == "off" and "Off-spec (planned)" or "Off-spec", ns.SpecText(person, "off"))
-    tip:AddLine("Click for options", 0.66, 0.62, 0.55)
+    tip:AddLine(instruction or "Click for options", 0.66, 0.62, 0.55, true)
     tip:Show()
 end
 

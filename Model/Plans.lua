@@ -90,7 +90,7 @@ function Plans.SwapGroups(plan, first, second)
 end
 
 local function copyEntry(entry)
-    return { id = entry.id, useOff = entry.useOff }
+    return { id = entry.id }
 end
 
 function Plans.Duplicate(database, scope, plan)
@@ -149,6 +149,15 @@ function Plans.Find(plan, id)
     for index, entry in ipairs(plan.bench) do
         if entry.id == id then return "bench", index, entry end
     end
+end
+
+function Plans.SetOffSpec(plan, player, enabled)
+    local _, _, entry = Plans.Find(plan, player.id)
+    if not entry or (enabled and not ns.HasOffSpec(player)) then return end
+    local useOff = enabled and true or nil
+    if entry.useOff == useOff then return end
+    entry.useOff = useOff
+    return true
 end
 
 function Plans.FirstOpen(plan, group)

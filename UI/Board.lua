@@ -18,7 +18,25 @@ local function newSeat(parent, window)
     row.role:SetPoint("RIGHT", -6, 6)
     row.detail:ClearAllPoints()
     row.detail:SetPoint("LEFT", 30, -7)
-    row.detail:SetPoint("RIGHT", -6, -7)
+    local toggle = W.Button(row, 36, 13, "Main", function(_, button)
+        if not row.playerId then return end
+        if button == "RightButton" then
+            window:OpenPlayerMenu(row, row.playerId)
+        else
+            window:ToggleOffSpec(row.playerId)
+        end
+    end)
+    toggle:SetPoint("RIGHT", -4, -7)
+    toggle:GetFontString():SetPoint("LEFT", 2, 0)
+    toggle:GetFontString():SetPoint("RIGHT", -2, 0)
+    toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    W.TooltipOn(toggle, function(self)
+        if row.playerId and not window.drag then
+            window:ShowPlayerTooltip(self, row.playerId, "Click to switch specs for this raid.")
+        end
+    end)
+    toggle:Hide()
+    row.specToggle = toggle
     dropTint(row)
     return row
 end
@@ -26,14 +44,23 @@ end
 local function updateSeat(row, window, entry, empty)
     local person = entry and window.scope.people[entry.id]
     local detail = ""
+    local hasOffSpec = person and ns.HasOffSpec(person)
+    local choice = person and Plans.SpecChoice(person, entry)
     if person then
-        local choice = Plans.SpecChoice(person, entry)
         local role = ns.Role(person, choice)
         local spec = ns.Spec(person, choice)
         detail = spec and spec[2] or "No spec"
         row.role:SetText(role ~= "UNKNOWN" and ns.roles[role].name or "")
         W.Color(row.role, ns.roles[role].color)
     end
+    local toggle = row.specToggle
+    if row.playerId ~= (entry and entry.id) then W.HideTooltip(toggle) end
+    toggle:SetShown(hasOffSpec and true or false)
+    if hasOffSpec then
+        toggle:SetText(choice == "off" and "Off" or "Main")
+        W.Color(toggle:GetFontString(), choice == "off" and W.colors.gold or W.colors.cream)
+    end
+    row.detail:SetPoint("RIGHT", hasOffSpec and -43 or -6, -7)
     row.role:SetShown(person ~= nil)
     W.UpdatePlayerRow(row, entry and entry.id, person, detail, entry and "Unknown character" or empty)
     row.back:SetColorTexture(0.15, 0.133, 0.106, person and 1 or 0.54)
