@@ -217,11 +217,12 @@ function W.UpdatePlayerRow(row, id, person, detail, empty)
     end
 end
 
-function W.ScrollList(parent, width, rowHeight, maxRows, createRow, updateRow)
+function W.ScrollList(parent, width, minRowHeight, createRow, updateRow)
     local viewport = CreateFrame("Frame", nil, parent)
-    viewport:SetSize(width, rowHeight * maxRows)
+    viewport:SetWidth(width)
     local rows, items = {}, {}
-    local offset, maxOffset, visibleRows = 0, 0, maxRows
+    local offset, maxOffset, visibleRows = 0, 0, 0
+    local layoutHeight
     local bar = CreateFrame("EventFrame", nil, viewport, "MinimalScrollBar")
     bar:SetPoint("TOPRIGHT", -1, -1)
     bar:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -246,22 +247,32 @@ function W.ScrollList(parent, width, rowHeight, maxRows, createRow, updateRow)
         local target = math.min(maxOffset, math.max(0, offset - delta * 3))
         bar:SetScrollPercentage(target / maxOffset, true)
     end
-    for index = 1, maxRows do
-        local row = createRow(viewport, width - 13, rowHeight, index)
-        row:SetPoint("TOPLEFT", 0, -(index - 1) * rowHeight)
-        row:EnableMouseWheel(true)
-        row:SetScript("OnMouseWheel", wheel)
-        rows[index] = row
+    local function layout(height)
+        layoutHeight = height
+        visibleRows = math.max(1, math.floor(height / minRowHeight))
+        local rowHeight = height / visibleRows
+        viewport:SetHeight(height)
+        for index = 1, visibleRows do
+            local row = rows[index]
+            if row then
+                row:SetHeight(rowHeight)
+            else
+                row = createRow(viewport, width - 13, rowHeight, index)
+                row:EnableMouseWheel(true)
+                row:SetScript("OnMouseWheel", wheel)
+                rows[index] = row
+            end
+            row:SetPoint("TOPLEFT", 0, -(index - 1) * rowHeight)
+        end
     end
     viewport:EnableMouseWheel(true)
     viewport:SetScript("OnMouseWheel", wheel)
 
-    function viewport:SetItems(newItems, reset, rowCount)
+    function viewport:SetItems(newItems, reset, height)
         items = newItems
-        visibleRows = math.min(maxRows, math.max(1, rowCount or maxRows))
+        if height ~= layoutHeight then layout(height) end
         maxOffset = math.max(0, #items - visibleRows)
         offset = reset and 0 or math.min(offset, maxOffset)
-        self:SetHeight(visibleRows * rowHeight)
         bar:SetVisibleExtentPercentage(visibleRows / math.max(visibleRows, #items))
         bar:SetPanExtentPercentage(1 / math.max(1, maxOffset))
         bar:SetScrollAllowed(maxOffset > 0)

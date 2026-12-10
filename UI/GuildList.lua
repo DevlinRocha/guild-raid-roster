@@ -85,7 +85,8 @@ function ns.CreateGuildList(panel, window)
     nameLabel:SetPoint("TOPLEFT", inset + 25, -84)
     local levelHeader = W.Text(panel, nil, W.colors.muted, "Lvl")
     levelHeader:SetPoint("TOPRIGHT", -inset - 17, -84)
-    local list = W.ScrollList(panel, width, 26, 14, function(parent, rowWidth, rowHeight, index)
+    local listTop, minRowHeight, footerHeight = 96, 24, 20
+    local list = W.ScrollList(panel, width, minRowHeight, function(parent, rowWidth, rowHeight, index)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
         row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
         row.name:SetFontObject("GameFontHighlightSmall")
@@ -112,12 +113,11 @@ function ns.CreateGuildList(panel, window)
             row.dot:SetColorTexture(0.48, 0.53, 0.59, 0.68)
         end
     end)
-    local listTop, rowHeight, footerHeight = 98, 26, 17
     list:SetPoint("TOPLEFT", inset, -listTop)
 
     local empty = W.Text(panel, nil, W.colors.muted)
-    empty:SetPoint("TOPLEFT", inset + 3, -108)
-    empty:SetPoint("TOPRIGHT", -inset - 3, -108)
+    empty:SetPoint("TOPLEFT", inset + 3, -listTop - 10)
+    empty:SetPoint("TOPRIGHT", -inset - 3, -listTop - 10)
     empty:SetWordWrap(true)
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("BOTTOMLEFT", inset + 2, 6)
@@ -135,7 +135,7 @@ function ns.CreateGuildList(panel, window)
         end
         title:SetText(window.guildName or "Guild roster")
         refresh:SetShown(window.guildName ~= nil)
-        list:SetItems(matches, reset, math.floor((window.sidePaneHeight - listTop - footerHeight) / rowHeight))
+        list:SetItems(matches, reset, window.sidePaneHeight - listTop - footerHeight)
         empty:SetShown(#matches == 0)
         if #members > 0 then
             empty:SetText("No matching guild members.")

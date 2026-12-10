@@ -101,8 +101,8 @@ function ns.CreateSummary(panel, window)
     end)
     categoryMenu:SetPoint("TOPLEFT", inset + 4, -143)
 
-    local listTop, rowHeight = 173, 19
-    local list = W.ScrollList(panel, width, rowHeight, 16, function(parent, rowWidth, height, index)
+    local listTop, minRowHeight, bottomInset = 173, 19, 4
+    local list = W.ScrollList(panel, width, minRowHeight, function(parent, rowWidth, height, index)
         local row = CreateFrame("Frame", nil, parent)
         row:EnableMouse(true)
         row:SetSize(rowWidth, height)
@@ -144,7 +144,7 @@ function ns.CreateSummary(panel, window)
             if report.status == "Available" then count = count + 1 end
         end
         effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
-        list:SetItems(plan and result.effects or {}, reset, math.floor((window.sidePaneHeight - listTop - inset) / rowHeight))
+        list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - listTop - bottomInset)
         empty:SetShown(plan == nil)
     end
     return panel
