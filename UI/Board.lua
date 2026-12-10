@@ -11,6 +11,16 @@ local function dropTint(widget)
     widget.dropTint:Hide()
 end
 
+local function addHoverTint(widget)
+    widget.hoverTint = W.Fill(widget, "BORDER", 1, 1, 1, 0.16)
+    widget.hoverTint:Hide()
+end
+
+local function setHoverTint(widget, color)
+    if color then widget.hoverTint:SetVertexColor(color[1], color[2], color[3], 1) end
+    widget.hoverTint:SetShown(color and true or false)
+end
+
 local function newSeat(parent, window)
     local row = W.PlayerRow(parent, 130, seatHeight, window)
     row.role = W.Text(row)
@@ -40,6 +50,7 @@ local function newSeat(parent, window)
     toggle:Hide()
     row.specToggle = toggle
     dropTint(row)
+    addHoverTint(row)
     return row
 end
 
@@ -205,6 +216,7 @@ function ns.CreateBoard(panel, window)
     bench:SetPoint("BOTTOMRIGHT", 0, 0)
     dropTint(bench)
     local benchHeader = createCardHeader(bench, "Frame")
+    addHoverTint(benchHeader)
     local benchTitle = W.Text(benchHeader, "GameFontNormal", W.colors.gold, "Bench")
     benchTitle:SetPoint("LEFT", 8, 0)
     local benchCount = W.Text(benchHeader, nil, W.colors.muted)
@@ -228,6 +240,33 @@ function ns.CreateBoard(panel, window)
     local benchPageSize = #benchRows
     local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
     benchEmpty:SetPoint("CENTER")
+
+    local highlightOwner, colorForPlayer, highlightedBenchId
+    local function applyHighlights()
+        for _, group in ipairs(groups) do
+            for _, row in ipairs(group.rows) do
+                local color = colorForPlayer and group:IsShown() and row.playerId and colorForPlayer(row.playerId)
+                setHoverTint(row, color)
+            end
+        end
+        local benchColor = highlightedBenchId and colorForPlayer(highlightedBenchId)
+        local seatVisible = false
+        for _, row in ipairs(benchRows) do
+            local matched = highlightedBenchId ~= nil and row:IsShown() and row.playerId == highlightedBenchId
+            if matched then seatVisible = true end
+            setHoverTint(row, matched and benchColor)
+        end
+        setHoverTint(benchHeader, not seatVisible and benchColor)
+    end
+
+    function panel:HighlightPlayers(owner, getColor, benchId)
+        highlightOwner, colorForPlayer, highlightedBenchId = owner, getColor, benchId
+        applyHighlights()
+    end
+
+    function panel:ClearPlayerHighlights(owner)
+        if highlightOwner == owner then self:HighlightPlayers() end
+    end
 
     function panel:Refresh(reset)
         local plan = window.plan
@@ -263,6 +302,7 @@ function ns.CreateBoard(panel, window)
             if entry then updateSeat(row, window, entry, "") end
             row:SetShown(entry ~= nil)
         end
+        if highlightOwner then applyHighlights() end
     end
 
     function panel:FindDropTarget(drag)

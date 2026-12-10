@@ -47,6 +47,33 @@ function ns.CreateGuildList(panel, window)
     local roleFilter, levelFilter, onlineOnly = "ALL", "ALL", false
     local inset = 8
     local width = panel:GetWidth()
+    local hovered
+
+    local function highlightAssignment(row)
+        local id = row.playerId
+        local position = window.positions[id]
+        if not position or window.drag then
+            window.board:ClearPlayerHighlights(row)
+            return
+        end
+        local benchId = position.list == "bench" and id or nil
+        window.board:HighlightPlayers(row, function(playerId)
+            if playerId == id then return W.colors.cream end
+        end, benchId)
+    end
+
+    local function clearHover(row)
+        if hovered ~= row then return end
+        hovered = nil
+        window.board:ClearPlayerHighlights(row)
+    end
+
+    function panel:ClearHover()
+        if not hovered then return end
+        W.HideTooltip(hovered)
+        clearHover(hovered)
+    end
+
     local title = W.Text(panel, "GameFontNormal", W.colors.gold)
     title:SetPoint("TOPLEFT", inset, -9)
     title:SetPoint("TOPRIGHT", -inset, -9)
@@ -116,6 +143,13 @@ function ns.CreateGuildList(panel, window)
         row.presence:SetPoint("CENTER", badgeBorder, "CENTER")
         row.presence:SetColorTexture(1, 1, 1, 1)
         applyCircleMask(row, row.presence)
+        row:HookScript("OnEnter", function(owner)
+            if window.drag then return end
+            hovered = owner
+            highlightAssignment(owner)
+        end)
+        row:HookScript("OnLeave", clearHover)
+        row:HookScript("OnHide", clearHover)
         return row
     end, function(row, member)
         local person = window.scope.people[member.id] or member
@@ -130,6 +164,7 @@ function ns.CreateGuildList(panel, window)
         row.icon:SetDesaturated(not member.online)
         local color = member.online and W.colors.green or W.colors.faint
         row.presence:SetVertexColor(color[1], color[2], color[3], 1)
+        if hovered == row then highlightAssignment(row) end
     end)
 
     local empty = W.Text(panel, nil, W.colors.muted)
@@ -140,6 +175,7 @@ function ns.CreateGuildList(panel, window)
     count:SetPoint("BOTTOMLEFT", inset + 2, 6)
 
     function panel:Refresh(reset)
+        if reset then self:ClearHover() end
         local members = window.members
         local text = search:GetText():lower()
         local matches = {}

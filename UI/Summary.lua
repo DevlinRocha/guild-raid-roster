@@ -1,4 +1,5 @@
-local _, ns = ...
+local addonName, ns = ...
+local classOutlineTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\ClassHoverOutline.tga"
 local W = ns.Widgets
 
 local statusColors = {
@@ -42,6 +43,14 @@ local function showEffect(row)
     tip:Show()
 end
 
+local function createLinkTint(frame)
+    local tint = frame:CreateTexture(nil, "BORDER")
+    local color = W.colors.cream
+    tint:SetColorTexture(color[1], color[2], color[3], 0.18)
+    tint:Hide()
+    return tint
+end
+
 local function createClassCell(parent, class, width)
     local cell = CreateFrame("Frame", nil, parent)
     cell:SetSize(width, 34)
@@ -52,14 +61,75 @@ local function createClassCell(parent, class, width)
     W.ClassIcon(icon, class)
     local value = W.Text(cell, nil, W.colors.cream)
     value:SetPoint("TOP", icon, "BOTTOM", 0, -3)
-    W.TooltipOn(cell, function(self) W.Tooltip(self, ns.ClassName(class), "ANCHOR_LEFT"):Show() end)
+    cell.class = class
+    cell.icon = icon
     cell.value = value
+    cell.linkTint = cell:CreateTexture(nil, "OVERLAY")
+    cell.linkTint:SetTexture(classOutlineTexture)
+    cell.linkTint:SetVertexColor(0.96, 0.77, 0.49, 0.68)
+    cell.linkTint:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
+    cell.linkTint:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -2)
+    cell.linkTint:Hide()
     return cell
 end
 
 function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
+    local classCells, coverageRows = {}, {}
+    local hovered
+
+    local function highlightCoverageRow(row)
+        local class = hovered and hovered.class
+        row.linkTint:SetShown(class ~= nil and row.report ~= nil and row.report.effect.class == class)
+    end
+
+    local function updateLinkedHighlights()
+        local effectClass = hovered and hovered.report and hovered.report.effect.class
+        for class, cell in pairs(classCells) do cell.linkTint:SetShown(class == effectClass) end
+        for _, row in ipairs(coverageRows) do highlightCoverageRow(row) end
+    end
+
+    local function clearHover(owner)
+        if hovered ~= owner then return end
+        hovered = nil
+        updateLinkedHighlights()
+        window.board:ClearPlayerHighlights(owner)
+    end
+
+    local function trackHover(frame, render)
+        W.TooltipOn(frame, function(owner)
+            if window.drag then return end
+            hovered = owner
+            updateLinkedHighlights()
+            render(owner)
+        end)
+        frame:HookScript("OnLeave", clearHover)
+        frame:HookScript("OnHide", clearHover)
+    end
+
+    function panel:ClearHover()
+        if not hovered then return end
+        W.HideTooltip(hovered)
+        clearHover(hovered)
+    end
+
+    local function highlightClass(class)
+        local people = window.scope and window.scope.people
+        window.board:HighlightPlayers(hovered, function(id)
+            local player = people and people[id]
+            if player and player.class == class then return W.colors.cream end
+        end)
+    end
+
+    local function highlightEffect(report)
+        local colors = {}
+        for _, provider in ipairs(report.providers) do
+            if provider.estimate ~= "Set spec" then colors[provider.id] = statusColors[provider.estimate] end
+        end
+        window.board:HighlightPlayers(hovered, function(id) return colors[id] end)
+    end
+
     local title = W.Text(panel, "GameFontNormal", W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
     local unassigned = W.Text(panel, nil, W.colors.muted)
@@ -77,11 +147,14 @@ function ns.CreateSummary(panel, window)
     end
 
     W.Line(panel, inset, 68, width)
-    local classCells = {}
     for index, class in ipairs(ns.classOrder) do
         local cellWidth = width / #ns.classOrder
         local cell = createClassCell(panel, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
+        trackHover(cell, function(owner)
+            highlightClass(owner.class)
+            W.Tooltip(owner, ns.ClassName(owner.class), "ANCHOR_LEFT"):Show()
+        end)
         classCells[class] = cell
     end
 
@@ -111,13 +184,25 @@ function ns.CreateSummary(panel, window)
         row.name = W.Text(row, nil, W.colors.cream)
         row.name:SetPoint("LEFT", inset - W.listInset + 3, 0)
         row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
-        W.TooltipOn(row, showEffect)
+        row.linkTint = createLinkTint(row)
+        row.linkTint:SetAllPoints(row)
+        coverageRows[#coverageRows + 1] = row
+        trackHover(row, function(owner)
+            if not owner.report then return end
+            highlightEffect(owner.report)
+            showEffect(owner)
+        end)
         return row
     end, function(row, report)
         row.report, row.plan = report, window.plan
         row.name:SetText(report.effect.name)
         row.status:SetText(report.status)
         W.Color(row.status, statusColors[report.status])
+        highlightCoverageRow(row)
+        if hovered == row then
+            updateLinkedHighlights()
+            highlightEffect(report)
+        end
         if GameTooltip:IsOwned(row) then showEffect(row) end
     end)
 
@@ -125,6 +210,7 @@ function ns.CreateSummary(panel, window)
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
 
     function panel:Refresh(reset)
+        if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
         for role, label in pairs(roles) do label:SetText(result.roles[role] or 0) end
@@ -133,8 +219,11 @@ function ns.CreateSummary(panel, window)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)
-            cell:SetAlpha(total > 0 and 1 or 0.45)
+            local alpha = total > 0 and 1 or 0.45
+            cell.icon:SetAlpha(alpha)
+            cell.value:SetAlpha(alpha)
         end
+        if hovered and hovered.class then highlightClass(hovered.class) end
         categoryMenu:SetText(window.category)
         categoryMenu:SetEnabled(plan ~= nil)
         local count = 0

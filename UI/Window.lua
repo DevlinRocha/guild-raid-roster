@@ -179,8 +179,14 @@ function Window:BeginGroupDrag(number, owner)
     if self.plan then self:StartDrag(owner, { group = number }, Plans.GroupLabel(self.plan, number)) end
 end
 
+function Window:ClearHover()
+    self.guildList:ClearHover()
+    self.summary:ClearHover()
+end
+
 function Window:StartDrag(owner, source, label, class)
     if self.drag or not self.plan then return end
+    self:ClearHover()
     W.HideTooltip(owner)
     source.owner, source.plan = owner, self.plan
     self.drag = source
@@ -372,6 +378,7 @@ function ns.CreateWindow(database)
     frame:SetScript("OnHide", function()
         frame:StopMovingOrSizing()
         window:CancelDrag()
+        window:ClearHover()
         window.dialogs.overlay:Hide()
     end)
     window:Fit()

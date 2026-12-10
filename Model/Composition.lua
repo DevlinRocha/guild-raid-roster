@@ -14,7 +14,7 @@ local function inspectProviders(effect, members)
                 elseif not player.level or effect.trained or effect.spec then
                     estimate = "Check"
                 end
-                providers[#providers + 1] = { name = player.name, group = member.group, estimate = estimate }
+                providers[#providers + 1] = { id = member.id, name = player.name, group = member.group, estimate = estimate }
                 if estimate == "Available" or (estimate == "Check" and status ~= "Available") or status == "Missing" then
                     status = estimate
                 end
@@ -38,7 +38,7 @@ function ns.AnalyzePlan(scope, plan, category)
                 if player then
                     local choice = ns.Plans.SpecChoice(player, entry)
                     local group = math.ceil(index / ns.groupSize)
-                    members[#members + 1] = { player = player, choice = choice, group = group }
+                    members[#members + 1] = { id = entry.id, player = player, choice = choice, group = group }
                     role = ns.Role(player, choice)
                     if player.class then result.classes[player.class] = (result.classes[player.class] or 0) + 1 end
                 end
