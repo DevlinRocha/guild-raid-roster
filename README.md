@@ -8,7 +8,9 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Select **New plan** and choose 10, 20, or 40 players.
 3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Use **All levels → Level 60** to show just level 60s. You can combine that with name or class search, role, and online filters before dragging players into groups. Click a character to edit their main spec, off-spec, and roles, or to move them using the menu. Once a player is assigned, the menu can switch their planned spec for that raid.
 4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Dropping a new guild member on an occupied raid slot benches the previous occupant. Use **+ Guest** to add someone outside the guild.
-5. Use the plan selector to switch rosters. The **Plan** menu lets you rename, resize, duplicate, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
+5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename group**. Leave the name blank to restore its default number label.
+6. Right-click a player and choose **Invite to raid** or **Invite to group** to use WoW’s normal group invite.
+7. Use the plan selector to switch rosters. The **Plan** menu lets you rename, resize, duplicate, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. Use **Copy as text** to share an arrangement with another officer.
 
@@ -28,7 +30,7 @@ The Composition panel counts players in active raid groups. Coverage estimates p
 | --- | --- |
 | `GuildRaidRoster.toc`, `Core.lua` | Load order, saved variables, events, and slash commands |
 | `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
-| `Guild.lua` | Guild identity, roster requests, and member snapshots |
+| `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
 | `Model/Plans.lua`, `Model/Composition.lua` | Plan operations, export, and composition calculations |
 | `UI/Widgets.lua`, `UI/Dialogs.lua` | Shared controls, lists, tooltips, and dialogs |

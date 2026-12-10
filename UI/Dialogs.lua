@@ -190,6 +190,36 @@ local function createPlayerDialog(overlay, window)
     return panel
 end
 
+local function createGroupDialog(overlay, window)
+    local panel = createDialog(overlay, 380, 190, "Save")
+    fieldLabel(panel, "Group name", 18, 60)
+    local field, input = W.Input(panel, 344, 32)
+    field:SetPoint("TOPLEFT", 18, -78)
+    local hint = fieldLabel(panel, nil, 18, 118)
+
+    function panel:Open(plan, number)
+        self.plan, self.number = plan, number
+        self.title:SetText("Rename Group " .. number)
+        hint:SetText(("Leave blank to use Group %d."):format(number))
+        input:SetText(plan.groupNames and plan.groupNames[number] or "")
+        overlay:ShowPanel(self)
+        input:SetFocus()
+        input:HighlightText()
+    end
+
+    function panel:Submit()
+        if window.plan == self.plan then
+            Plans.RenameGroup(self.plan, self.number, input:GetText())
+            window:Refresh()
+        end
+        overlay:Hide()
+    end
+
+    input:SetScript("OnEnterPressed", function() panel:Submit() end)
+    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
+    return panel
+end
+
 local function createDeleteDialog(overlay, window)
     local panel = createDialog(overlay, 370, 160, "Delete")
     panel.title:SetText("Delete raid plan?")
@@ -268,6 +298,7 @@ function ns.CreateDialogs(window)
 
     return {
         overlay = overlay, plan = createPlanDialog(overlay, window), player = createPlayerDialog(overlay, window),
-        delete = createDeleteDialog(overlay, window), export = createExportDialog(overlay),
+        group = createGroupDialog(overlay, window), delete = createDeleteDialog(overlay, window),
+        export = createExportDialog(overlay),
     }
 end

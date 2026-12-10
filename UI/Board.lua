@@ -42,10 +42,27 @@ end
 local function createGroup(panel, window, number)
     local group = W.Panel(panel, 0.100, 0.091, 0.072)
     dropTint(group)
-    local title = W.Text(group, "GameFontNormal", W.colors.gold, "Group " .. number)
-    title:SetPoint("TOPLEFT", 9, -7)
-    group.count = W.Text(group, nil, W.colors.muted)
-    group.count:SetPoint("TOPRIGHT", -9, -8)
+    local header = CreateFrame("Button", nil, group)
+    header:SetPoint("TOPLEFT", 1, -1)
+    header:SetPoint("TOPRIGHT", -1, -1)
+    header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    header:RegisterForDrag("LeftButton")
+    W.Fill(header, "HIGHLIGHT", 0.74, 0.56, 0.29, 0.17)
+    header:SetScript("OnClick", function(self) window:OpenGroupMenu(self, number) end)
+    header:SetScript("OnDragStart", function(self) window:BeginGroupDrag(number, self) end)
+    header:SetScript("OnDragStop", function() window:EndDrag() end)
+    W.TooltipOn(header, function(self)
+        if window.drag or not window.plan then return end
+        local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
+        tip:AddLine("Drag to swap groups. Click to rename.", 0.87, 0.83, 0.73, true)
+        tip:Show()
+    end)
+    group.header = header
+    group.title = W.Text(header, "GameFontNormal", W.colors.gold)
+    group.title:SetPoint("LEFT", 8, 0)
+    group.title:SetPoint("RIGHT", -32, 0)
+    group.count = W.Text(header, nil, W.colors.muted)
+    group.count:SetPoint("RIGHT", -8, 0)
     group.roles = W.Text(group, nil, W.colors.muted)
     group.roles:SetPoint("BOTTOMLEFT", 9, 9)
     group.rows = {}
@@ -65,6 +82,8 @@ local function drawGroup(group, window, plan, number)
     group:ClearAllPoints()
     group:SetPoint("TOPLEFT", 12 + column * (width + 8), -(groupTop + rowIndex * 177))
     group:SetSize(width, compact and 171 or 347)
+    group.header:SetHeight(compact and 22 or 32)
+    group.title:SetText(Plans.GroupLabel(plan, number))
     local first = (number - 1) * ns.groupSize
     local filled, tanks, healers = 0, 0, 0
     for index, row in ipairs(group.rows) do
@@ -170,11 +189,15 @@ function ns.CreateBoard(panel, window)
         end
     end
 
-    function panel:FindDropTarget()
+    function panel:FindDropTarget(drag)
         local plan = window.plan
         if not plan then return end
         for number, group in ipairs(groups) do
             if group:IsVisible() and group:IsMouseOver() then
+                if drag.group then
+                    if number ~= drag.group then return group, "groups", number end
+                    return
+                end
                 for index, row in ipairs(group.rows) do
                     if row:IsMouseOver() then return row, "slots", (number - 1) * ns.groupSize + index end
                 end
@@ -182,7 +205,7 @@ function ns.CreateBoard(panel, window)
                 if open then return group, "slots", open end
             end
         end
-        if bench:IsVisible() and bench:IsMouseOver() then
+        if not drag.group and bench:IsVisible() and bench:IsMouseOver() then
             for position, row in ipairs(benchRows) do
                 if row:IsVisible() and row:IsMouseOver() then
                     return row, "bench", (benchPage - 1) * benchPageSize + position

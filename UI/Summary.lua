@@ -31,7 +31,8 @@ local function showEffect(row)
         for index = 1, math.min(8, #report.providers) do
             local provider = report.providers[index]
             local color = statusColors[provider.estimate]
-            tip:AddDoubleLine(provider.name .. " (Group " .. provider.group .. ")", provider.estimate,
+            local group = ns.Plans.GroupLabel(row.plan, provider.group)
+            tip:AddDoubleLine(provider.name .. " (" .. group .. ")", provider.estimate,
                 0.92, 0.87, 0.76, unpack(color))
         end
         if #report.providers > 8 then tip:AddLine(("+ %d more"):format(#report.providers - 8)) end
@@ -111,7 +112,7 @@ function ns.CreateSummary(panel, window)
         W.TooltipOn(row, showEffect)
         return row
     end, function(row, report)
-        row.report = report
+        row.report, row.plan = report, window.plan
         row.name:SetText(report.effect.name)
         row.status:SetText(report.status)
         W.Color(row.status, statusColors[report.status])

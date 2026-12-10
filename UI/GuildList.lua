@@ -103,7 +103,7 @@ function ns.CreateGuildList(panel, window)
         local spec = ns.SpecText(person, position and ns.Plans.SpecChoice(person, position.entry) or "main")
         local detail = (member.level and "Lv " .. member.level .. "  ·  " or "") .. spec
         W.UpdatePlayerRow(row, member.id, person, detail)
-        row.tag:SetText(position and position.label or "")
+        row.tag:SetText(position and (position.group and "Group " .. position.group or position.label) or "")
         if member.online then
             row.dot:SetColorTexture(0.50, 0.78, 0.43, 1)
         else

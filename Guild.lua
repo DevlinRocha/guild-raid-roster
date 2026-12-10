@@ -37,13 +37,16 @@ function Guild.Read(scope)
         if fullName and fullName ~= "" then
             local name = Ambiguate(fullName, "short") or fullName
             local nameId = "name:" .. fullName:lower()
-            local id = visible(guid)
+            guid = visible(guid)
+            if guid == "" then guid = nil end
+            local id = guid
             -- Keep any records created while the roster was missing GUIDs.
-            if not id or id == "" or scope.people[nameId] then id = nameId end
+            if not id or scope.people[nameId] then id = nameId end
             if not byId[id] then
                 level = visible(level)
                 local member = {
-                    id = id, name = name, class = visible(class), level = level and level > 0 and level or nil,
+                    id = id, guid = guid, name = name, fullName = fullName,
+                    class = visible(class), level = level and level > 0 and level or nil,
                     rank = visible(rank), online = visible(online) == true,
                 }
                 members[#members + 1] = member

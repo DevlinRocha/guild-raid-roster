@@ -42,7 +42,7 @@ end
 
 function Plans.New(database, scope, name, size)
     local id = nextId(database)
-    local plan = { id = id, name = name, size = size, slots = {}, bench = {} }
+    local plan = { id = id, name = name, size = size, slots = {}, bench = {}, groupNames = {} }
     scope.plans[id] = plan
     scope.order[#scope.order + 1] = id
     scope.active = id
@@ -61,6 +61,34 @@ function Plans.Edit(plan, name, size)
     plan.size = size
 end
 
+local function isGroup(plan, number)
+    return type(number) == "number" and number % 1 == 0 and number >= 1 and number <= plan.size / ns.groupSize
+end
+
+function Plans.GroupLabel(plan, number)
+    local name = plan.groupNames and plan.groupNames[number]
+    return name or "Group " .. number
+end
+
+function Plans.RenameGroup(plan, number, name)
+    if not isGroup(plan, number) then return end
+    name = Plans.CleanName(name)
+    plan.groupNames = plan.groupNames or {}
+    plan.groupNames[number] = name ~= "" and name or nil
+end
+
+function Plans.SwapGroups(plan, first, second)
+    if first == second or not isGroup(plan, first) or not isGroup(plan, second) then return end
+    local source, target = (first - 1) * ns.groupSize, (second - 1) * ns.groupSize
+    for seat = 1, ns.groupSize do
+        local a, b = source + seat, target + seat
+        plan.slots[a], plan.slots[b] = plan.slots[b], plan.slots[a]
+    end
+    local names = plan.groupNames
+    if names then names[first], names[second] = names[second], names[first] end
+    return true
+end
+
 local function copyEntry(entry)
     return { id = entry.id, useOff = entry.useOff }
 end
@@ -75,6 +103,9 @@ function Plans.Duplicate(database, scope, plan)
     local copy = Plans.New(database, scope, name, plan.size)
     for index, entry in pairs(plan.slots) do copy.slots[index] = copyEntry(entry) end
     for index, entry in ipairs(plan.bench) do copy.bench[index] = copyEntry(entry) end
+    if plan.groupNames then
+        for number, groupName in pairs(plan.groupNames) do copy.groupNames[number] = groupName end
+    end
     return copy
 end
 
@@ -92,6 +123,8 @@ end
 function Plans.SavePerson(scope, member)
     local person = scope.people[member.id] or { id = member.id }
     person.name = member.name
+    person.fullName = member.fullName or person.fullName
+    person.guid = member.guid or person.guid
     person.class = member.class or person.class
     person.level = member.level or person.level
     scope.people[person.id] = person
@@ -176,7 +209,7 @@ function Plans.Export(scope, plan)
         return ("%s [%s, %s]"):format(player.name, ns.ClassName(player.class), ns.SpecText(player, Plans.SpecChoice(player, entry)))
     end
     for first = 1, plan.size, ns.groupSize do
-        lines[#lines + 1] = "Group " .. math.ceil(first / ns.groupSize)
+        lines[#lines + 1] = Plans.GroupLabel(plan, math.ceil(first / ns.groupSize))
         for index = first, first + ns.groupSize - 1 do
             local entry = plan.slots[index]
             lines[#lines + 1] = "  " .. (entry and formatEntry(entry) or "Open")

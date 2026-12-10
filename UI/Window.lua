@@ -24,10 +24,12 @@ end
 function Window:Refresh(reset)
     local previous = self.plan
     self.plan = self.scope and self.scope.plans[self.scope.active]
+    if self.plan ~= previous and self.drag then self:CancelDrag() end
     self.positions = {}
     if self.plan then
         for index, entry in pairs(self.plan.slots) do
-            self.positions[entry.id] = { label = "Group " .. math.ceil(index / ns.groupSize), list = "slots", entry = entry }
+            local group = math.ceil(index / ns.groupSize)
+            self.positions[entry.id] = { label = Plans.GroupLabel(self.plan, group), group = group, list = "slots", entry = entry }
         end
         for _, entry in ipairs(self.plan.bench) do
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
@@ -42,7 +44,7 @@ function Window:Refresh(reset)
     self.guildList:Refresh(reset)
     self.board:Refresh(previous ~= self.plan)
     self.summary:Refresh(reset or previous ~= self.plan)
-    self.footer:SetText(self.plan and "Drag players to arrange groups. Click a player to edit specs or move them." or "Plans are saved on this account.")
+    self.footer:SetText(self.plan and "Drag players or group headers to rearrange. Right-click for options." or "Plans are saved on this account.")
 end
 
 function Window:Move(id, list, index)
@@ -68,9 +70,25 @@ function Window:ShowPlayerTooltip(owner, id)
     end
 end
 
+local function canOpenMenu(window, owner)
+    return not window.drag and (window.dragReleasedOwner ~= owner or GetTime() - window.dragReleasedAt >= 0.15)
+end
+
+function Window:OpenGroupMenu(owner, number)
+    local plan = self.plan
+    if not plan or not canOpenMenu(self, owner) then return end
+    W.HideTooltip(owner)
+    W.Menu(owner, function(root)
+        root:CreateTitle(Plans.GroupLabel(plan, number))
+        root:CreateButton("Rename group", function()
+            if self.plan == plan then self.dialogs.group:Open(plan, number) end
+        end)
+    end)
+end
+
 function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
-    if not player or self.drag or (self.dragReleasedOwner == owner and GetTime() - self.dragReleasedAt < 0.15) then return end
+    if not player or not canOpenMenu(self, owner) then return end
     W.HideTooltip(owner)
     local scope, plan = self.scope, self.plan
     local position = self.positions[id]
@@ -79,6 +97,24 @@ function Window:OpenPlayerMenu(owner, id)
     end
     W.Menu(owner, function(root)
         root:CreateTitle(player.name)
+        local _, inviteReason = ns.Party.GetInviteTarget(player, self.byId[id])
+        local invite = root:CreateButton(IsInRaid() and "Invite to raid" or "Invite to group", function()
+            if not current() then return end
+            local person = self:GetPerson(id)
+            if person then
+                local name, reason = ns.Party.GetInviteTarget(person, self.byId[id])
+                if name then
+                    C_PartyInfo.InviteUnit(name)
+                elseif reason then
+                    UIErrorsFrame:AddMessage(reason, 1, 0.35, 0.28)
+                end
+            end
+        end)
+        if inviteReason then
+            invite:SetEnabled(false)
+            invite:SetTooltip(function(tooltip) tooltip:AddLine(inviteReason, 1, 0.82, 0.47, true) end)
+        end
+        root:CreateDivider()
         if plan then
             if not position or position.list == "bench" then
                 local add = root:CreateButton("Add to first open slot", function()
@@ -89,7 +125,7 @@ function Window:OpenPlayerMenu(owner, id)
             local groups = root:CreateButton("Move to group")
             for number = 1, plan.size / ns.groupSize do
                 local seat = Plans.FirstOpen(plan, number)
-                local button = groups:CreateButton("Group " .. number, function()
+                local button = groups:CreateButton(Plans.GroupLabel(plan, number), function()
                     if current() then self:Move(id, "slots", seat) end
                 end)
                 button:SetEnabled(seat ~= nil)
@@ -128,11 +164,25 @@ end
 
 function Window:BeginDrag(id, owner)
     local player = self:GetPerson(id)
-    if self.drag or not self.plan or not player then return end
+    if player then self:StartDrag(owner, { id = id }, player.name, player.class) end
+end
+
+function Window:BeginGroupDrag(number, owner)
+    if self.plan then self:StartDrag(owner, { group = number }, Plans.GroupLabel(self.plan, number)) end
+end
+
+function Window:StartDrag(owner, source, label, class)
+    if self.drag or not self.plan then return end
     W.HideTooltip(owner)
-    self.drag = { id = id, owner = owner, plan = self.plan }
-    W.ClassIcon(self.ghost.icon, player.class)
-    self.ghost.text:SetText(player.name)
+    source.owner, source.plan = owner, self.plan
+    self.drag = source
+    if source.group then
+        self.ghost.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+        self.ghost.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    else
+        W.ClassIcon(self.ghost.icon, class)
+    end
+    self.ghost.text:SetText(label)
     self:UpdateDrag()
     if self.drag then self.ghost:Show() end
 end
@@ -150,7 +200,7 @@ function Window:UpdateDrag()
     local scale = self.ghost:GetEffectiveScale()
     self.ghost:ClearAllPoints()
     self.ghost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 12)
-    self:SetDropHighlight(self.board:FindDropTarget())
+    self:SetDropHighlight(self.board:FindDropTarget(self.drag))
 end
 
 function Window:CancelDrag()
@@ -162,10 +212,16 @@ end
 function Window:EndDrag()
     local drag = self.drag
     if not drag then return end
-    local _, list, index = self.board:FindDropTarget()
+    local _, list, index = self.board:FindDropTarget(drag)
     self:CancelDrag()
     self.dragReleasedOwner, self.dragReleasedAt = drag.owner, GetTime()
-    if list and self.plan == drag.plan then self:Move(drag.id, list, index) end
+    if not list or self.plan ~= drag.plan then return end
+
+    if list == "groups" then
+        if Plans.SwapGroups(self.plan, drag.group, index) then self:Refresh() end
+    else
+        self:Move(drag.id, list, index)
+    end
 end
 
 function Window:SetRoster(key, name, scope, members, byId, onlineCount)
