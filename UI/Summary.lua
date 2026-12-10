@@ -203,17 +203,18 @@ function ns.CreateSummary(panel, window)
     local effectCount = W.Text(panel, nil, W.colors.muted)
     effectCount:SetPoint("TOPRIGHT", -inset - 1, -125)
 
-    local categories = {}
-    for _, category in ipairs(ns.effectOrder) do categories[#categories + 1] = { label = category, value = category } end
-    local categoryMenu = W.Dropdown(panel, width - 10, window.category, function(_, root)
-        W.Choices(root, categories, window.category, function(category)
-            window.category = category
-            window:Refresh(true)
+    local tabs = {}
+    local tabsTop, tabHeight, tabGap = 143, 20, 2
+    local tabWidth = (width - (#ns.effectOrder - 1) * tabGap) / #ns.effectOrder
+    for index, category in ipairs(ns.effectOrder) do
+        local tab = W.ToggleButton(panel, tabWidth, tabHeight, category, function()
+            window:SetCoverageCategory(category)
         end)
-    end)
-    categoryMenu:SetPoint("TOPLEFT", inset + 4, -143)
+        tab:SetPoint("TOPLEFT", inset + (index - 1) * (tabWidth + tabGap), -tabsTop)
+        tabs[category] = tab
+    end
 
-    local listTop, minRowHeight, bottomInset = 173, 19, 4
+    local listTop, minRowHeight, bottomInset = tabsTop + tabHeight + 4, 19, 4
     local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, height)
         local row = CreateFrame("Button", nil, parent)
         row:SetSize(rowWidth, height)
@@ -269,8 +270,10 @@ function ns.CreateSummary(panel, window)
         end
         self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
-        categoryMenu:SetText(window.category)
-        categoryMenu:SetEnabled(plan ~= nil)
+        for category, tab in pairs(tabs) do
+            tab:SetSelected(category == window.category)
+            tab:SetEnabled(plan ~= nil)
+        end
         local count = 0
         for _, report in ipairs(result.effects) do
             if report.status == "Available" then count = count + 1 end

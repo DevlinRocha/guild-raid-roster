@@ -50,6 +50,13 @@ function Window:Refresh(reset)
     self.summary:Refresh(reset or previous ~= self.plan)
 end
 
+function Window:SetCoverageCategory(category)
+    if self.drag or not self.plan or self.category == category then return end
+    self.category = category
+    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
+    self.summary:Refresh(true)
+end
+
 function Window:Move(id, list, index)
     local person = self:GetPerson(id)
     if not person or not self.plan then return end
