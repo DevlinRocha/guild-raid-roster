@@ -96,7 +96,7 @@ function ns.CreateGuildList(panel, window)
         row:HookScript("OnHide", clearHover)
         return row
     end, function(row, member)
-        local person = window.scope.people[member.id] or member
+        local person = window:GetPerson(member.id) or member
         local position = window.positions[member.id]
         local choice = position and ns.Plans.SpecChoice(person, position.entry) or "main"
         W.UpdatePlayerRow(row, member.id, person, ns.SpecText(person, choice))
@@ -124,7 +124,7 @@ function ns.CreateGuildList(panel, window)
         local text = search:GetText():lower()
         local matches = {}
         for _, member in ipairs(members) do
-            local person = window.scope.people[member.id] or member
+            local person = window:GetPerson(member.id) or member
             local assigned = window.positions[member.id] ~= nil
             if includesText(member, text) and filters:Matches(member, person, assigned) then
                 matches[#matches + 1] = member

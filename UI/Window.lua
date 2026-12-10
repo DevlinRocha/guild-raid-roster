@@ -5,11 +5,28 @@ local Window = {}
 Window.__index = Window
 
 local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
-local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 6, 25, 58
+local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 4, 25, 54
 local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + paneGap)
 local compactHeight, fullHeight = 366, 533
 
+function Window:CanEditPlan()
+    return self.plan ~= nil and self.history == nil
+end
+
+function Window:SelectPlan(id)
+    local scope = self.scope
+    if not scope or (id and not scope.plans[id]) then return end
+    self.history, scope.active = nil, id
+    self:Refresh(true)
+end
+
+function Window:ViewHistory(record)
+    self.history = record
+    self:Refresh(true)
+end
+
 function Window:GetPerson(id)
+    if self.history and self.positions[id] then return self.planPeople[id] end
     return self.scope and self.scope.people[id] or self.byId[id]
 end
 
@@ -27,7 +44,8 @@ end
 
 function Window:Refresh(reset)
     local previous = self.plan
-    self.plan = self.scope and self.scope.plans[self.scope.active]
+    self.plan = self.history or (self.scope and self.scope.plans[self.scope.active])
+    self.planPeople = Plans.People(self.scope, self.plan)
     if self.plan ~= previous and self.drag then self:CancelDrag() end
     self.positions = {}
     if self.plan then
@@ -41,10 +59,14 @@ function Window:Refresh(reset)
     end
     self:LayoutPanes(self.plan and self.plan.size > 10 and fullHeight or compactHeight)
     self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
-    self.selector:SetText(self.plan and self.plan.name or "No raid plan")
-    self.selector:SetEnabled(self.plan ~= nil)
-    self.create:SetEnabled(self.scope ~= nil)
-    self.manage:SetEnabled(self.plan ~= nil)
+    local plan, history = self.plan, self.history
+    local label = plan and plan.name or "Raid plans"
+    self.selector:SetText(history and ("History · %s · %s"):format(Plans.HistoryDate(history, true), label) or label)
+    self.selector:SetEnabled(self.scope ~= nil)
+    self.manage:SetShown(plan ~= nil)
+    self.planAction:SetText(history and "Back to plan" or "Add Guest")
+    self.planAction:SetShown(plan ~= nil)
+    self.planCount:SetText(plan and ("%d / %d players"):format(self.analysis.total, plan.size) or "")
     self.guildList:Refresh(reset)
     self.board:Refresh(previous ~= self.plan)
     self.summary:Refresh(reset or previous ~= self.plan)
@@ -59,7 +81,7 @@ end
 
 function Window:Move(id, list, index)
     local person = self:GetPerson(id)
-    if not person or not self.plan then return end
+    if not person or not self:CanEditPlan() then return end
     if Plans.Move(self.plan, id, list, index) then
         if not self.scope.people[id] then Plans.SavePerson(self.scope, person) end
         if list == "bench" and not index then self.board:RevealBenchEnd() end
@@ -73,7 +95,7 @@ function Window:AddToFirstOpen(id)
 end
 
 function Window:ToggleOffSpec(id)
-    if self.drag or not self.plan then return end
+    if self.drag or not self:CanEditPlan() then return end
     local player = self:GetPerson(id)
     local position = self.positions[id]
     if not player or not position then return end
@@ -85,7 +107,9 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     local person = self:GetPerson(id)
     local position = self.positions[id]
     if person then
-        W.PlayerTooltip(owner, person, self.byId[id], position and position.entry, position and position.label, instruction)
+        local member = not self.history and self.byId[id] or nil
+        if self.history then instruction = position and "Saved raid assignment" or "Raid history is read-only" end
+        W.PlayerTooltip(owner, person, member, position and position.entry, position and position.label, instruction)
     end
 end
 
@@ -95,7 +119,7 @@ end
 
 function Window:OpenGroupMenu(owner, number)
     local plan = self.plan
-    if not plan or not canOpenMenu(self, owner) then return end
+    if not self:CanEditPlan() or not canOpenMenu(self, owner) then return end
     W.HideTooltip(owner)
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.GroupLabel(plan, number))
@@ -107,7 +131,7 @@ end
 
 function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
-    if not player or not canOpenMenu(self, owner) then return end
+    if self.history or not player or not canOpenMenu(self, owner) then return end
     W.HideTooltip(owner)
     local scope, plan = self.scope, self.plan
     local position = self.positions[id]
@@ -193,7 +217,7 @@ function Window:ClearHover()
 end
 
 function Window:StartDrag(owner, source, label, class)
-    if self.drag or not self.plan then return end
+    if self.drag or not self:CanEditPlan() then return end
     self:ClearHover()
     W.HideTooltip(owner)
     source.owner, source.plan = owner, self.plan
@@ -248,6 +272,7 @@ end
 
 function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     if self.scope ~= scope then
+        self.history = nil
         self.dialogs.overlay:Hide()
         self:CancelDrag()
         self.members, self.byId, self.onlineCount = {}, {}, 0
@@ -311,47 +336,61 @@ local function createToolbar(frame, window)
         end
     end)
 
-    local selectorWidth, buttonWidth, buttonHeight, buttonGap = 222, 83, 23, 10
+    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 290, 82, 96, 23, 6
     local toolbar = CreateFrame("Frame", nil, frame)
-    toolbar:SetSize(selectorWidth + 2 * (buttonWidth + buttonGap), buttonHeight)
-    toolbar:SetPoint("BOTTOM", window.board, "TOP", 0, toolbarGap)
+    toolbar:SetSize(boardWidth, controlHeight)
+    toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
 
-    window.selector = W.Dropdown(toolbar, selectorWidth, "No raid plan", function(_, root)
-        local scope = window.scope
-        if not scope then return end
-        local choices = {}
-        for _, id in ipairs(scope.order) do
-            local plan = scope.plans[id]
-            choices[#choices + 1] = { value = id, label = ("%s  ·  %d"):format(plan.name, plan.size) }
-        end
-        W.Choices(root, choices, scope.active, function(id)
-            if window.scope == scope then
-                scope.active = id
-                window:Refresh(true)
-            end
-        end)
+    window.selector = W.Button(toolbar, selectorWidth, controlHeight, "Raid plans", function()
+        window.dialogs.library:Open(window.history ~= nil)
     end)
-    window.manage = W.Dropdown(toolbar, buttonWidth, "Plan", function(_, root)
-        local plan, scope = window.plan, window.scope
+    window.selector:SetPoint("LEFT")
+    local selectorText = window.selector:GetFontString()
+    selectorText:SetWidth(selectorWidth - 20)
+    selectorText:SetWordWrap(false)
+    W.TooltipOn(window.selector, function(owner)
+        local plan = window.plan
+        local tip = W.Tooltip(owner, plan and plan.name or "Raid plans")
+        if window.history then tip:AddLine("Saved " .. Plans.HistoryDate(plan), 0.65, 0.69, 0.74) end
+        tip:AddLine("Browse plans and history", 0.92, 0.87, 0.76)
+        tip:Show()
+    end)
+
+    window.manage = W.Dropdown(toolbar, optionWidth, "Options", function(_, root)
+        local plan, scope, history = window.plan, window.scope, window.history
         if not plan then return end
         local function option(label, action)
             root:CreateButton(label, function()
                 if window.scope == scope and window.plan == plan then action() end
             end)
         end
-        option("Rename or change size", function() window.dialogs.plan:Open(plan) end)
-        option("Duplicate plan", function()
-            Plans.Duplicate(window.database, scope, plan)
-            window:Refresh()
-        end)
+        if not history then
+            option("Rename or change size", function() window.dialogs.plan:Open(plan) end)
+            option("Duplicate plan", function()
+                Plans.Duplicate(window.database, scope, plan)
+                window:Refresh()
+            end)
+            option("Save to history", function()
+                Plans.SaveHistory(window.database, scope, plan, time())
+                window.dialogs.library:Open(true)
+            end)
+        end
         option("Copy as text", function() window.dialogs.export:Open(Plans.Export(scope, plan)) end)
         root:CreateDivider()
-        option("Delete plan", function() window.dialogs.delete:Open(plan) end)
+        option(history and "Delete history entry" or "Delete plan", function() window.dialogs.delete:Open(plan) end)
     end)
-    window.create = W.Button(toolbar, buttonWidth, buttonHeight, "New Plan", function() window.dialogs.plan:Open() end)
-    window.selector:SetPoint("LEFT")
-    window.create:SetPoint("LEFT", window.selector, "RIGHT", buttonGap, 0)
-    window.manage:SetPoint("LEFT", window.create, "RIGHT", buttonGap, 0)
+    window.manage:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
+
+    window.planAction = W.Button(toolbar, actionWidth, controlHeight, "Add Guest", function()
+        if window.history then
+            window:SelectPlan(window.scope.active)
+        elseif window:CanEditPlan() then
+            window.dialogs.player:Open()
+        end
+    end)
+    window.planAction:SetPoint("RIGHT")
+    window.planCount = W.Text(toolbar, nil, W.colors.muted)
+    window.planCount:SetPoint("RIGHT", window.planAction, "LEFT", -10, 0)
 end
 
 function ns.CreateWindow(database)

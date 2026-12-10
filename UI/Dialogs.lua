@@ -65,15 +65,16 @@ local function createPlanDialog(overlay, window)
 
     function panel:Submit()
         local name = Plans.CleanName(input:GetText())
-        local problem = Plans.Validate(window.scope, name, self.size, self.plan and self.plan.id)
+        local plan = self.plan
+        local problem = Plans.Validate(window.scope, name, self.size, plan and plan.id)
         if problem then errorText:SetText(problem) return end
-        if self.plan then
-            Plans.Edit(self.plan, name, self.size)
+        if plan then
+            Plans.Edit(plan, name, self.size)
         else
-            Plans.New(window.database, window.scope, name, self.size)
+            plan = Plans.New(window.database, window.scope, name, self.size)
         end
         overlay:Hide()
-        window:Refresh()
+        window:SelectPlan(plan.id)
     end
 
     input:SetScript("OnEnterPressed", function() panel:Submit() end)
@@ -348,7 +349,7 @@ local function createGroupDialog(overlay, window)
     end
 
     function panel:Submit()
-        if window.plan == self.plan then
+        if window:CanEditPlan() and window.plan == self.plan then
             Plans.RenameGroup(self.plan, self.number, input:GetText())
             window:Refresh()
         end
@@ -362,22 +363,33 @@ end
 
 local function createDeleteDialog(overlay, window)
     local panel = createDialog(overlay, 370, 128, "Delete")
-    panel.title:SetText("Delete raid plan?")
     local message = W.Text(panel, "GameFontHighlight", W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -45)
     message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
     function panel:Open(plan)
-        self.plan = plan
-        message:SetText(("Delete %s and its group assignments?"):format(plan.name))
+        self.plan, self.scope = plan, window.scope
+        if plan.savedAt then
+            self.title:SetText("Delete history entry?")
+            message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
+        else
+            self.title:SetText("Delete raid plan?")
+            message:SetText(("Delete %s and its group assignments?"):format(plan.name))
+        end
         overlay:ShowPanel(self)
     end
 
     function panel:Submit()
-        Plans.Delete(window.scope, self.plan)
         overlay:Hide()
-        window:Refresh()
+        if window.scope ~= self.scope or window.plan ~= self.plan then return end
+        if self.plan.savedAt then
+            Plans.DeleteHistory(self.scope, self.plan)
+            window:SelectPlan(self.scope.active)
+        else
+            Plans.Delete(self.scope, self.plan)
+            window:Refresh()
+        end
     end
     return panel
 end
@@ -439,6 +451,6 @@ function ns.CreateDialogs(window)
     return {
         overlay = overlay, plan = createPlanDialog(overlay, window), player = createPlayerDialog(overlay, window),
         group = createGroupDialog(overlay, window), delete = createDeleteDialog(overlay, window),
-        export = createExportDialog(overlay),
+        export = createExportDialog(overlay), library = ns.CreatePlanLibrary(overlay, window, createDialog),
     }
 end

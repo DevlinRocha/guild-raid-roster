@@ -147,7 +147,7 @@ function ns.CreateSummary(panel, window)
     end
 
     local function highlightClass(class)
-        local people = window.scope and window.scope.people
+        local people = window.planPeople
         window.board:HighlightPlayers(hovered, function(id)
             local player = people and people[id]
             if player and player.class == class then return W.colors.cream end

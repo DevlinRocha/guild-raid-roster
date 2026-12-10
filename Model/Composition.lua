@@ -29,11 +29,12 @@ function ns.AnalyzePlan(scope, plan, category)
     local result = { total = 0, roles = {}, classes = {}, effects = {} }
     local members = {}
     if plan then
+        local people = ns.Plans.People(scope, plan)
         for index = 1, plan.size do
             local entry = plan.slots[index]
             if entry then
                 result.total = result.total + 1
-                local player = scope.people[entry.id]
+                local player = people[entry.id]
                 local role = "UNKNOWN"
                 if player then
                     local choice = ns.Plans.SpecChoice(player, entry)

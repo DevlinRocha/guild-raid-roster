@@ -1,6 +1,6 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
-local groupTop, groupGap, cardInset = 32, 2, W.listInset
+local groupGap, cardInset = 2, W.listInset
 local headerHeight, seatHeight = 22, 27
 local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
 local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
@@ -61,7 +61,7 @@ local function newSeat(parent, window)
 end
 
 local function updateSeat(row, window, entry, empty)
-    local person = entry and window.scope.people[entry.id]
+    local person = entry and window.planPeople[entry.id]
     local detail = ""
     local hasOffSpec = person and ns.HasOffSpec(person)
     local choice = person and Plans.SpecChoice(person, entry)
@@ -77,6 +77,7 @@ local function updateSeat(row, window, entry, empty)
     local toggle = row.specToggle
     if row.playerId ~= (entry and entry.id) then W.HideTooltip(toggle) end
     toggle:SetShown(hasOffSpec and true or false)
+    toggle:SetEnabled(window:CanEditPlan())
     if hasOffSpec then
         toggle:SetText(choice == "off" and "Off" or "Main")
         toggle:SetSelected(choice == "off")
@@ -157,7 +158,7 @@ local function drawGroup(group, window, plan, number, columns, width)
     local column = (number - 1) % columns
     local rowIndex = math.floor((number - 1) / columns)
     group:ClearAllPoints()
-    group:SetPoint("TOPLEFT", column * (width + groupGap), -(groupTop + rowIndex * (groupHeight + groupGap)))
+    group:SetPoint("TOPLEFT", column * (width + groupGap), -rowIndex * (groupHeight + groupGap))
     group:SetSize(width, groupHeight)
     group.title:ClearAllPoints()
     group.title:SetPoint("LEFT", 8, 0)
@@ -169,7 +170,7 @@ local function drawGroup(group, window, plan, number, columns, width)
         local entry = plan.slots[first + index]
         if entry then
             filled = filled + 1
-            countRole(roles, window.scope.people, entry)
+            countRole(roles, window.planPeople, entry)
         end
         row:SetWidth(width - 2 * cardInset)
         updateSeat(row, window, entry, "Open slot")
@@ -183,15 +184,10 @@ end
 local function createBenchSeats(grid, window, width, stepPage)
     local columnGap = 2
     local widthPerSeat = (width - (benchColumns - 1) * columnGap) / benchColumns
-    local bands = {
-        { top = "TOPLEFT", bottom = "RIGHT" },
-        { top = "LEFT", bottom = "BOTTOMRIGHT" },
-    }
-    local seats = {}
-    for index, points in ipairs(bands) do
+    local seats, bands = {}, {}
+    for index = 1, 3 do
         local band = CreateFrame("Frame", nil, grid)
-        band:SetPoint("TOPLEFT", grid, points.top)
-        band:SetPoint("BOTTOMRIGHT", grid, points.bottom)
+        bands[index] = band
         W.StripeRow(band, index)
         W.StepOnWheel(band, stepPage)
         for column = 1, benchColumns do
@@ -206,17 +202,23 @@ local function createBenchSeats(grid, window, width, stepPage)
             seats[#seats + 1] = seat
         end
     end
+
+    local function layout(_, _, height)
+        local bandHeight = height / #bands
+        for index, band in ipairs(bands) do
+            local y = -(index - 1) * bandHeight
+            band:ClearAllPoints()
+            band:SetPoint("TOPLEFT", 0, y)
+            band:SetPoint("TOPRIGHT", 0, y)
+            band:SetHeight(bandHeight)
+        end
+    end
+    grid:SetScript("OnSizeChanged", layout)
+    layout(grid, grid:GetWidth(), grid:GetHeight())
     return seats
 end
 
 function ns.CreateBoard(panel, window)
-    local title = W.Text(panel, "GameFontNormal", W.colors.gold, "Raid groups")
-    title:SetPoint("TOPLEFT", 4, -9)
-    local count = W.Text(panel, nil, W.colors.muted)
-    count:SetPoint("LEFT", title, "RIGHT", 8, 0)
-    local guest = W.Button(panel, 86, 22, "Add Guest", function() window.dialogs.player:Open() end)
-    guest:SetPoint("TOPRIGHT", -2, -4)
-
     local placeholder = W.Text(panel, "GameFontHighlight", W.colors.muted, "No raid plan selected.")
     placeholder:SetPoint("CENTER")
 
@@ -306,8 +308,6 @@ function ns.CreateBoard(panel, window)
     function panel:Refresh(reset)
         local plan = window.plan
         if reset then benchPage = 1 end
-        guest:SetShown(plan ~= nil)
-        count:SetShown(plan ~= nil)
         bench:SetShown(plan ~= nil)
         placeholder:SetShown(plan == nil)
         local groupCount = plan and plan.size / ns.groupSize or 0
@@ -320,11 +320,10 @@ function ns.CreateBoard(panel, window)
         end
         if not plan then return end
 
-        count:SetText(("%d / %d"):format(window.analysis.total, plan.size))
         local groupRows = math.ceil(groupCount / columns)
-        bench:SetPoint("TOPLEFT", 0, -(groupTop + groupRows * (groupHeight + groupGap)))
+        bench:SetPoint("TOPLEFT", 0, -groupRows * (groupHeight + groupGap))
         benchCount:SetText(#plan.bench > 0 and tostring(#plan.bench) or "")
-        benchRoles:SetText(benchRoleTally(plan.bench, window.scope.people))
+        benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))
         benchEmpty:SetShown(#plan.bench == 0)
         pages = math.max(1, math.ceil(#plan.bench / benchPageSize))
         benchPage = math.min(benchPage, pages)
@@ -343,7 +342,7 @@ function ns.CreateBoard(panel, window)
 
     function panel:FindDropTarget(drag)
         local plan = window.plan
-        if not plan then return end
+        if not window:CanEditPlan() then return end
         for number, group in ipairs(groups) do
             if group:IsVisible() and group:IsMouseOver() then
                 if drag.group then

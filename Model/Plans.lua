@@ -89,8 +89,13 @@ function Plans.SwapGroups(plan, first, second)
     return true
 end
 
-local function copyEntry(entry)
-    return { id = entry.id }
+local function copyLayout(source, target, keepOffSpec)
+    local function copyEntry(entry)
+        return { id = entry.id, useOff = keepOffSpec and entry.useOff or nil }
+    end
+    for index, entry in pairs(source.slots) do target.slots[index] = copyEntry(entry) end
+    for index, entry in ipairs(source.bench) do target.bench[index] = copyEntry(entry) end
+    for number, name in pairs(source.groupNames or {}) do target.groupNames[number] = name end
 end
 
 function Plans.Duplicate(database, scope, plan)
@@ -101,12 +106,49 @@ function Plans.Duplicate(database, scope, plan)
         suffix = suffix + 1
     end
     local copy = Plans.New(database, scope, name, plan.size)
-    for index, entry in pairs(plan.slots) do copy.slots[index] = copyEntry(entry) end
-    for index, entry in ipairs(plan.bench) do copy.bench[index] = copyEntry(entry) end
-    if plan.groupNames then
-        for number, groupName in pairs(plan.groupNames) do copy.groupNames[number] = groupName end
-    end
+    copyLayout(plan, copy)
     return copy
+end
+
+function Plans.People(scope, plan)
+    return plan and plan.people or scope and scope.people
+end
+
+function Plans.SaveHistory(database, scope, plan, savedAt)
+    local record = {
+        id = nextId(database), name = plan.name, size = plan.size, savedAt = savedAt,
+        slots = {}, bench = {}, groupNames = {}, people = {},
+    }
+    copyLayout(plan, record, true)
+
+    local function savePlayer(entry)
+        local id = entry.id
+        local person = scope.people[id]
+        if not person or record.people[id] then return end
+        record.people[id] = {
+            id = id, name = person.name, class = person.class, level = person.level, guest = person.guest,
+            mainSpec = person.mainSpec, mainRole = person.mainRole, offSpec = person.offSpec, offRole = person.offRole,
+        }
+    end
+    for _, entry in pairs(plan.slots) do savePlayer(entry) end
+    for _, entry in ipairs(plan.bench) do savePlayer(entry) end
+
+    scope.history = scope.history or {}
+    scope.history[#scope.history + 1] = record
+    return record
+end
+
+function Plans.HistoryDate(record, short)
+    return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", record.savedAt)
+end
+
+function Plans.DeleteHistory(scope, record)
+    for index, saved in ipairs(scope.history or {}) do
+        if saved == record then
+            table.remove(scope.history, index)
+            return true
+        end
+    end
 end
 
 function Plans.Delete(scope, plan)
@@ -212,8 +254,10 @@ end
 
 function Plans.Export(scope, plan)
     local lines = { ("%s (%d-player raid)"):format(plan.name, plan.size) }
+    if plan.savedAt then lines[#lines + 1] = "Saved " .. Plans.HistoryDate(plan) end
+    local people = Plans.People(scope, plan)
     local function formatEntry(entry)
-        local player = scope.people[entry.id]
+        local player = people[entry.id]
         if not player then return "Unknown character" end
         return ("%s [%s, %s]"):format(player.name, ns.ClassName(player.class), ns.SpecText(player, Plans.SpecChoice(player, entry)))
     end
