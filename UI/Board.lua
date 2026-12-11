@@ -4,7 +4,7 @@ local groupGap, cardInset = 2, W.listInset
 local headerHeight, seatHeight = 22, 27
 local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
 local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
-local benchColumns = 4
+local benchColumns, minBenchRowHeight = 4, 38
 
 local function dropTint(widget)
     widget.dropTint = W.Fill(widget, "OVERLAY", 0.85, 0.65, 0.26, 0.22)
@@ -186,7 +186,8 @@ local function createBenchSeats(grid, window, width, stepPage)
     local columnGap = 2
     local widthPerSeat = (width - (benchColumns - 1) * columnGap) / benchColumns
     local seats, bands = {}, {}
-    for index = 1, 3 do
+
+    local function addBand(index)
         local band = CreateFrame("Frame", nil, grid)
         bands[index] = band
         W.StripeRow(band, index)
@@ -202,24 +203,25 @@ local function createBenchSeats(grid, window, width, stepPage)
             W.StepOnWheel(seat.specToggle, stepPage)
             seats[#seats + 1] = seat
         end
+        return band
     end
 
-    local function layout(_, _, height)
-        local bandHeight = height / #bands
-        for index, band in ipairs(bands) do
+    local function layout(count, bandHeight)
+        for index = 1, count do
+            local band = bands[index] or addBand(index)
             local y = -(index - 1) * bandHeight
-            band:ClearAllPoints()
             band:SetPoint("TOPLEFT", 0, y)
             band:SetPoint("TOPRIGHT", 0, y)
             band:SetHeight(bandHeight)
+            band:Show()
         end
+        for index = count + 1, #bands do bands[index]:Hide() end
     end
-    grid:SetScript("OnSizeChanged", layout)
-    layout(grid, grid:GetWidth(), grid:GetHeight())
-    return seats
+
+    return seats, layout
 end
 
-function ns.CreateBoard(panel, window)
+function ns.CreateBoard(panel, window, boardHeight)
     local placeholder = W.Text(panel, "GameFontHighlight", W.colors.muted, "No raid plan selected.")
     placeholder:SetPoint("CENTER")
 
@@ -235,8 +237,7 @@ function ns.CreateBoard(panel, window)
     benchTitle:SetPoint("LEFT", 8, 0)
     local benchCount = W.Text(benchHeader, nil, W.colors.muted)
     benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 8, 0)
-    local benchPage = 1
-    local pages = 1
+    local benchPage, pages, benchPageSize = 1, 1, 1
     local function stepPage(direction)
         local page = math.max(1, math.min(pages, benchPage + direction))
         if not window.plan or page == benchPage then return end
@@ -259,10 +260,9 @@ function ns.CreateBoard(panel, window)
     for _, target in ipairs({ bench, benchHeader, benchGrid, nextPage, previous }) do
         W.StepOnWheel(target, stepPage)
     end
-    local benchRows = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset, stepPage)
-    local benchPageSize = #benchRows
+    local benchRows, layoutBench = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset, stepPage)
     local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
-    benchEmpty:SetPoint("CENTER")
+    benchEmpty:SetPoint("TOP", 0, -13)
 
     local filters = window.guildList.filters
     local function updateFilterMarker(row, visible)
@@ -322,20 +322,34 @@ function ns.CreateBoard(panel, window)
         if not plan then return end
 
         local groupRows = math.ceil(groupCount / columns)
-        bench:SetPoint("TOPLEFT", 0, -groupRows * (groupHeight + groupGap))
-        benchCount:SetText(#plan.bench > 0 and tostring(#plan.bench) or "")
+        local benchTop = groupRows * (groupHeight + groupGap)
+        local gridHeight = boardHeight - benchTop - headerHeight - 2 * cardInset
+        local bandCount = math.max(1, math.floor(gridHeight / minBenchRowHeight))
+        local pageSize = bandCount * benchColumns
+        if pageSize ~= benchPageSize then
+            benchPage = math.floor((benchPage - 1) * benchPageSize / pageSize) + 1
+            benchPageSize = pageSize
+        end
+
+        bench:SetPoint("TOPLEFT", 0, -benchTop)
+        local reserveCount = #plan.bench
+        benchCount:SetText(reserveCount > 0 and tostring(reserveCount) or "")
         benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))
-        benchEmpty:SetShown(#plan.bench == 0)
-        pages = math.max(1, math.ceil(#plan.bench / benchPageSize))
+        benchEmpty:SetShown(reserveCount == 0)
+        pages = math.max(1, math.ceil(reserveCount / benchPageSize))
         benchPage = math.min(benchPage, pages)
         pageLabel:SetText(("%d / %d"):format(benchPage, pages))
         for _, widget in ipairs({ nextPage, previous, pageLabel }) do widget:SetShown(pages > 1) end
         nextPage:SetEnabled(benchPage < pages)
         previous:SetEnabled(benchPage > 1)
+
+        local offset = (benchPage - 1) * benchPageSize
+        local visibleCount = math.min(benchPageSize, reserveCount - offset)
+        layoutBench(math.ceil(visibleCount / benchColumns), gridHeight / bandCount)
         for position, row in ipairs(benchRows) do
-            local entry = plan.bench[(benchPage - 1) * benchPageSize + position]
+            local entry = position <= visibleCount and plan.bench[offset + position]
             if entry then updateSeat(row, window, entry, "") end
-            row:SetShown(entry ~= nil)
+            row:SetShown(entry and true or false)
         end
         self:RefreshFilterMatches()
         if highlightOwner then applyHighlights() end

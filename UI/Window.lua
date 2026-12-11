@@ -7,7 +7,7 @@ Window.__index = Window
 local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
 local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 4, 25, 54
 local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + paneGap)
-local compactHeight, fullHeight = 366, 533
+local height = 533
 
 function Window:CanEditPlan()
     return self.plan ~= nil and self.history == nil
@@ -57,7 +57,6 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    self:LayoutPanes(self.plan and self.plan.size > 10 and fullHeight or compactHeight)
     self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or "Raid plans"
@@ -306,14 +305,6 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     if self.frame:IsShown() then self:Refresh() end
 end
 
-function Window:LayoutPanes(height)
-    self.sidePaneHeight = height - sidePaneTop - padding
-    if self.frame:GetHeight() ~= height then
-        self.frame:SetHeight(height)
-        self:Fit()
-    end
-end
-
 function Window:Fit()
     local scale = math.min(1, (UIParent:GetWidth() - 22) / width, (UIParent:GetHeight() - 22) / self.frame:GetHeight())
     if scale <= 0 then return end
@@ -416,7 +407,7 @@ end
 
 function ns.CreateWindow(database)
     local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "DefaultPanelTemplate")
-    frame:SetSize(width, compactHeight)
+    frame:SetSize(width, height)
     frame.TitleContainer.TitleText:SetText(windowTitle)
     local close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
     close:SetScript("OnClick", function() frame:Hide() end)
@@ -429,8 +420,8 @@ function ns.CreateWindow(database)
 
     local window = setmetatable({
         frame = frame, database = database, members = {}, byId = {}, onlineCount = 0, positions = {}, category = "Buffs",
+        sidePaneHeight = height - sidePaneTop - padding,
     }, Window)
-    window:LayoutPanes(compactHeight)
 
     local function pane(x, size, top, inset)
         local surface = inset and W.Inset(frame) or CreateFrame("Frame", nil, frame)
@@ -441,7 +432,7 @@ function ns.CreateWindow(database)
     end
     local boardX = padding + rosterWidth + paneGap
     window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, sidePaneTop, true), window)
-    window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop, false), window)
+    window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop, false), window, height - boardTop - padding)
     window.summary = ns.CreateSummary(pane(boardX + boardWidth + paneGap, summaryWidth, sidePaneTop, true), window)
     createToolbar(frame, window)
     window.ghost = createGhost(frame, window)
