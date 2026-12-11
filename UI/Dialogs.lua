@@ -363,7 +363,7 @@ local function createPlayerDialog(overlay, window)
         if self.player then
             window:Refresh()
         else
-            window:AddToFirstOpen(person.id)
+            window:Move(person.id, "bench")
         end
     end
 
