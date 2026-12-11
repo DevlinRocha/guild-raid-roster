@@ -158,6 +158,9 @@ local function createTeamHeader(parent, window, number)
     local header = CreateFrame("Button", nil, parent)
     header:SetHeight(teamHeaderHeight)
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function(owner) window:BeginTeamDrag(number, owner) end)
+    header:SetScript("OnDragStop", function() window:EndDrag() end)
     header.back = W.Fill(header, "BACKGROUND", 0.22, 0.24, 0.28, 0.60)
     header.marker = header:CreateTexture(nil, "ARTWORK")
     header.marker:SetPoint("TOPLEFT")
@@ -171,11 +174,18 @@ local function createTeamHeader(parent, window, number)
     header.title:SetPoint("RIGHT", header.count, "LEFT", -8, 0)
     W.Highlight(header)
     dropTint(header)
+    local zone = CreateFrame("Frame", nil, header)
+    zone:EnableMouse(false)
+    zone:SetFrameLevel(header:GetFrameLevel() + 3)
+    zone:SetPoint("TOPLEFT")
+    zone:SetPoint("TOPRIGHT")
+    dropTint(zone)
+    header.teamDropZone = zone
     header:SetScript("OnClick", function(owner, button)
         if button == "RightButton" then
             window:OpenTeamMenu(owner, number)
         else
-            window:SetTeam(number)
+            window:SetTeam(number, owner)
         end
     end)
     W.TooltipOn(header, function(owner)
@@ -218,9 +228,10 @@ local function teamPosition(layout, index)
     return column * (layout.teamWidth + groupGap), row * layout.teamPitch
 end
 
-local function drawTeamHeader(header, plan, number, x, y, width)
+local function drawTeamHeader(header, plan, number, x, y, width, height)
     header:SetPoint("TOPLEFT", x, -y)
     header:SetWidth(width)
+    header.teamDropZone:SetHeight(height)
     header.title:SetText(Plans.TeamLabel(plan, number))
     local first, last = Plans.TeamBounds(plan, number)
     local filled = 0
@@ -418,7 +429,7 @@ function ns.CreateBoard(panel, window, boardHeight)
             local header = teams[number] or createTeamHeader(panel, window, number)
             teams[number] = header
             local x, y = teamPosition(layout, number - 1)
-            drawTeamHeader(header, plan, number, x, y, layout.teamWidth)
+            drawTeamHeader(header, plan, number, x, y, layout.teamWidth, layout.teamPitch - groupGap)
         end
         for number = teamCount + 1, #teams do teams[number]:Hide() end
         if not plan then return end
@@ -462,6 +473,13 @@ function ns.CreateBoard(panel, window, boardHeight)
     function panel:FindDropTarget(drag)
         local plan = window.plan
         if not window:CanEditPlan() then return end
+        if drag.team then
+            for team, header in ipairs(teams) do
+                local zone = header.teamDropZone
+                if team ~= drag.team and zone:IsVisible() and zone:IsMouseOver() then return zone, "teams", team end
+            end
+            return
+        end
         for number, group in ipairs(groups) do
             if group:IsVisible() and group:IsMouseOver() then
                 if drag.group then

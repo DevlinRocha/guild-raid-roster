@@ -18,7 +18,7 @@ Plans save automatically to WoW's account-wide SavedVariables and are filed by g
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
 
-Click a team header to view its composition and coverage. Drag characters between teams or to the shared bench. Right-click a team header to rename the team or copy its roster. Full-plan exports and raid history preserve the team boundaries.
+Click a team header to view its composition and coverage. Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Right-click a team header to rename the team or copy its roster. Full-plan exports and raid history preserve the team boundaries.
 
 ## Raid history
 

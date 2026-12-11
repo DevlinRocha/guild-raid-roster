@@ -144,6 +144,18 @@ function Plans.SwapGroups(plan, first, second)
     return true
 end
 
+function Plans.SwapTeams(plan, first, second)
+    if first == second or not Plans.TeamBounds(plan, first) or not Plans.TeamBounds(plan, second) then return end
+
+    local groupsPerTeam = plan.teamSize / ns.groupSize
+    local source, target = (first - 1) * groupsPerTeam, (second - 1) * groupsPerTeam
+    for group = 1, groupsPerTeam do Plans.SwapGroups(plan, source + group, target + group) end
+
+    local names = plan.teamNames and plan.teamNames[plan.teamSize]
+    if names then names[first], names[second] = names[second], names[first] end
+    return true
+end
+
 local function copyLayout(source, target, keepOffSpec)
     local function copyEntry(entry)
         return { id = entry.id, useOff = keepOffSpec and entry.useOff or nil }

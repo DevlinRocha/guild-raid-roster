@@ -79,8 +79,12 @@ function Window:Refresh(reset)
     self.summary:Refresh(reset or previous ~= self.plan)
 end
 
-function Window:SetTeam(team)
-    if self.drag or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
+local function canClick(window, owner)
+    return not window.drag and (not owner or window.dragReleasedOwner ~= owner or GetTime() - window.dragReleasedAt >= 0.15)
+end
+
+function Window:SetTeam(team, owner)
+    if not canClick(self, owner) or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
     self:ClearHover()
     self.team = team
     self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
@@ -136,13 +140,9 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     end
 end
 
-local function canOpenMenu(window, owner)
-    return not window.drag and (window.dragReleasedOwner ~= owner or GetTime() - window.dragReleasedAt >= 0.15)
-end
-
 function Window:OpenTeamMenu(owner, team)
     local plan, scope = self.plan, self.scope
-    if not Plans.TeamBounds(plan, team) or not canOpenMenu(self, owner) then return end
+    if not Plans.TeamBounds(plan, team) or not canClick(self, owner) then return end
     W.HideTooltip(owner)
     local function current()
         return self.scope == scope and self.plan == plan and Plans.TeamBounds(plan, team) ~= nil
@@ -162,7 +162,7 @@ end
 
 function Window:OpenGroupMenu(owner, number)
     local plan = self.plan
-    if not self:CanEditPlan() or not canOpenMenu(self, owner) then return end
+    if not self:CanEditPlan() or not canClick(self, owner) then return end
     W.HideTooltip(owner)
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.GroupLabel(plan, number))
@@ -174,7 +174,7 @@ end
 
 function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
-    if self.history or not player or not canOpenMenu(self, owner) then return end
+    if self.history or not player or not canClick(self, owner) then return end
     W.HideTooltip(owner)
     local scope, plan = self.scope, self.plan
     local position = self.positions[id]
@@ -280,6 +280,12 @@ function Window:BeginGroupDrag(number, owner)
     if self.plan then self:StartDrag(owner, { group = number }, Plans.GroupLabel(self.plan, number)) end
 end
 
+function Window:BeginTeamDrag(number, owner)
+    if Plans.TeamBounds(self.plan, number) then
+        self:StartDrag(owner, { team = number }, Plans.TeamLabel(self.plan, number))
+    end
+end
+
 function Window:ClearHover()
     self.guildList:ClearHover()
     self.summary:ClearHover()
@@ -291,7 +297,7 @@ function Window:StartDrag(owner, source, label, class)
     W.HideTooltip(owner)
     source.owner, source.plan = owner, self.plan
     self.drag = source
-    if source.group then
+    if source.group or source.team then
         self.ghost.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
         self.ghost.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     else
@@ -332,7 +338,16 @@ function Window:EndDrag()
     self.dragReleasedOwner, self.dragReleasedAt = drag.owner, GetTime()
     if not list or self.plan ~= drag.plan then return end
 
-    if list == "groups" then
+    if list == "teams" then
+        if Plans.SwapTeams(self.plan, drag.team, index) then
+            if self.team == drag.team then
+                self.team = index
+            elseif self.team == index then
+                self.team = drag.team
+            end
+            self:Refresh()
+        end
+    elseif list == "groups" then
         if Plans.SwapGroups(self.plan, drag.group, index) then self:Refresh() end
     else
         self:Move(drag.id, list, index)
