@@ -212,11 +212,12 @@ function ns.CreateSummary(panel, window)
     coverage:SetPoint("TOPLEFT", 0, -coverageTop)
     coverage:SetPoint("BOTTOMLEFT", 0, 0)
 
-    local headerTop, tabsOffset, tabHeight, tabGap = 8, 22, 20, 2
+    local headerTop, tabsOffset, tabHeight = 8, 22, 20
     local headerHeight = tabsOffset + tabHeight
     local header = CreateFrame("Frame", nil, coverage)
     header:SetPoint("TOPLEFT", inset, -headerTop)
     header:SetSize(width, headerHeight)
+    W.Line(header, 0, headerHeight - 1, width)
 
     local effectsTitle = W.Text(header, "GameFontNormal", W.colors.gold, "Coverage")
     effectsTitle:SetPoint("TOPLEFT", 2, -3)
@@ -234,14 +235,14 @@ function ns.CreateSummary(panel, window)
     end
 
     local tabs = {}
-    local tabWidth = (width - (#ns.effectOrder - 1) * tabGap) / #ns.effectOrder
+    local tabWidth = width / #ns.effectOrder
     W.StepOnWheel(coverage, stepCategory)
     W.StepOnWheel(header, stepCategory)
     for index, category in ipairs(ns.effectOrder) do
-        local tab = W.ToggleButton(header, tabWidth, tabHeight, category, function()
+        local tab = W.TabButton(header, tabWidth, tabHeight, category, function()
             window:SetCoverageCategory(category)
         end)
-        tab:SetPoint("TOPLEFT", (index - 1) * (tabWidth + tabGap), -tabsOffset)
+        tab:SetPoint("TOPLEFT", (index - 1) * tabWidth, -tabsOffset)
         W.StepOnWheel(tab, stepCategory)
         tabs[category] = tab
     end
@@ -304,8 +305,7 @@ function ns.CreateSummary(panel, window)
         self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
         for category, tab in pairs(tabs) do
-            tab:SetSelected(category == window.category)
-            tab:SetEnabled(plan ~= nil)
+            tab:SetState(category == window.category, plan ~= nil)
         end
         local count = 0
         for _, report in ipairs(result.effects) do

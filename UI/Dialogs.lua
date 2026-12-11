@@ -30,36 +30,42 @@ local function errorLabel(panel)
 end
 
 local function createPlanDialog(overlay, window)
-    local panel = createDialog(overlay, 368, 237, "Save")
-    fieldLabel(panel, "Plan name", 18, 40)
-    local input = W.Input(panel, 332, 72)
-    input:SetPoint("TOPLEFT", 18, -55)
-    fieldLabel(panel, "Raid size", 18, 88)
-    fieldLabel(panel, "Raid count", 18, 132)
+    local width, height, inset = 368, 210, 18
+    local sizeTop, countTop, messageTop = 88, 114, 143
+    local choiceLeft, choiceHeight = 86, 22
+    local panel = createDialog(overlay, width, height, "Save")
+
+    fieldLabel(panel, "Plan name", inset, 40)
+    local input = W.Input(panel, width - 2 * inset, 72)
+    input:SetPoint("TOPLEFT", inset, -55)
+
+    local sizeLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid size")
+    sizeLabel:SetPoint("LEFT", panel, "TOPLEFT", inset, -(sizeTop + choiceHeight / 2))
+    local countLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid count")
+    countLabel:SetPoint("LEFT", panel, "TOPLEFT", inset, -(countTop + choiceHeight / 2))
+
     local total = W.Text(panel, nil, W.colors.muted)
-    total:SetPoint("TOPRIGHT", -18, -132)
-    local resizeHint = fieldLabel(panel, "Overflow moves to the bench.", 18, 180)
+    total:SetPoint("TOPRIGHT", -inset, -messageTop)
+    local resizeHint = fieldLabel(panel, "Overflow moves to the bench.", inset, messageTop)
     local errorText = errorLabel(panel)
 
     local sizeButtons, countButtons = {}, {}
-    local function choice(count, index, y, label, onClick)
-        local gap = 4
-        local width = (332 - (count - 1) * gap) / count
-        local button = W.ToggleButton(panel, width, 24, label, onClick)
-        button:SetPoint("TOPLEFT", 18 + (index - 1) * (width + gap), -y)
+    local function choice(index, top, choiceWidth, label, onClick)
+        local button = W.RadioButton(panel, choiceWidth, choiceHeight, label, onClick)
+        button:SetPoint("TOPLEFT", choiceLeft + (index - 1) * choiceWidth, -top)
         return button
     end
 
     local maxCount = 1
     for index, option in ipairs(Plans.raidOptions) do
         local size = option.size
-        sizeButtons[size] = choice(#Plans.raidOptions, index, 103, size .. " players", function()
+        sizeButtons[size] = choice(index, sizeTop, 86, size .. " players", function()
             panel:SetRaidSize(size)
         end)
         maxCount = math.max(maxCount, option.maxCount)
     end
     for count = 1, maxCount do
-        local button = choice(maxCount, count, 148, ("%d %s"):format(count, count == 1 and "raid" or "raids"), function(self)
+        local button = choice(count, countTop, 66, ("%d %s"):format(count, count == 1 and "raid" or "raids"), function(self)
             panel:SetRaidCount(self.raidCount)
         end)
         button.raidCount = count
@@ -69,7 +75,7 @@ local function createPlanDialog(overlay, window)
     function panel:SetRaidCount(count)
         self.raidCount = count
         self.capacity = self.raidSize * count
-        for index, button in ipairs(countButtons) do button:SetSelected(index == count) end
+        for index, button in ipairs(countButtons) do button:SetChecked(index == count) end
         total:SetText(count > 1 and ("%d total players"):format(self.capacity) or "")
         resizeHint:SetShown(self.plan ~= nil and self.capacity < self.plan.size)
     end
@@ -78,7 +84,7 @@ local function createPlanDialog(overlay, window)
         self.raidSize = size
         local limit = Plans.MaxRaidCount(size)
         for count, button in ipairs(countButtons) do button:SetShown(count <= limit) end
-        for value, button in pairs(sizeButtons) do button:SetSelected(value == size) end
+        for value, button in pairs(sizeButtons) do button:SetChecked(value == size) end
         self:SetRaidCount(math.min(self.raidCount, limit))
     end
 

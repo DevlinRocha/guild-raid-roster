@@ -85,6 +85,68 @@ function W.ToggleButton(parent, width, height, label, onClick)
     return button
 end
 
+function W.TabButton(parent, width, height, caption, onClick)
+    local tab = CreateFrame("Button", nil, parent)
+    tab:SetSize(width, height)
+    tab:SetScript("OnClick", onClick)
+
+    local gold = W.colors.gold
+    local glow = W.Fill(tab, "BACKGROUND", 1, 1, 1)
+    glow:SetGradient("VERTICAL", CreateColor(gold[1], gold[2], gold[3], 0.17),
+        CreateColor(gold[1], gold[2], gold[3], 0))
+
+    local underline = tab:CreateTexture(nil, "ARTWORK")
+    underline:SetColorTexture(gold[1], gold[2], gold[3], 0.9)
+    underline:SetPoint("BOTTOMLEFT", 7, 0)
+    underline:SetPoint("BOTTOMRIGHT", -7, 0)
+    underline:SetHeight(2)
+
+    local label = W.Text(tab, "GameFontHighlightSmall", W.colors.muted, caption)
+    label:SetPoint("CENTER", 0, 1)
+    tab:SetFontString(label)
+
+    local hover = W.Fill(tab, "HIGHLIGHT", 1, 1, 1)
+    hover:SetGradient("VERTICAL", CreateColor(0.65, 0.69, 0.74, 0.15),
+        CreateColor(0.65, 0.69, 0.74, 0.03))
+
+    function tab:SetState(selected, enabled)
+        self:SetEnabled(enabled)
+        local active = enabled and selected
+        glow:SetShown(active)
+        underline:SetShown(active)
+        hover:SetAlpha(enabled and 1 or 0)
+        W.Color(label, active and gold or enabled and W.colors.muted or W.colors.faint)
+    end
+
+    return tab
+end
+
+function W.RadioButton(parent, width, height, label, onClick)
+    local button = CreateFrame("CheckButton", nil, parent)
+    button:SetSize(width, height)
+    button:SetScript("OnClick", onClick)
+
+    local radioTexture = "Interface\\Buttons\\UI-RadioButton"
+    local ring = button:CreateTexture(nil, "ARTWORK")
+    ring:SetTexture(radioTexture)
+    ring:SetTexCoord(0, 0.25, 0, 1)
+    ring:SetSize(16, 16)
+    ring:SetPoint("LEFT", 4, 0)
+
+    button:SetCheckedTexture(radioTexture)
+    local dot = button:GetCheckedTexture()
+    dot:ClearAllPoints()
+    dot:SetAllPoints(ring)
+    dot:SetTexCoord(0.25, 0.5, 0, 1)
+
+    local text = W.Text(button, "GameFontHighlightSmall", W.colors.cream, label)
+    button:SetFontString(text)
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", ring, "RIGHT", 4, 0)
+
+    return button
+end
+
 function W.PageButton(parent, forward, onClick)
     local button = CreateFrame("Button", nil, parent)
     local prefix = "Interface\\Buttons\\UI-SpellbookIcon-" .. (forward and "NextPage-" or "PrevPage-")

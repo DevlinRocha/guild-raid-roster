@@ -6,10 +6,20 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     local panel = createDialog(overlay, width, height)
     panel.title:SetText("Raid plans")
 
-    local plansTab = W.ToggleButton(panel, 86, 22, "Plans", function() panel:SetHistory(false) end)
-    plansTab:SetPoint("TOPLEFT", 13, -33)
-    local historyTab = W.ToggleButton(panel, 86, 22, "History", function() panel:SetHistory(true) end)
-    historyTab:SetPoint("LEFT", plansTab, "RIGHT", 3, 0)
+    local tabLeft, tabTop, tabWidth, tabHeight = 13, 33, 86, 22
+    W.Line(panel, tabLeft, tabTop + tabHeight - 1, 2 * tabWidth)
+    local plansTab = W.TabButton(panel, tabWidth, tabHeight, "Plans", function() panel:SetHistory(false) end)
+    plansTab:SetPoint("TOPLEFT", tabLeft, -tabTop)
+    local historyTab = W.TabButton(panel, tabWidth, tabHeight, "History", function() panel:SetHistory(true) end)
+    historyTab:SetPoint("LEFT", plansTab, "RIGHT", 0, 0)
+
+    local function stepTab(direction)
+        local history = direction > 0
+        if history ~= panel.history then panel:SetHistory(history) end
+    end
+    W.StepOnWheel(plansTab, stepTab)
+    W.StepOnWheel(historyTab, stepTab)
+
     local create = W.Button(panel, 91, 22, "New Plan", function() window.dialogs.plan:Open() end)
     create:SetPoint("TOPRIGHT", -12, -33)
 
@@ -101,9 +111,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     end
 
     function panel:SetHistory(history)
-        self.history = history
-        plansTab:SetSelected(not history)
-        historyTab:SetSelected(history)
+        self.history = not not history
+        plansTab:SetState(not self.history, true)
+        historyTab:SetState(self.history, true)
         self:Refresh()
     end
 
