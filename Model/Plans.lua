@@ -30,9 +30,30 @@ function Plans.CleanName(text)
     return (text:gsub("[%c|]", ""):match("^%s*(.-)%s*$"))
 end
 
-function Plans.Validate(scope, name, size, currentId)
+Plans.raidOptions = {
+    { size = 10, maxCount = 4 },
+    { size = 20, maxCount = 2 },
+    { size = 40, maxCount = 1 },
+}
+
+local raidLimits = {}
+for _, option in ipairs(Plans.raidOptions) do raidLimits[option.size] = option.maxCount end
+
+function Plans.MaxRaidCount(size)
+    return raidLimits[size] or 0
+end
+
+local function isSplitSize(capacity, raidSize)
+    local limit = Plans.MaxRaidCount(raidSize)
+    if limit < 2 then return false end
+    local count = capacity / raidSize
+    return count >= 2 and count <= limit and count % 1 == 0
+end
+
+function Plans.Validate(scope, name, size, currentId, teamSize)
     if name == "" then return "Enter a name for the plan." end
-    if size ~= 10 and size ~= 20 and size ~= 40 then return "Choose a raid size." end
+    local validLayout = teamSize and isSplitSize(size, teamSize) or (not teamSize and Plans.MaxRaidCount(size) > 0)
+    if not validLayout then return "Choose a raid size and count." end
     for _, id in ipairs(scope.order) do
         if id ~= currentId and scope.plans[id].name:lower() == name:lower() then
             return "A plan with that name already exists."
@@ -40,16 +61,49 @@ function Plans.Validate(scope, name, size, currentId)
     end
 end
 
-function Plans.New(database, scope, name, size)
+function Plans.TeamCount(plan)
+    return plan and plan.teamSize and plan.size / plan.teamSize or 0
+end
+
+function Plans.TeamBounds(plan, team)
+    if type(team) ~= "number" or team % 1 ~= 0 or team < 1 or team > Plans.TeamCount(plan) then return end
+    return (team - 1) * plan.teamSize + 1, team * plan.teamSize
+end
+
+function Plans.TeamForSlot(plan, index)
+    if plan.teamSize then return math.ceil(index / plan.teamSize) end
+end
+
+function Plans.TeamName(plan, team)
+    local names = plan.teamNames and plan.teamNames[plan.teamSize]
+    return names and names[team]
+end
+
+function Plans.TeamLabel(plan, team)
+    return Plans.TeamName(plan, team) or "Team " .. team
+end
+
+function Plans.RenameTeam(plan, team, name)
+    if not Plans.TeamBounds(plan, team) then return end
+    name = Plans.CleanName(name)
+    plan.teamNames = plan.teamNames or {}
+    local names = plan.teamNames[plan.teamSize] or {}
+    plan.teamNames[plan.teamSize] = names
+    names[team] = name ~= "" and name or nil
+end
+
+function Plans.New(database, scope, name, size, teamSize)
     local id = nextId(database)
     local plan = { id = id, name = name, size = size, slots = {}, bench = {}, groupNames = {} }
+    plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
     scope.plans[id] = plan
     scope.order[#scope.order + 1] = id
     scope.active = id
     return plan
 end
 
-function Plans.Edit(plan, name, size)
+function Plans.Edit(plan, name, size, teamSize)
+    if teamSize == nil then teamSize = plan.teamSize end
     for index = size + 1, plan.size do
         local entry = plan.slots[index]
         if entry then
@@ -59,6 +113,7 @@ function Plans.Edit(plan, name, size)
     end
     plan.name = name
     plan.size = size
+    plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
 end
 
 local function isGroup(plan, number)
@@ -96,16 +151,25 @@ local function copyLayout(source, target, keepOffSpec)
     for index, entry in pairs(source.slots) do target.slots[index] = copyEntry(entry) end
     for index, entry in ipairs(source.bench) do target.bench[index] = copyEntry(entry) end
     for number, name in pairs(source.groupNames or {}) do target.groupNames[number] = name end
+    target.teamSize = source.teamSize
+    if source.teamNames then
+        target.teamNames = {}
+        for size, names in pairs(source.teamNames) do
+            local copy = {}
+            for team, name in pairs(names) do copy[team] = name end
+            target.teamNames[size] = copy
+        end
+    end
 end
 
 function Plans.Duplicate(database, scope, plan)
     local name = plan.name .. " (copy)"
     local suffix = 2
-    while Plans.Validate(scope, name, plan.size) do
+    while Plans.Validate(scope, name, plan.size, nil, plan.teamSize) do
         name = ("%s (copy %d)"):format(plan.name, suffix)
         suffix = suffix + 1
     end
-    local copy = Plans.New(database, scope, name, plan.size)
+    local copy = Plans.New(database, scope, name, plan.size, plan.teamSize)
     copyLayout(plan, copy)
     return copy
 end
@@ -202,10 +266,13 @@ function Plans.SetOffSpec(plan, player, enabled)
     return true
 end
 
-function Plans.FirstOpen(plan, group)
-    local first = group and (group - 1) * ns.groupSize + 1 or 1
-    local last = group and first + ns.groupSize - 1 or plan.size
-    for index = first, last do
+function Plans.FirstOpen(plan, group, team)
+    local first, last = Plans.TeamBounds(plan, team)
+    if group then
+        first = (group - 1) * ns.groupSize + 1
+        last = first + ns.groupSize - 1
+    end
+    for index = first or 1, last or plan.size do
         if not plan.slots[index] then return index end
     end
 end
@@ -256,17 +323,21 @@ local function markdownText(text)
     return (text:gsub("([\\`*_<>%[%]#~])", "\\%1"))
 end
 
-function Plans.Export(scope, plan)
-    local lines = { ("# %s (%d-player raid)"):format(markdownText(plan.name), plan.size) }
+function Plans.Export(scope, plan, team)
+    local first, last = Plans.TeamBounds(plan, team)
+    local title = first and (plan.name .. " · " .. Plans.TeamLabel(plan, team)) or plan.name
+    local size = first and plan.teamSize or plan.size
+    local kind = not first and plan.teamSize and "plan" or "raid"
+    local lines = { ("# %s (%d-player %s)"):format(markdownText(title), size, kind) }
     if plan.savedAt then
         lines[#lines + 1] = ""
         lines[#lines + 1] = "Saved " .. Plans.HistoryDate(plan)
     end
 
     local people = Plans.People(scope, plan)
-    local function addSection(title)
-        lines[#lines + 1] = ""
-        lines[#lines + 1] = "## " .. markdownText(title)
+    local function addSection(title, heading)
+        if lines[#lines] ~= "" then lines[#lines + 1] = "" end
+        lines[#lines + 1] = heading .. " " .. markdownText(title)
         lines[#lines + 1] = ""
     end
     local function addPlayer(entry)
@@ -280,12 +351,26 @@ function Plans.Export(scope, plan)
         lines[#lines + 1] = ("- %s [%s, %s]"):format(markdownText(player.name), markdownText(class), markdownText(spec))
     end
 
-    for first = 1, plan.size, ns.groupSize do
-        addSection(Plans.GroupLabel(plan, math.ceil(first / ns.groupSize)))
-        for index = first, first + ns.groupSize - 1 do addPlayer(plan.slots[index]) end
+    local function addGroups(firstSlot, lastSlot, heading)
+        for groupStart = firstSlot, lastSlot, ns.groupSize do
+            addSection(Plans.GroupLabel(plan, math.ceil(groupStart / ns.groupSize)), heading)
+            for index = groupStart, groupStart + ns.groupSize - 1 do addPlayer(plan.slots[index]) end
+        end
     end
-    if #plan.bench > 0 then
-        addSection("Bench")
+
+    if first then
+        addGroups(first, last, "##")
+    elseif plan.teamSize then
+        for number = 1, Plans.TeamCount(plan) do
+            local firstSlot, lastSlot = Plans.TeamBounds(plan, number)
+            addSection(("%s (%d-player raid)"):format(Plans.TeamLabel(plan, number), plan.teamSize), "##")
+            addGroups(firstSlot, lastSlot, "###")
+        end
+    else
+        addGroups(1, plan.size, "##")
+    end
+    if not first and #plan.bench > 0 then
+        addSection("Bench", "##")
         for _, entry in ipairs(plan.bench) do addPlayer(entry) end
     end
     return table.concat(lines, "\n")

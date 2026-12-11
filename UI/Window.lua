@@ -47,17 +47,25 @@ function Window:Refresh(reset)
     self.plan = self.history or (self.scope and self.scope.plans[self.scope.active])
     self.planPeople = Plans.People(self.scope, self.plan)
     if self.plan ~= previous and self.drag then self:CancelDrag() end
+    if self.plan ~= previous or not Plans.TeamBounds(self.plan, self.team) then
+        self.team = Plans.TeamCount(self.plan) > 0 and 1 or nil
+    end
+    local assignedCount = 0
     self.positions = {}
     if self.plan then
         for index, entry in pairs(self.plan.slots) do
             local group = math.ceil(index / ns.groupSize)
-            self.positions[entry.id] = { label = Plans.GroupLabel(self.plan, group), group = group, list = "slots", entry = entry }
+            self.positions[entry.id] = {
+                label = Plans.GroupLabel(self.plan, group), group = group, team = Plans.TeamForSlot(self.plan, index),
+                list = "slots", entry = entry,
+            }
+            assignedCount = assignedCount + 1
         end
         for _, entry in ipairs(self.plan.bench) do
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
+    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or "Raid plans"
     self.selector:SetText(history and ("History · %s · %s"):format(Plans.HistoryDate(history, true), label) or label)
@@ -65,16 +73,30 @@ function Window:Refresh(reset)
     self.manage:SetShown(plan ~= nil)
     self.planAction:SetText(history and "Back to plan" or "Add Guest")
     self.planAction:SetShown(plan ~= nil)
-    self.planCount:SetText(plan and ("%d / %d players"):format(self.analysis.total, plan.size) or "")
+    self.planCount:SetText(plan and ("%d / %d players"):format(assignedCount, plan.size) or "")
     self.guildList:Refresh(reset)
     self.board:Refresh(previous ~= self.plan)
     self.summary:Refresh(reset or previous ~= self.plan)
 end
 
+function Window:SetTeam(team)
+    if self.drag or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
+    self:ClearHover()
+    self.team = team
+    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
+    self.board:RefreshTeamSelection()
+    self.summary:Refresh(true)
+end
+
+function Window:IsOnFocusedTeam(id)
+    local position = self.positions[id]
+    return not self.team or (position and position.team == self.team)
+end
+
 function Window:SetCoverageCategory(category)
     if self.drag or not self.plan or self.category == category then return end
     self.category = category
-    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category)
+    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
     self.summary:Refresh(true)
 end
 
@@ -89,7 +111,7 @@ function Window:Move(id, list, index)
 end
 
 function Window:AddToFirstOpen(id)
-    local index = self.plan and Plans.FirstOpen(self.plan)
+    local index = self.plan and Plans.FirstOpen(self.plan, nil, self.team)
     self:Move(id, index and "slots" or "bench", index)
 end
 
@@ -108,12 +130,34 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     if person then
         local member = not self.history and self.byId[id] or nil
         if self.history then instruction = position and "Saved raid assignment" or "Raid history is read-only" end
-        W.PlayerTooltip(owner, person, member, position and position.entry, position and position.label, instruction)
+        local location = position and position.label
+        if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
+        W.PlayerTooltip(owner, person, member, position and position.entry, location, instruction)
     end
 end
 
 local function canOpenMenu(window, owner)
     return not window.drag and (window.dragReleasedOwner ~= owner or GetTime() - window.dragReleasedAt >= 0.15)
+end
+
+function Window:OpenTeamMenu(owner, team)
+    local plan, scope = self.plan, self.scope
+    if not Plans.TeamBounds(plan, team) or not canOpenMenu(self, owner) then return end
+    W.HideTooltip(owner)
+    local function current()
+        return self.scope == scope and self.plan == plan and Plans.TeamBounds(plan, team) ~= nil
+    end
+    W.Menu(owner, function(root)
+        root:CreateTitle(Plans.TeamLabel(plan, team))
+        if self:CanEditPlan() then
+            root:CreateButton("Rename team", function()
+                if current() and self:CanEditPlan() then self.dialogs.team:Open(plan, team) end
+            end)
+        end
+        root:CreateButton("Copy team as text", function()
+            if current() then self.dialogs.export:Open(Plans.Export(scope, plan, team)) end
+        end)
+    end)
 end
 
 function Window:OpenGroupMenu(owner, number)
@@ -180,15 +224,20 @@ function Window:OpenPlayerMenu(owner, id)
         root:CreateDivider()
         if plan then
             if not position or position.list == "bench" then
-                local add = root:CreateButton("Add to first open slot", function()
-                    if current() then self:AddToFirstOpen(id) end
+                local team = self.team
+                local label = team and ("Add to " .. Plans.TeamLabel(plan, team)) or "Add to first open slot"
+                local add = root:CreateButton(label, function()
+                    if current() and self.team == team then self:AddToFirstOpen(id) end
                 end)
-                add:SetEnabled(Plans.FirstOpen(plan) ~= nil)
+                add:SetEnabled(Plans.FirstOpen(plan, nil, team) ~= nil)
             end
             local groups = root:CreateButton("Move to group")
             for number = 1, plan.size / ns.groupSize do
                 local seat = Plans.FirstOpen(plan, number)
-                local button = groups:CreateButton(Plans.GroupLabel(plan, number), function()
+                local label = Plans.GroupLabel(plan, number)
+                local team = Plans.TeamForSlot(plan, (number - 1) * ns.groupSize + 1)
+                if team then label = Plans.TeamLabel(plan, team) .. " · " .. label end
+                local button = groups:CreateButton(label, function()
                     if current() then self:Move(id, "slots", seat) end
                 end)
                 button:SetEnabled(seat ~= nil)
@@ -377,7 +426,7 @@ local function createToolbar(frame, window)
             end)
         end
         if not history then
-            option("Rename or change size", function() window.dialogs.plan:Open(plan) end)
+            option("Edit plan", function() window.dialogs.plan:Open(plan) end)
             option("Duplicate plan", function()
                 Plans.Duplicate(window.database, scope, plan)
                 window:Refresh()

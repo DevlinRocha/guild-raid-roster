@@ -62,7 +62,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.plan = plan
         row.selected:SetShown(window.plan == plan)
         row.name:SetText(plan.name)
-        local detail = ("%d players"):format(plan.size)
+        local teams = Plans.TeamCount(plan)
+        local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)
         if panel.history then detail = Plans.HistoryDate(plan) .. "  ·  " .. detail end
         row.detail:SetText(detail)
     end)

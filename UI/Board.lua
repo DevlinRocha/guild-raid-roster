@@ -1,7 +1,7 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
 local groupGap, cardInset = 2, W.listInset
-local headerHeight, seatHeight = 22, 27
+local headerHeight, seatHeight, teamHeaderHeight = 22, 27, 16
 local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
 local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
 local benchColumns, minBenchRowHeight = 4, 38
@@ -154,12 +154,94 @@ local function benchRoleTally(entries, people)
     return table.concat(labels, "  ·  ")
 end
 
-local function drawGroup(group, window, plan, number, columns, width)
-    local compact = columns == 4
-    local column = (number - 1) % columns
-    local rowIndex = math.floor((number - 1) / columns)
+local function createTeamHeader(parent, window, number)
+    local header = CreateFrame("Button", nil, parent)
+    header:SetHeight(teamHeaderHeight)
+    header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    header.back = W.Fill(header, "BACKGROUND", 0.22, 0.24, 0.28, 0.60)
+    header.marker = header:CreateTexture(nil, "ARTWORK")
+    header.marker:SetPoint("TOPLEFT")
+    header.marker:SetPoint("BOTTOMLEFT")
+    header.marker:SetWidth(2)
+    header.marker:SetColorTexture(0.95, 0.77, 0.43, 0.72)
+    header.title = W.Text(header)
+    header.title:SetPoint("LEFT", 8, 0)
+    header.count = W.Text(header, nil, W.colors.muted)
+    header.count:SetPoint("RIGHT", -8, 0)
+    header.title:SetPoint("RIGHT", header.count, "LEFT", -8, 0)
+    W.Highlight(header)
+    dropTint(header)
+    header:SetScript("OnClick", function(owner, button)
+        if button == "RightButton" then
+            window:OpenTeamMenu(owner, number)
+        else
+            window:SetTeam(number)
+        end
+    end)
+    W.TooltipOn(header, function(owner)
+        if window.drag or not Plans.TeamBounds(window.plan, number) then return end
+        local tip = W.Tooltip(owner, Plans.TeamLabel(window.plan, number))
+        tip:AddLine("Click to view team composition and coverage.", 0.92, 0.87, 0.76)
+        tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
+        tip:Show()
+    end)
+    return header
+end
+
+local function planLayout(plan, width)
+    local groupCount = plan.size / ns.groupSize
+    local teamCount = Plans.TeamCount(plan)
+    local groupsPerTeam = groupCount / math.max(1, teamCount)
+    local columns = plan.size == 40 and 4 or 2
+    local teamColumns, groupColumns = 1, columns
+    if teamCount == 3 then
+        teamColumns, groupColumns = 3, 1
+    elseif teamCount > 0 then
+        teamColumns, groupColumns = columns / groupsPerTeam, groupsPerTeam
+    end
+
+    local teamWidth = (width - (teamColumns - 1) * groupGap) / teamColumns
+    local groupWidth = (teamWidth - (groupColumns - 1) * groupGap) / groupColumns
+    local headingSpace = teamCount > 0 and teamHeaderHeight + groupGap or 0
+    local teamPitch = headingSpace + math.ceil(groupsPerTeam / groupColumns) * (groupHeight + groupGap)
+    return {
+        groupCount = groupCount, teamCount = teamCount, groupsPerTeam = groupsPerTeam,
+        teamColumns = teamColumns, groupColumns = groupColumns, teamWidth = teamWidth, groupWidth = groupWidth,
+        headingSpace = headingSpace, teamPitch = teamPitch,
+        benchTop = math.ceil(math.max(1, teamCount) / teamColumns) * teamPitch,
+    }
+end
+
+local function teamPosition(layout, index)
+    local column = index % layout.teamColumns
+    local row = math.floor(index / layout.teamColumns)
+    return column * (layout.teamWidth + groupGap), row * layout.teamPitch
+end
+
+local function drawTeamHeader(header, plan, number, x, y, width)
+    header:SetPoint("TOPLEFT", x, -y)
+    header:SetWidth(width)
+    header.title:SetText(Plans.TeamLabel(plan, number))
+    local first, last = Plans.TeamBounds(plan, number)
+    local filled = 0
+    for index = first, last do
+        if plan.slots[index] then filled = filled + 1 end
+    end
+    header.count:SetText(("%d / %d"):format(filled, plan.teamSize))
+    header:Show()
+end
+
+local function drawGroup(group, window, plan, number, layout)
+    local index = number - 1
+    local team = math.floor(index / layout.groupsPerTeam)
+    local groupIndex = index % layout.groupsPerTeam
+    local x, y = teamPosition(layout, team)
+    x = x + (groupIndex % layout.groupColumns) * (layout.groupWidth + groupGap)
+    y = y + layout.headingSpace + math.floor(groupIndex / layout.groupColumns) * (groupHeight + groupGap)
+    local width = layout.groupWidth
+    local compact = layout.teamColumns * layout.groupColumns > 2
     group:ClearAllPoints()
-    group:SetPoint("TOPLEFT", column * (width + groupGap), -rowIndex * (groupHeight + groupGap))
+    group:SetPoint("TOPLEFT", x, -y)
     group:SetSize(width, groupHeight)
     group.title:ClearAllPoints()
     group.title:SetPoint("LEFT", 8, 0)
@@ -225,7 +307,7 @@ function ns.CreateBoard(panel, window, boardHeight)
     local placeholder = W.Text(panel, "GameFontHighlight", W.colors.muted, "No raid plan selected.")
     placeholder:SetPoint("CENTER")
 
-    local groups = {}
+    local groups, teams = {}, {}
     for number = 1, 40 / ns.groupSize do groups[number] = createGroup(panel, window, number) end
 
     local bench = W.Inset(panel)
@@ -306,25 +388,46 @@ function ns.CreateBoard(panel, window, boardHeight)
         if highlightOwner == owner then self:HighlightPlayers() end
     end
 
+    function panel:RefreshTeamSelection()
+        for number, header in ipairs(teams) do
+            local selected = number == window.team
+            if selected then
+                header.back:SetColorTexture(0.36, 0.28, 0.15, 0.80)
+            else
+                header.back:SetColorTexture(0.22, 0.24, 0.28, 0.60)
+            end
+            header.marker:SetShown(selected)
+            W.Color(header.title, selected and W.colors.gold or W.colors.cream)
+        end
+    end
+
     function panel:Refresh(reset)
         local plan = window.plan
         if reset then benchPage = 1 end
         bench:SetShown(plan ~= nil)
         placeholder:SetShown(plan == nil)
-        local groupCount = plan and plan.size / ns.groupSize or 0
-        local columns = plan and plan.size == 40 and 4 or 2
-        local groupWidth = (panel:GetWidth() - (columns - 1) * groupGap) / columns
+        local layout = plan and planLayout(plan, panel:GetWidth())
+        local groupCount = layout and layout.groupCount or 0
+        local teamCount = layout and layout.teamCount or 0
         for number, group in ipairs(groups) do
             local visible = number <= groupCount
-            if visible then drawGroup(group, window, plan, number, columns, groupWidth) end
+            if visible then drawGroup(group, window, plan, number, layout) end
             group:SetShown(visible)
         end
+        for number = 1, teamCount do
+            local header = teams[number] or createTeamHeader(panel, window, number)
+            teams[number] = header
+            local x, y = teamPosition(layout, number - 1)
+            drawTeamHeader(header, plan, number, x, y, layout.teamWidth)
+        end
+        for number = teamCount + 1, #teams do teams[number]:Hide() end
         if not plan then return end
+        self:RefreshTeamSelection()
 
-        local groupRows = math.ceil(groupCount / columns)
-        local benchTop = groupRows * (groupHeight + groupGap)
+        local benchTop = layout.benchTop
         local gridHeight = boardHeight - benchTop - headerHeight - 2 * cardInset
-        local bandCount = math.max(1, math.floor(gridHeight / minBenchRowHeight))
+        local minRowHeight = teamCount > 0 and seatHeight or minBenchRowHeight
+        local bandCount = math.max(1, math.floor(gridHeight / minRowHeight))
         local pageSize = bandCount * benchColumns
         if pageSize ~= benchPageSize then
             benchPage = math.floor((benchPage - 1) * benchPageSize / pageSize) + 1
@@ -332,6 +435,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         end
 
         bench:SetPoint("TOPLEFT", 0, -benchTop)
+        benchTitle:SetText(teamCount > 0 and "Shared Bench" or "Bench")
         local reserveCount = #plan.bench
         benchCount:SetText(reserveCount > 0 and tostring(reserveCount) or "")
         benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))
@@ -369,6 +473,15 @@ function ns.CreateBoard(panel, window, boardHeight)
                 end
                 local open = Plans.FirstOpen(plan, number)
                 if open then return group, "slots", open end
+            end
+        end
+        if not drag.group then
+            for team, header in ipairs(teams) do
+                if header:IsVisible() and header:IsMouseOver() then
+                    local open = Plans.FirstOpen(plan, nil, team)
+                    if open then return header, "slots", open end
+                    return
+                end
             end
         end
         if not drag.group and bench:IsVisible() and bench:IsMouseOver() then

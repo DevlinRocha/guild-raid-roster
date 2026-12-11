@@ -5,7 +5,7 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 ## Getting started
 
 1. Keep the `GuildRaidRoster` folder in `_forever_/Interface/AddOns` and enable **Guild Raid Roster** in the character select AddOns menu. If the game was open when the addon was installed, restart the client so it discovers the new addon.
-2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Raid plans**, select **New Plan**, and choose 10, 20, or 40 players.
+2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Raid plans**, select **New Plan**, and choose the size of each raid and the raid count.
 3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Use **Levels → Level 60** to show just level 60s. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a character to edit their main spec, off-spec, and roles, or to move them using the menu. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that raid. The player menu has the same toggle.
 4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Dropping a new guild member on an occupied raid slot benches the previous occupant. Use **Add Guest** to add someone outside the guild.
 5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename group**. Leave the name blank to restore its default number label.
@@ -13,6 +13,12 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. New plans and duplicate plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
+
+## Split teams
+
+Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
+
+Click a team header to view its composition and coverage. Drag characters between teams or to the shared bench. Right-click a team header to rename the team or copy its roster. Full-plan exports and raid history preserve the team boundaries.
 
 ## Raid history
 

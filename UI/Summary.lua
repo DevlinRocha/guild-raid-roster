@@ -150,13 +150,13 @@ function ns.CreateSummary(panel, window)
         local people = window.planPeople
         window.board:HighlightPlayers(hovered, function(id)
             local player = people and people[id]
-            if player and player.class == class then return W.colors.cream end
+            if player and player.class == class and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
     local function highlightRole(role)
-        window.board:HighlightPlayers(hovered, function(_, plannedRole)
-            if plannedRole == role then return W.colors.cream end
+        window.board:HighlightPlayers(hovered, function(id, plannedRole)
+            if plannedRole == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
@@ -172,6 +172,7 @@ function ns.CreateSummary(panel, window)
     title:SetPoint("TOPLEFT", inset + 2, -9)
     local unassigned = W.Text(panel, nil, W.colors.muted)
     unassigned:SetPoint("TOPRIGHT", -inset - 1, -10)
+    title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -6, 1)
     for index = 1, #ns.roleOrder - 1 do
         local role = ns.roleOrder[index]
         local info = ns.roles[role]
@@ -289,6 +290,7 @@ function ns.CreateSummary(panel, window)
         if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
+        title:SetText(window.team and ns.Plans.TeamLabel(plan, window.team) or "Composition")
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")

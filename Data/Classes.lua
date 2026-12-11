@@ -1,7 +1,6 @@
 local _, ns = ...
 
 ns.groupSize = 5
-ns.raidSizes = { 10, 20, 40 }
 ns.roleOrder = { "TANK", "HEALER", "MELEE", "RANGED", "UNKNOWN" }
 ns.roles = {
     TANK = { name = "Tank", color = { 0.54, 0.76, 0.95 } },

@@ -30,25 +30,56 @@ local function errorLabel(panel)
 end
 
 local function createPlanDialog(overlay, window)
-    local panel = createDialog(overlay, 368, 193, "Save")
+    local panel = createDialog(overlay, 368, 237, "Save")
     fieldLabel(panel, "Plan name", 18, 40)
     local input = W.Input(panel, 332, 72)
     input:SetPoint("TOPLEFT", 18, -55)
     fieldLabel(panel, "Raid size", 18, 88)
+    fieldLabel(panel, "Raid count", 18, 132)
+    local total = W.Text(panel, nil, W.colors.muted)
+    total:SetPoint("TOPRIGHT", -18, -132)
+    local resizeHint = fieldLabel(panel, "Overflow moves to the bench.", 18, 180)
     local errorText = errorLabel(panel)
-    local sizes = {}
-    for _, size in ipairs(ns.raidSizes) do sizes[#sizes + 1] = { label = size .. " players", value = size } end
-    local sizeButton = W.Dropdown(panel, 133, "Raid size", function(_, root)
-        W.Choices(root, sizes, panel.size, function(size) panel:SetSizeChoice(size) end)
-    end)
-    sizeButton:SetPoint("TOPLEFT", 18, -102)
-    local resizeHint = W.Text(panel, nil, W.colors.muted, "Overflow moves to the bench.")
-    resizeHint:SetPoint("LEFT", sizeButton, "RIGHT", 9, 0)
 
-    function panel:SetSizeChoice(size)
-        self.size = size
-        sizeButton:SetText(size .. " players")
-        resizeHint:SetShown(self.plan ~= nil and size < self.plan.size)
+    local sizeButtons, countButtons = {}, {}
+    local function choice(count, index, y, label, onClick)
+        local gap = 4
+        local width = (332 - (count - 1) * gap) / count
+        local button = W.ToggleButton(panel, width, 24, label, onClick)
+        button:SetPoint("TOPLEFT", 18 + (index - 1) * (width + gap), -y)
+        return button
+    end
+
+    local maxCount = 1
+    for index, option in ipairs(Plans.raidOptions) do
+        local size = option.size
+        sizeButtons[size] = choice(#Plans.raidOptions, index, 103, size .. " players", function()
+            panel:SetRaidSize(size)
+        end)
+        maxCount = math.max(maxCount, option.maxCount)
+    end
+    for count = 1, maxCount do
+        local button = choice(maxCount, count, 148, ("%d %s"):format(count, count == 1 and "raid" or "raids"), function(self)
+            panel:SetRaidCount(self.raidCount)
+        end)
+        button.raidCount = count
+        countButtons[count] = button
+    end
+
+    function panel:SetRaidCount(count)
+        self.raidCount = count
+        self.capacity = self.raidSize * count
+        for index, button in ipairs(countButtons) do button:SetSelected(index == count) end
+        total:SetText(count > 1 and ("%d total players"):format(self.capacity) or "")
+        resizeHint:SetShown(self.plan ~= nil and self.capacity < self.plan.size)
+    end
+
+    function panel:SetRaidSize(size)
+        self.raidSize = size
+        local limit = Plans.MaxRaidCount(size)
+        for count, button in ipairs(countButtons) do button:SetShown(count <= limit) end
+        for value, button in pairs(sizeButtons) do button:SetSelected(value == size) end
+        self:SetRaidCount(math.min(self.raidCount, limit))
     end
 
     function panel:Open(plan)
@@ -57,7 +88,8 @@ local function createPlanDialog(overlay, window)
         self.action:SetText(plan and "Save" or "Create")
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
-        self:SetSizeChoice(plan and plan.size or 20)
+        self.raidCount = math.max(1, Plans.TeamCount(plan))
+        self:SetRaidSize(plan and (plan.teamSize or plan.size) or 20)
         overlay:ShowPanel(self)
         input:SetFocus()
         input:HighlightText()
@@ -66,12 +98,13 @@ local function createPlanDialog(overlay, window)
     function panel:Submit()
         local name = Plans.CleanName(input:GetText())
         local plan = self.plan
-        local problem = Plans.Validate(window.scope, name, self.size, plan and plan.id)
+        local teamSize = self.raidCount > 1 and self.raidSize or false
+        local problem = Plans.Validate(window.scope, name, self.capacity, plan and plan.id, teamSize)
         if problem then errorText:SetText(problem) return end
         if plan then
-            Plans.Edit(plan, name, self.size)
+            Plans.Edit(plan, name, self.capacity, teamSize)
         else
-            plan = Plans.New(window.database, window.scope, name, self.size)
+            plan = Plans.New(window.database, window.scope, name, self.capacity, teamSize)
         end
         overlay:Hide()
         window:SelectPlan(plan.id)
@@ -331,18 +364,19 @@ local function createPlayerDialog(overlay, window)
     return panel
 end
 
-local function createGroupDialog(overlay, window)
+local function createAssignmentNameDialog(overlay, window, kind, getName, rename)
     local panel = createDialog(overlay, 364, 145, "Save")
-    fieldLabel(panel, "Group name", 18, 39)
+    fieldLabel(panel, kind .. " name", 18, 39)
     local input = W.Input(panel, 328, 32)
     input:SetPoint("TOPLEFT", 18, -54)
     local hint = fieldLabel(panel, nil, 18, 86)
 
     function panel:Open(plan, number)
         self.plan, self.number = plan, number
-        self.title:SetText("Rename Group " .. number)
-        hint:SetText(("Leave blank to use Group %d."):format(number))
-        input:SetText(plan.groupNames and plan.groupNames[number] or "")
+        local defaultName = ("%s %d"):format(kind, number)
+        self.title:SetText("Rename " .. defaultName)
+        hint:SetText(("Leave blank to use %s."):format(defaultName))
+        input:SetText(getName(plan, number) or "")
         overlay:ShowPanel(self)
         input:SetFocus()
         input:HighlightText()
@@ -350,7 +384,7 @@ local function createGroupDialog(overlay, window)
 
     function panel:Submit()
         if window:CanEditPlan() and window.plan == self.plan then
-            Plans.RenameGroup(self.plan, self.number, input:GetText())
+            rename(self.plan, self.number, input:GetText())
             window:Refresh()
         end
         overlay:Hide()
@@ -457,7 +491,11 @@ function ns.CreateDialogs(window)
 
     return {
         overlay = overlay, plan = createPlanDialog(overlay, window), player = createPlayerDialog(overlay, window),
-        group = createGroupDialog(overlay, window), delete = createDeleteDialog(overlay, window),
+        group = createAssignmentNameDialog(overlay, window, "Group", function(plan, number)
+            return plan.groupNames and plan.groupNames[number]
+        end, Plans.RenameGroup),
+        team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
+        delete = createDeleteDialog(overlay, window),
         export = createCopyDialog(overlay, "Copy raid roster", 492, true),
         copyName = createCopyDialog(overlay, "Copy character name", 332),
         copyArmory = createCopyDialog(overlay, "Copy Armory link", 548),

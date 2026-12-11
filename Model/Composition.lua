@@ -25,12 +25,13 @@ local function inspectProviders(effect, members)
     return { effect = effect, status = status, providers = providers, groups = groups }
 end
 
-function ns.AnalyzePlan(scope, plan, category)
+function ns.AnalyzePlan(scope, plan, category, team)
     local result = { total = 0, roles = {}, classes = {}, effects = {} }
     local members = {}
     if plan then
         local people = ns.Plans.People(scope, plan)
-        for index = 1, plan.size do
+        local first, last = ns.Plans.TeamBounds(plan, team)
+        for index = first or 1, last or plan.size do
             local entry = plan.slots[index]
             if entry then
                 result.total = result.total + 1
