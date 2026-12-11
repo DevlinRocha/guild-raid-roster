@@ -184,6 +184,13 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     tip:Show()
 end
 
+local function applyCircleMask(row, texture)
+    local mask = row:CreateMaskTexture(nil, "OVERLAY")
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(texture)
+    texture:AddMaskTexture(mask)
+end
+
 function W.PlayerRow(parent, width, height, window)
     local row = CreateFrame("Button", nil, parent)
     row:SetSize(width, height)
@@ -194,6 +201,19 @@ function W.PlayerRow(parent, width, height, window)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(16, 16)
     row.icon:SetPoint("LEFT", 5, 0)
+    row.presenceBorder = row:CreateTexture(nil, "OVERLAY")
+    row.presenceBorder:SetSize(7, 7)
+    row.presenceBorder:SetPoint("CENTER", row.icon, "BOTTOMRIGHT", -1, 1)
+    row.presenceBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
+    applyCircleMask(row, row.presenceBorder)
+    row.presenceBorder:Hide()
+
+    row.presence = row:CreateTexture(nil, "OVERLAY", nil, 1)
+    row.presence:SetSize(5, 5)
+    row.presence:SetPoint("CENTER", row.presenceBorder, "CENTER")
+    row.presence:SetColorTexture(1, 1, 1, 1)
+    applyCircleMask(row, row.presence)
+    row.presence:Hide()
     row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
     row.name:SetPoint("TOPLEFT", 26, -2)
     row.name:SetPoint("TOPRIGHT", -7, -2)
@@ -216,7 +236,7 @@ function W.PlayerRow(parent, width, height, window)
     return row
 end
 
-function W.UpdatePlayerRow(row, id, person, detail, empty)
+function W.UpdatePlayerRow(row, id, person, detail, empty, online)
     if row.playerId ~= id then W.HideTooltip(row) end
     row.playerId = id
     row.empty:SetShown(not person)
@@ -224,6 +244,13 @@ function W.UpdatePlayerRow(row, id, person, detail, empty)
     row.name:SetShown(person ~= nil)
     row.detail:SetShown(person ~= nil)
     row.icon:SetShown(person ~= nil)
+    local showPresence = person ~= nil and online ~= nil
+    row.presenceBorder:SetShown(showPresence)
+    row.presence:SetShown(showPresence)
+    if showPresence then
+        local color = online and W.colors.green or W.colors.faint
+        row.presence:SetVertexColor(color[1], color[2], color[3], 1)
+    end
     if person then
         W.ClassIcon(row.icon, person.class)
         local color = W.ClassColor(person.class)

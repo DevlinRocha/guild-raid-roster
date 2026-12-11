@@ -13,6 +13,7 @@ Model\Plans.lua
 Model\Composition.lua
 Guild.lua
 Party.lua
+Armory.lua
 UI\Widgets.lua
 UI\PlanLibrary.lua
 UI\Dialogs.lua

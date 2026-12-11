@@ -85,7 +85,8 @@ local function updateSeat(row, window, entry, empty)
     local detailInset = seatTextRight + (hasOffSpec and (toggleWidth + textGap) or 0)
     row.detail:SetPoint("RIGHT", -detailInset, -6)
     row.role:SetShown(person ~= nil)
-    W.UpdatePlayerRow(row, entry and entry.id, person, detail, entry and "Unknown character" or empty)
+    local member = entry and not window.history and window.byId[entry.id] or nil
+    W.UpdatePlayerRow(row, entry and entry.id, person, detail, entry and "Unknown character" or empty, member and member.online)
     row.back:SetAlpha(person and 1 or 0.4)
 end
 

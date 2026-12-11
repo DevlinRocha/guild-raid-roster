@@ -141,7 +141,7 @@ function Window:OpenPlayerMenu(owner, id)
     W.Menu(owner, function(root)
         root:CreateTitle(player.name)
         local _, inviteReason = ns.Party.GetInviteTarget(player, self.byId[id])
-        local invite = root:CreateButton(IsInRaid() and "Invite to raid" or "Invite to group", function()
+        local invite = root:CreateButton("Invite", function()
             if not current() then return end
             local person = self:GetPerson(id)
             if person then
@@ -156,6 +156,27 @@ function Window:OpenPlayerMenu(owner, id)
         if inviteReason then
             invite:SetEnabled(false)
             invite:SetTooltip(function(tooltip) tooltip:AddLine(inviteReason, 1, 0.82, 0.47, true) end)
+        end
+        local whisper = root:CreateButton(WHISPER or "Whisper", function()
+            if not current() then return end
+            local person = self.byId[id] or self:GetPerson(id)
+            if person then ChatFrameUtil.SendTell(person.fullName or person.name) end
+        end)
+        if C_SocialRestrictions and C_SocialRestrictions.IsAgeVerificationRestricted() then
+            whisper:SetEnabled(false)
+        end
+        root:CreateButton("Copy character name", function()
+            if not current() then return end
+            local person = self:GetPerson(id)
+            if person then self.dialogs.copyName:Open(person.name) end
+        end)
+        local link = ns.Armory.GetCharacterLink(player)
+        local armory = root:CreateButton("Copy Armory link", function()
+            if current() and link then self.dialogs.copyArmory:Open(link) end
+        end)
+        if not link then
+            armory:SetEnabled(false)
+            armory:SetTooltip(function(tooltip) tooltip:AddLine("No Armory link is available.", 1, 0.82, 0.47, true) end)
         end
         root:CreateDivider()
         if plan then

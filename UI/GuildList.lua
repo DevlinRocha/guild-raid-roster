@@ -5,13 +5,6 @@ local function includesText(member, text)
     return member.name:lower():find(text, 1, true) or ns.ClassName(member.class):lower():find(text, 1, true)
 end
 
-local function applyCircleMask(row, texture)
-    local mask = row:CreateMaskTexture(nil, "OVERLAY")
-    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetAllPoints(texture)
-    texture:AddMaskTexture(mask)
-end
-
 function ns.CreateGuildList(panel, window)
     local inset = 8
     local hovered
@@ -76,17 +69,6 @@ function ns.CreateGuildList(panel, window)
         row.assignment:SetJustifyH("RIGHT")
         row.assignment:SetPoint("BOTTOMRIGHT", -textInset, 2)
 
-        local badgeBorder = row:CreateTexture(nil, "OVERLAY")
-        badgeBorder:SetSize(7, 7)
-        badgeBorder:SetPoint("CENTER", row.icon, "BOTTOMRIGHT", -1, 1)
-        badgeBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
-        applyCircleMask(row, badgeBorder)
-
-        row.presence = row:CreateTexture(nil, "OVERLAY", nil, 1)
-        row.presence:SetSize(5, 5)
-        row.presence:SetPoint("CENTER", badgeBorder, "CENTER")
-        row.presence:SetColorTexture(1, 1, 1, 1)
-        applyCircleMask(row, row.presence)
         row:HookScript("OnEnter", function(owner)
             if window.drag then return end
             hovered = owner
@@ -99,15 +81,13 @@ function ns.CreateGuildList(panel, window)
         local person = window:GetPerson(member.id) or member
         local position = window.positions[member.id]
         local choice = position and ns.Plans.SpecChoice(person, position.entry) or "main"
-        W.UpdatePlayerRow(row, member.id, person, ns.SpecText(person, choice))
+        W.UpdatePlayerRow(row, member.id, person, ns.SpecText(person, choice), nil, member.online)
         row.level:SetText(member.level and ("Lv " .. member.level) or "")
         row.assignment:SetText(position and position.label or "")
         local detailInset = textInset + (position and (assignmentWidth + textGap) or 0)
         row.detail:SetPoint("BOTTOMRIGHT", -detailInset, 2)
 
         row.icon:SetDesaturated(not member.online)
-        local color = member.online and W.colors.green or W.colors.faint
-        row.presence:SetVertexColor(color[1], color[2], color[3], 1)
         if hovered == row then highlightAssignment(row) end
     end)
 

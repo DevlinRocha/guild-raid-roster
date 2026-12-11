@@ -394,35 +394,42 @@ local function createDeleteDialog(overlay, window)
     return panel
 end
 
-local function createExportDialog(overlay)
-    local panel = createDialog(overlay, 492, 318)
-    panel.title:SetText("Copy raid roster")
+local function createCopyDialog(overlay, title, width, multiline)
+    local panel = createDialog(overlay, width, multiline and 318 or 120)
+    panel.title:SetText(title)
     fieldLabel(panel, "Ctrl+C to copy", 14, 34)
-    local surface = W.Inset(panel)
-    surface:SetPoint("TOPLEFT", 12, -53)
-    surface:SetPoint("BOTTOMRIGHT", -12, 42)
-    local scroll = CreateFrame("ScrollFrame", nil, surface, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 8, -5)
-    scroll:SetPoint("BOTTOMRIGHT", -26, 5)
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetSize(430, 212)
-    edit:SetMultiLine(true)
-    edit:SetAutoFocus(false)
-    edit:SetFontObject("GameFontHighlightSmall")
+
+    local edit, scroll
+    if multiline then
+        local surface = W.Inset(panel)
+        surface:SetPoint("TOPLEFT", 12, -53)
+        surface:SetPoint("BOTTOMRIGHT", -12, 42)
+        scroll = CreateFrame("ScrollFrame", nil, surface, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 8, -5)
+        scroll:SetPoint("BOTTOMRIGHT", -26, 5)
+        edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetSize(width - 62, 212)
+        edit:SetMultiLine(true)
+        edit:SetAutoFocus(false)
+        edit:SetFontObject("GameFontHighlightSmall")
+        edit:SetScript("OnCursorChanged", function(_, _, y, _, height)
+            local top = scroll:GetVerticalScroll()
+            local bottom = top + scroll:GetHeight()
+            if -y < top then scroll:SetVerticalScroll(-y) end
+            if -y + height > bottom then scroll:SetVerticalScroll(-y + height - scroll:GetHeight()) end
+        end)
+        scroll:SetScrollChild(edit)
+    else
+        edit = W.Input(panel, width - 36, 512)
+        edit:SetPoint("TOPLEFT", 18, -52)
+    end
     edit:SetScript("OnEscapePressed", function() overlay:Hide() end)
-    edit:SetScript("OnCursorChanged", function(_, _, y, _, height)
-        local top = scroll:GetVerticalScroll()
-        local bottom = top + scroll:GetHeight()
-        if -y < top then scroll:SetVerticalScroll(-y) end
-        if -y + height > bottom then scroll:SetVerticalScroll(-y + height - scroll:GetHeight()) end
-    end)
-    scroll:SetScrollChild(edit)
 
     function panel:Open(text)
         overlay:ShowPanel(self)
         edit:SetText(text)
         edit:SetCursorPosition(0)
-        scroll:SetVerticalScroll(0)
+        if scroll then scroll:SetVerticalScroll(0) end
         edit:SetFocus()
         edit:HighlightText()
     end
@@ -451,6 +458,9 @@ function ns.CreateDialogs(window)
     return {
         overlay = overlay, plan = createPlanDialog(overlay, window), player = createPlayerDialog(overlay, window),
         group = createGroupDialog(overlay, window), delete = createDeleteDialog(overlay, window),
-        export = createExportDialog(overlay), library = ns.CreatePlanLibrary(overlay, window, createDialog),
+        export = createCopyDialog(overlay, "Copy raid roster", 492, true),
+        copyName = createCopyDialog(overlay, "Copy character name", 332),
+        copyArmory = createCopyDialog(overlay, "Copy Armory link", 548),
+        library = ns.CreatePlanLibrary(overlay, window, createDialog),
     }
 end
