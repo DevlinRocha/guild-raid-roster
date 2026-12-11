@@ -186,6 +186,19 @@ function W.Dropdown(parent, width, label, populate)
     return button
 end
 
+function W.CompactDropdown(parent, width, label)
+    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
+    button.resizeToText = false
+    button.baseFontObject = GameFontNormalSmall
+    button.Text:SetFontObject(button.baseFontObject)
+    button.Text:ClearAllPoints()
+    button.Text:SetPoint("CENTER", -4, 0)
+    button:SetSize(width, 20)
+    button:SetText(label)
+    button:EnableMouseWheel(false)
+    return button
+end
+
 function W.Choices(root, items, current, change)
     if #items > 12 then root:SetScrollMode(260) end
     for _, item in ipairs(items) do

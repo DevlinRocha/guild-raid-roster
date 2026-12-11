@@ -412,7 +412,7 @@ local function createToolbar(frame, window)
         end
     end)
 
-    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 290, 82, 96, 23, 6
+    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 290, 82, 96, 22, 8
     local toolbar = CreateFrame("Frame", nil, frame)
     toolbar:SetSize(boardWidth, controlHeight)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
@@ -422,6 +422,8 @@ local function createToolbar(frame, window)
     end)
     window.selector:SetPoint("LEFT")
     local selectorText = window.selector:GetFontString()
+    selectorText:ClearAllPoints()
+    selectorText:SetPoint("CENTER", window.selector, "CENTER")
     selectorText:SetWidth(selectorWidth - 20)
     selectorText:SetWordWrap(false)
     W.TooltipOn(window.selector, function(owner)
@@ -432,29 +434,35 @@ local function createToolbar(frame, window)
         tip:Show()
     end)
 
-    window.manage = W.Dropdown(toolbar, optionWidth, "Options", function(_, root)
+    window.manage = W.CompactDropdown(toolbar, optionWidth, "Options")
+    window.manage:SetupMenu(function(_, root)
         local plan, scope, history = window.plan, window.scope, window.history
         if not plan then return end
-        local function option(label, action)
-            root:CreateButton(label, function()
+        root:SetMinimumWidth(156)
+        local function whenCurrent(action)
+            return function()
                 if window.scope == scope and window.plan == plan then action() end
-            end)
+            end
         end
         if not history then
-            option("Edit plan", function() window.dialogs.plan:Open(plan) end)
-            option("Duplicate plan", function()
+            root:CreateButton("Edit plan", whenCurrent(function() window.dialogs.plan:Open(plan) end))
+            root:CreateButton("Duplicate plan", whenCurrent(function()
                 Plans.Duplicate(window.database, scope, plan)
                 window:Refresh()
-            end)
-            option("Save to history", function()
+            end))
+            root:CreateDivider()
+            root:CreateButton("Save to history", whenCurrent(function()
                 Plans.SaveHistory(window.database, scope, plan, time())
                 window.dialogs.library:Open(true)
-            end)
+            end))
         end
-        option("Copy as text", function() window.dialogs.export:Open(Plans.Export(scope, plan)) end)
+        root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(scope, plan)) end))
         root:CreateDivider()
-        option(history and "Delete history entry" or "Delete plan", function() window.dialogs.delete:Open(plan) end)
+        root:CreateRedHighlightButton(history and "Delete history entry" or "Delete plan", whenCurrent(function()
+            window.dialogs.delete:Open(plan)
+        end))
     end)
+    window.manage:SetHeight(controlHeight)
     window.manage:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
 
     window.planAction = W.Button(toolbar, actionWidth, controlHeight, "Add Guest", function()
@@ -465,8 +473,17 @@ local function createToolbar(frame, window)
         end
     end)
     window.planAction:SetPoint("RIGHT")
+    local actionText = window.planAction:GetFontString()
+    actionText:ClearAllPoints()
+    actionText:SetPoint("CENTER", window.planAction, "CENTER")
+
     window.planCount = W.Text(toolbar, nil, W.colors.muted)
     window.planCount:SetPoint("RIGHT", window.planAction, "LEFT", -10, 0)
+
+    for _, label in ipairs({ selectorText, window.manage.Text, window.planCount, actionText }) do
+        label:SetHeight(controlHeight)
+        label:SetJustifyV("MIDDLE")
+    end
 end
 
 function ns.CreateWindow(database)

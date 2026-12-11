@@ -74,15 +74,7 @@ end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     local filters = { classes = {}, roles = {}, onlineOnly = false, hideAssigned = false }
-    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
-    button.resizeToText = false
-    button.baseFontObject = GameFontNormalSmall
-    button.Text:SetFontObject(button.baseFontObject)
-    button.Text:ClearAllPoints()
-    button.Text:SetPoint("CENTER", -4, 0)
-    button:SetSize(width, 20)
-    button:SetText("Filter")
-    button:EnableMouseWheel(false)
+    local button = W.CompactDropdown(parent, width, "Filter")
 
     local clear
     local function changed()
