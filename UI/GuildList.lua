@@ -5,9 +5,33 @@ local function includesText(member, text)
     return member.name:lower():find(text, 1, true) or ns.ClassName(member.class):lower():find(text, 1, true)
 end
 
+local function canCover(player, effect)
+    local estimate = ns.CoverageEstimate(effect, player, "main")
+    if effect.spec and (not estimate or estimate == "Set spec") then
+        estimate = ns.CoverageEstimate(effect, player, "off")
+    end
+    return estimate == "Available" or estimate == "Check"
+end
+
 function ns.CreateGuildList(panel, window)
     local inset = 8
-    local hovered
+    local rows = {}
+    local hovered, coverageOwner, coverageEffect
+
+    local function updateCoverageTint(row)
+        local id = row.playerId
+        local player = coverageEffect and id and not window.positions[id] and window:GetPerson(id)
+        row.coverageTint:SetShown(player and canCover(player, coverageEffect) or false)
+    end
+
+    function panel:HighlightCoverageCandidates(owner, effect)
+        coverageOwner, coverageEffect = owner, effect
+        for _, row in ipairs(rows) do updateCoverageTint(row) end
+    end
+
+    function panel:ClearCoverageCandidates(owner)
+        if coverageOwner == owner then self:HighlightCoverageCandidates() end
+    end
 
     local function highlightAssignment(row)
         local id = row.playerId
@@ -16,10 +40,10 @@ function ns.CreateGuildList(panel, window)
             window.board:ClearPlayerHighlights(row)
             return
         end
-        local benchId = position.list == "bench" and id or nil
+        local benchColors = position.list == "bench" and { [id] = W.colors.cream } or nil
         window.board:HighlightPlayers(row, function(playerId)
             if playerId == id then return W.colors.cream end
-        end, benchId)
+        end, benchColors)
     end
 
     local function clearHover(row)
@@ -56,6 +80,10 @@ function ns.CreateGuildList(panel, window)
     local levelWidth, assignmentWidth, textGap = 32, 64, 6
     local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, rowHeight)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
+        local color = W.colors.cream
+        row.coverageTint = W.Fill(row, "BORDER", color[1], color[2], color[3], 0.18)
+        row.coverageTint:Hide()
+        rows[#rows + 1] = row
         row.name:SetFontObject("GameFontHighlightSmall")
         row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -2)
 
@@ -88,6 +116,7 @@ function ns.CreateGuildList(panel, window)
         row.detail:SetPoint("BOTTOMRIGHT", -detailInset, 2)
 
         row.icon:SetDesaturated(not member.online)
+        updateCoverageTint(row)
         if hovered == row then highlightAssignment(row) end
     end)
 

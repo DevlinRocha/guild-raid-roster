@@ -237,6 +237,17 @@ function W.TooltipOn(frame, render)
     frame:HookScript("OnHide", W.HideTooltip)
 end
 
+function W.PlayerTooltipOn(frame, window, row, instruction)
+    W.TooltipOn(frame, function(owner)
+        if row.playerId and not window.drag then window:ShowPlayerTooltip(owner, row.playerId, instruction) end
+    end)
+    function frame:ClearCoverageHover()
+        if window.summary then window.summary:ClearPlayerCoverage(self) end
+    end
+    frame:HookScript("OnLeave", frame.ClearCoverageHover)
+    frame:HookScript("OnHide", frame.ClearCoverageHover)
+end
+
 function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local color = W.ClassColor(person.class)
     local tip = W.Tooltip(row, person.name)
@@ -305,14 +316,15 @@ function W.PlayerRow(parent, width, height, window)
     row:SetScript("OnClick", function(self)
         if self.playerId then window:OpenPlayerMenu(self, self.playerId) end
     end)
-    W.TooltipOn(row, function(self)
-        if self.playerId and not window.drag then window:ShowPlayerTooltip(self, self.playerId) end
-    end)
+    W.PlayerTooltipOn(row, window, row)
     return row
 end
 
 function W.UpdatePlayerRow(row, id, person, detail, empty, online)
-    if row.playerId ~= id then W.HideTooltip(row) end
+    if row.playerId ~= id then
+        W.HideTooltip(row)
+        row:ClearCoverageHover()
+    end
     row.playerId = id
     row.empty:SetShown(not person)
     row.empty:SetText(empty or "")

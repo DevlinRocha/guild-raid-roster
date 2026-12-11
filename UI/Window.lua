@@ -136,6 +136,7 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
         if self.history then instruction = position and "Saved raid assignment" or "Raid history is read-only" end
         local location = position and position.label
         if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
+        self.summary:HighlightPlayerCoverage(owner, id)
         W.PlayerTooltip(owner, person, member, position and position.entry, location, instruction)
     end
 end
@@ -176,6 +177,7 @@ function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
     if self.history or not player or not canClick(self, owner) then return end
     W.HideTooltip(owner)
+    self.summary:ClearPlayerCoverage(owner)
     local scope, plan = self.scope, self.plan
     local position = self.positions[id]
     local function current()

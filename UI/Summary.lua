@@ -3,8 +3,21 @@ local classOutlineTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\Clas
 local W = ns.Widgets
 
 local statusColors = {
-    Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold, Missing = W.colors.faint,
+    Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold,
+    Missing = W.colors.faint, ["On bench"] = W.colors.muted,
 }
+
+local function addProviderLines(tip, title, providers, plan)
+    tip:AddLine(" ")
+    tip:AddLine(title, 0.93, 0.77, 0.44)
+    for index = 1, math.min(8, #providers) do
+        local provider = providers[index]
+        local name = provider.name
+        if provider.group then name = name .. " (" .. ns.Plans.GroupLabel(plan, provider.group) .. ")" end
+        tip:AddDoubleLine(name, provider.estimate, 0.92, 0.87, 0.76, unpack(statusColors[provider.estimate]))
+    end
+    if #providers > 8 then tip:AddLine(("+ %d more"):format(#providers - 8)) end
+end
 
 local function showEffect(row)
     local report = row.report
@@ -27,18 +40,12 @@ local function showEffect(row)
         if #groups > 0 then tip:AddLine("Potential groups: " .. table.concat(groups, ", "), 0.93, 0.77, 0.44) end
     end
     if #report.providers > 0 then
-        tip:AddLine(" ")
-        tip:AddLine("Potential providers", 0.93, 0.77, 0.44)
-        for index = 1, math.min(8, #report.providers) do
-            local provider = report.providers[index]
-            local color = statusColors[provider.estimate]
-            local group = ns.Plans.GroupLabel(row.plan, provider.group)
-            tip:AddDoubleLine(provider.name .. " (" .. group .. ")", provider.estimate,
-                0.92, 0.87, 0.76, unpack(color))
-        end
-        if #report.providers > 8 then tip:AddLine(("+ %d more"):format(#report.providers - 8)) end
+        addProviderLines(tip, "Active group providers", report.providers, row.plan)
     else
         tip:AddLine("No eligible provider in the active groups.", 0.66, 0.62, 0.55, true)
+    end
+    if #report.benchProviders > 0 then
+        addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
     end
     tip:AddLine("Click to toggle this class in the guild roster filter.", 0.65, 0.69, 0.74, true)
     tip:Show()
@@ -96,7 +103,7 @@ function ns.CreateSummary(panel, window)
     local width = panel:GetWidth() - 2 * inset
     local filters = window.guildList.filters
     local roleCells, classCells, coverageRows = {}, {}, {}
-    local hovered
+    local hovered, hoveredPlayerId
 
     local function toggleFilter(group, value)
         if value and not window.drag then filters:ToggleSelection(group, value) end
@@ -112,8 +119,16 @@ function ns.CreateSummary(panel, window)
     end
 
     local function highlightCoverageRow(row)
-        local class = hovered and hovered.class
-        row.linkTint:SetShown(class ~= nil and row.report ~= nil and row.report.effect.class == class)
+        local effect = row.report and row.report.effect
+        local linked = effect and hovered and hovered.class == effect.class
+        if effect and hoveredPlayerId then
+            local player = window:GetPerson(hoveredPlayerId)
+            local position = window.positions[hoveredPlayerId]
+            local choice = player and ns.Plans.SpecChoice(player, position and position.entry)
+            local estimate = player and ns.CoverageEstimate(effect, player, choice)
+            linked = estimate == "Available" or estimate == "Check"
+        end
+        row.linkTint:SetShown(linked == true)
     end
 
     local function updateLinkedHighlights()
@@ -124,16 +139,30 @@ function ns.CreateSummary(panel, window)
 
     local function clearHover(owner)
         if hovered ~= owner then return end
-        hovered = nil
+        hovered, hoveredPlayerId = nil, nil
         updateLinkedHighlights()
         window.board:ClearPlayerHighlights(owner)
+        window.guildList:ClearCoverageCandidates(owner)
+    end
+
+    local function setHover(owner, playerId)
+        if hovered and hovered ~= owner then clearHover(hovered) end
+        hovered, hoveredPlayerId = owner, playerId
+        updateLinkedHighlights()
+    end
+
+    function panel:HighlightPlayerCoverage(owner, id)
+        if window.plan and not window.drag then setHover(owner, id) end
+    end
+
+    function panel:ClearPlayerCoverage(owner)
+        if hoveredPlayerId then clearHover(owner) end
     end
 
     local function trackHover(frame, render)
         W.TooltipOn(frame, function(owner)
             if window.drag then return end
-            hovered = owner
-            updateLinkedHighlights()
+            setHover(owner)
             render(owner)
         end)
         frame:HookScript("OnLeave", clearHover)
@@ -161,11 +190,22 @@ function ns.CreateSummary(panel, window)
     end
 
     local function highlightEffect(report)
-        local colors = {}
+        local colors, benchColors = {}, {}
         for _, provider in ipairs(report.providers) do
             if provider.estimate ~= "Set spec" then colors[provider.id] = statusColors[provider.estimate] end
         end
-        window.board:HighlightPlayers(hovered, function(id) return colors[id] end)
+        for _, provider in ipairs(report.benchProviders) do
+            if provider.estimate ~= "Set spec" then
+                local status = provider.estimate == "Available" and "On bench" or provider.estimate
+                benchColors[provider.id] = statusColors[status]
+            end
+        end
+        window.board:HighlightPlayers(hovered, function(id) return colors[id] end, benchColors)
+        if report.status == "Missing" and window:CanEditPlan() then
+            window.guildList:HighlightCoverageCandidates(hovered, report.effect)
+        else
+            window.guildList:ClearCoverageCandidates(hovered)
+        end
     end
 
     local title = W.Text(panel, "GameFontNormal", W.colors.gold, "Composition")
@@ -274,8 +314,9 @@ function ns.CreateSummary(panel, window)
     end, function(row, report)
         row.report, row.plan = report, window.plan
         row.name:SetText(report.effect.name)
-        row.status:SetText(report.status)
-        W.Color(row.status, statusColors[report.status])
+        local status = report.status == "Missing" and report.benchStatus == "Available" and "On bench" or report.status
+        row.status:SetText(status)
+        W.Color(row.status, statusColors[status])
         highlightCoverageRow(row)
         if hovered == row then
             updateLinkedHighlights()

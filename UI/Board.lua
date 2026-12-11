@@ -42,11 +42,7 @@ local function newSeat(parent, window)
     end)
     toggle:SetPoint("RIGHT", -seatTextRight, -6)
     toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    W.TooltipOn(toggle, function(self)
-        if row.playerId and not window.drag then
-            window:ShowPlayerTooltip(self, row.playerId, "Click to switch specs for this raid.")
-        end
-    end)
+    W.PlayerTooltipOn(toggle, window, row, "Click to switch specs for this raid.")
     toggle:Hide()
     row.specToggle = toggle
     dropTint(row)
@@ -75,7 +71,10 @@ local function updateSeat(row, window, entry, empty)
         W.Color(row.role, ns.roles[role].color)
     end
     local toggle = row.specToggle
-    if row.playerId ~= (entry and entry.id) then W.HideTooltip(toggle) end
+    if row.playerId ~= (entry and entry.id) then
+        W.HideTooltip(toggle)
+        toggle:ClearCoverageHover()
+    end
     toggle:SetShown(hasOffSpec and true or false)
     toggle:SetEnabled(window:CanEditPlan())
     if hasOffSpec then
@@ -371,7 +370,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         for _, row in ipairs(benchRows) do updateFilterMarker(row, row:IsVisible()) end
     end
 
-    local highlightOwner, colorForPlayer, highlightedBenchId
+    local highlightOwner, colorForPlayer, benchColors
     local function applyHighlights()
         for _, group in ipairs(groups) do
             for _, row in ipairs(group.rows) do
@@ -380,18 +379,25 @@ function ns.CreateBoard(panel, window, boardHeight)
                 setHoverTint(row, color)
             end
         end
-        local benchColor = highlightedBenchId and colorForPlayer(highlightedBenchId)
-        local seatVisible = false
         for _, row in ipairs(benchRows) do
-            local matched = highlightedBenchId ~= nil and row:IsShown() and row.playerId == highlightedBenchId
-            if matched then seatVisible = true end
-            setHoverTint(row, matched and benchColor)
+            setHoverTint(row, benchColors and row:IsShown() and benchColors[row.playerId])
         end
-        setHoverTint(benchHeader, not seatVisible and benchColor)
+        local offPageColor
+        if benchColors and window.plan and pages > 1 then
+            local first = (benchPage - 1) * benchPageSize + 1
+            local last = first + benchPageSize - 1
+            for index, entry in ipairs(window.plan.bench) do
+                if index < first or index > last then
+                    offPageColor = benchColors[entry.id]
+                    if offPageColor then break end
+                end
+            end
+        end
+        setHoverTint(benchHeader, offPageColor)
     end
 
-    function panel:HighlightPlayers(owner, getColor, benchId)
-        highlightOwner, colorForPlayer, highlightedBenchId = owner, getColor, benchId
+    function panel:HighlightPlayers(owner, getColor, reserveColors)
+        highlightOwner, colorForPlayer, benchColors = owner, getColor, reserveColors
         applyHighlights()
     end
 
