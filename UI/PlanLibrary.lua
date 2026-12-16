@@ -1,35 +1,35 @@
 local _, ns = ...
 local W, Plans, GuildPlans = ns.Widgets, ns.Plans, ns.GuildPlans
-local tabs = {
-    { key = "plans", label = "My Plans" },
-    { key = "drafts", label = "Drafts" },
-    { key = "published", label = "Published" },
-    { key = "history", label = "History" },
+local tabs = { "plans", "drafts", "published", "history", "deleted" }
+local labels = {
+    plans = "My Plans", drafts = "Drafts", published = "Published", history = "History", deleted = "Recently Deleted",
 }
+ns.planTabLabels = labels
 
 function ns.CreatePlanLibrary(overlay, window, createDialog)
     local width, height = 556, 329
     local panel, done = createDialog(overlay, width, height)
     panel.title:SetText("Raid plans")
 
-    local tabLeft, tabTop, tabWidth, tabHeight = 13, 33, 80, 22
-    W.Line(panel, tabLeft, tabTop + tabHeight - 1, #tabs * tabWidth)
-    local buttons = {}
-    for index, tab in ipairs(tabs) do
-        local key = tab.key
-        local button = W.TabButton(panel, tabWidth, tabHeight, tab.label, function() panel:SetView(key) end)
-        button:SetPoint("TOPLEFT", tabLeft + (index - 1) * tabWidth, -tabTop)
+    local tabLeft, tabTop, tabHeight = 13, 33, 22
+    local buttons, x = {}, tabLeft
+    for _, key in ipairs(tabs) do
+        local tabWidth = key == "deleted" and 122 or 80
+        local button = W.TabButton(panel, tabWidth, tabHeight, labels[key], function() panel:SetView(key) end)
+        button:SetPoint("TOPLEFT", x, -tabTop)
+        x = x + tabWidth
         W.StepOnWheel(button, function(direction)
             for selected, option in ipairs(tabs) do
-                if option.key == panel.view then
+                if option == panel.view then
                     local nextTab = tabs[selected + direction]
-                    if nextTab then panel:SetView(nextTab.key) end
+                    if nextTab then panel:SetView(nextTab) end
                     return
                 end
             end
         end)
         buttons[key] = button
     end
+    W.Line(panel, tabLeft, tabTop + tabHeight - 1, x - tabLeft)
 
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
@@ -45,6 +45,10 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     local permissions = W.Button(panel, 96, 22, "Permissions", function() window.dialogs.permissions:Open() end)
     permissions:SetPoint("BOTTOMLEFT", 12, 12)
     local sync = W.Button(panel, 80, 23, "Sync", function() GuildPlans.RequestSync() end)
+
+    local recoveryHint = W.Text(panel, "GameFontHighlightSmall", W.colors.muted,
+        ("Kept for %d days. Right-click to restore."):format(Plans.deletedDays))
+    recoveryHint:SetPoint("RIGHT", done, "LEFT", -12, 0)
 
     local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
     search:SetSize(width - 26, 24)
@@ -77,6 +81,14 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             if not self.plan then return end
             local tip = W.Tooltip(self, self.plan.name)
             tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
+            if self.plan.deletedAt then
+                if self.plan.deletedFrom == "history" then
+                    tip:AddLine("Saved " .. Plans.HistoryDate(self.plan), 0.92, 0.87, 0.76)
+                end
+                tip:AddLine("Deleted " .. Plans.DeletedDate(self.plan), 0.92, 0.87, 0.76)
+                tip:AddLine("Removed permanently on " .. Plans.ExpiresDate(self.plan), 0.92, 0.87, 0.76)
+                tip:AddLine("Click to preview. Right-click for options.", 0.65, 0.69, 0.74)
+            end
             tip:Show()
         end)
         row:SetScript("OnClick", function(self, button)
@@ -103,7 +115,11 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.name:SetText(plan.name)
         local teams = Plans.TeamCount(plan)
         local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)
-        if panel.view == "history" then detail = Plans.HistoryDate(plan) .. "  ·  " .. detail end
+        if panel.view == "history" then
+            detail = Plans.HistoryDate(plan) .. "  ·  " .. detail
+        elseif panel.view == "deleted" then
+            detail = labels[plan.deletedFrom] .. "  ·  " .. Plans.DeletedDate(plan, true) .. "  ·  " .. detail
+        end
         row.detail:SetText(detail)
     end)
 
@@ -112,7 +128,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         if not scope or scope ~= window.scope or not view then return end
         local shared = view == "drafts" or view == "published"
         local canManage = GuildPlans.CanManage()
-        create:SetShown(view ~= "history")
+        create:SetShown(view == "plans" or shared)
+        recoveryHint:SetShown(view == "deleted")
         permissions:SetShown(canManage)
         sync:ClearAllPoints()
         if canManage then
@@ -126,11 +143,19 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         local matches = {}
         local function add(plan)
             if plan.name:lower():find(query, 1, true)
-                or (view == "history" and Plans.HistoryDate(plan):lower():find(query, 1, true)) then
+                or (view == "history" and Plans.HistoryDate(plan):lower():find(query, 1, true))
+                or (view == "deleted" and (labels[plan.deletedFrom]:lower():find(query, 1, true)
+                    or Plans.DeletedDate(plan):lower():find(query, 1, true))) then
                 matches[#matches + 1] = plan
             end
         end
-        if view == "history" then
+        if view == "deleted" then
+            local deleted = Plans.RecentlyDeleted(scope)
+            for index = #deleted, 1, -1 do
+                local plan = deleted[index]
+                if window:CanViewDeleted(plan) then add(plan) end
+            end
+        elseif view == "history" then
             local history = scope.history or {}
             for index = #history, 1, -1 do add(history[index]) end
         elseif shared then
@@ -150,6 +175,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             empty:SetText("Draft access is set by the guild leader.")
         elseif query ~= "" then
             empty:SetText("No matching raids.")
+        elseif view == "deleted" then
+            empty:SetText("No recently deleted plans.")
         elseif view == "history" then
             empty:SetText("Save a raid plan to history from its Options menu.")
         elseif view == "drafts" then

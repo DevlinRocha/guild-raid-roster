@@ -415,13 +415,37 @@ local function createDeleteDialog(overlay, window)
     message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
-    function panel:Open(plan, kind, fromLibrary, unpublish)
+    function panel:Open(plan, kind, fromLibrary, operation)
         self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
         self.kind = kind or (plan.savedAt and "history" or "plans")
-        self.unpublish = unpublish
-        self.action:SetText(unpublish and "Unpublish" or "Delete")
-        self:SetHeight((self.kind == "drafts" or self.kind == "published") and 148 or 128)
-        if unpublish then
+        self.operation, self.restoreBase = operation, nil
+        self:SetHeight(166)
+        self.action:SetText("Delete")
+        if operation == "restore" then
+            self.title:SetText("Restore raid plan?")
+            self.action:SetText("Restore")
+            if plan.deletedFrom == "published" then
+                message:SetText(("Restore %s as a new published plan visible to the entire guild?"):format(plan.name))
+            elseif plan.deletedFrom == "drafts" then
+                if not (window.draftWork and window.draftWork[plan.id]) then
+                    self.restoreBase = ns.GuildPlans.DeletedDraftBase(plan)
+                end
+                if self.restoreBase then
+                    message:SetText(("Restore %s as a draft of its published plan? The published lineup will stay unchanged."):format(plan.name))
+                else
+                    message:SetText(("Restore %s as a new guild draft visible to ranks with draft access?"):format(plan.name))
+                end
+            elseif plan.deletedFrom == "history" then
+                message:SetText(("Restore %s to History with its original save date?"):format(plan.name))
+            else
+                message:SetText(("Restore %s to My Plans?"):format(Plans.RestoredName(self.scope, plan)))
+            end
+        elseif self.kind == "deleted" then
+            self.title:SetText("Delete permanently?")
+            message:SetText(("Permanently remove %s from Recently Deleted? This cannot be undone."):format(plan.name))
+        elseif operation == "unpublish" then
+            self.action:SetText("Unpublish")
+            self:SetHeight(148)
             self.title:SetText("Unpublish guild plan?")
             message:SetText(("Move %s out of Published and into Drafts?"):format(plan.name))
         elseif self.kind == "published" then
@@ -436,6 +460,9 @@ local function createDeleteDialog(overlay, window)
         else
             self.title:SetText("Delete raid plan?")
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))
+        end
+        if self.kind ~= "deleted" and operation ~= "unpublish" then
+            message:SetText(message:GetText() .. ("\nYou can recover it for %d days in Recently Deleted."):format(Plans.deletedDays))
         end
         overlay:ShowPanel(self)
     end
@@ -452,12 +479,32 @@ local function createDeleteDialog(overlay, window)
     function panel:Submit()
         local scope, plan = self.scope, self.plan
         if window.scope ~= scope then overlay:Hide() return end
-        if self.kind == "published" then
-            local action = self.unpublish and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
+        if self.kind == "deleted" then
+            if not window:HasDeletedPlan(plan) then
+                UIErrorsFrame:AddMessage("This deleted plan is no longer available.", 1, 0.35, 0.28)
+                window:Refresh()
+            elseif self.operation == "restore" then
+                local kind = plan.deletedFrom
+                local restored, problem
+                if kind == "drafts" or kind == "published" then
+                    restored, problem = ns.GuildPlans.RestoreDeleted(window.database, scope, plan, self.restoreBase)
+                else
+                    restored = Plans.RestoreDeleted(scope, plan)
+                end
+                if restored then
+                    window:OpenLibraryPlan(kind, restored)
+                    return
+                end
+                UIErrorsFrame:AddMessage(problem or "This plan could not be restored.", 1, 0.35, 0.28)
+            elseif Plans.ForgetDeleted(scope, plan) and window.history == plan then
+                window:SelectPlan(scope.active)
+            end
+        elseif self.kind == "published" then
+            local action = self.operation == "unpublish" and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
             local removed, problem = action(plan.id, plan)
             if not removed then
                 UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
-            elseif self.unpublish then
+            elseif self.operation == "unpublish" then
                 if self.fromLibrary then
                     window.dialogs.library:Open("drafts")
                 else

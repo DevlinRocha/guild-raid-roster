@@ -6,8 +6,24 @@ local function scopeTemplate()
     return { order = {}, plans = {}, people = {} }
 end
 
+Plans.deletedDays = 30
+local retention = Plans.deletedDays * 24 * 60 * 60
+
+function Plans.RecentlyDeleted(scope)
+    local deleted = scope.deleted or {}
+    local cutoff = time() - retention
+    for index = #deleted, 1, -1 do
+        if deleted[index].deletedAt <= cutoff then table.remove(deleted, index) end
+    end
+    return deleted
+end
+
 function Plans.Initialize(saved)
-    return saved or { version = 1, nextId = 1, scopes = {}, window = {} }
+    local database = saved or { version = 1, nextId = 1, scopes = {}, window = {} }
+    for _, scope in pairs(database.scopes) do
+        if scope.deleted then Plans.RecentlyDeleted(scope) end
+    end
+    return database
 end
 
 function Plans.GetScope(database, key, fallback)
@@ -303,28 +319,96 @@ function Plans.ValidateSnapshot(source)
     return snapshot
 end
 
+local function formatDate(timestamp, short)
+    return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", timestamp)
+end
+
 function Plans.HistoryDate(record, short)
-    return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", record.savedAt)
+    return formatDate(record.savedAt, short)
+end
+
+function Plans.DeletedDate(plan, short)
+    return formatDate(plan.deletedAt, short)
+end
+
+function Plans.ExpiresDate(plan)
+    return formatDate(plan.deletedAt + retention, true)
+end
+
+function Plans.KeepDeleted(scope, kind, plan)
+    local deleted = Plans.RecentlyDeleted(scope)
+    plan.deletedFrom, plan.deletedAt = kind, time()
+    deleted[#deleted + 1] = plan
+    scope.deleted = deleted
+end
+
+function Plans.DeletedIndex(scope, plan)
+    if not plan.deletedAt or plan.deletedAt <= time() - retention then return end
+    for index, entry in ipairs(scope.deleted or {}) do
+        if entry == plan then return index end
+    end
+end
+
+function Plans.ForgetDeleted(scope, plan)
+    local index = Plans.DeletedIndex(scope, plan)
+    if not index then return end
+    table.remove(scope.deleted, index)
+    return true
+end
+
+function Plans.RestoredName(scope, plan)
+    for _, current in pairs(scope.plans) do
+        if current.name:lower() == plan.name:lower() then return Plans.CopyName(plan.name, scope.plans) end
+    end
+    return plan.name
+end
+
+function Plans.RestoreDeleted(scope, plan)
+    local kind = plan.deletedFrom
+    if kind ~= "plans" and kind ~= "history" then return end
+    if kind == "plans" and scope.plans[plan.id] then return end
+    if not Plans.ForgetDeleted(scope, plan) then return end
+    plan.deletedFrom, plan.deletedAt = nil, nil
+    if kind == "history" then
+        local history = scope.history
+        local index = #history + 1
+        while index > 1 and history[index - 1].savedAt > plan.savedAt do index = index - 1 end
+        table.insert(history, index, plan)
+    else
+        plan.name = Plans.RestoredName(scope, plan)
+        scope.plans[plan.id] = plan
+        scope.order[#scope.order + 1] = plan.id
+    end
+    return plan
 end
 
 function Plans.DeleteHistory(scope, record)
     for index, saved in ipairs(scope.history or {}) do
         if saved == record then
             table.remove(scope.history, index)
+            Plans.KeepDeleted(scope, "history", record)
+            return true
+        end
+    end
+end
+
+-- Moving a plan into the guild library also removes it from My Plans.
+function Plans.RemovePersonal(scope, plan)
+    if scope.plans[plan.id] ~= plan then return end
+    for index, id in ipairs(scope.order) do
+        if id == plan.id then
+            table.remove(scope.order, index)
+            scope.plans[id] = nil
+            if scope.active == id then scope.active = scope.order[index] or scope.order[index - 1] end
             return true
         end
     end
 end
 
 function Plans.Delete(scope, plan)
-    for index, id in ipairs(scope.order) do
-        if id == plan.id then
-            table.remove(scope.order, index)
-            scope.plans[id] = nil
-            if scope.active == id then scope.active = scope.order[index] or scope.order[index - 1] end
-            return
-        end
-    end
+    if not Plans.RemovePersonal(scope, plan) then return end
+    Plans.KeepDeleted(scope, "plans", plan)
+    return true
 end
 
 function Plans.SavePerson(scope, member, plan)

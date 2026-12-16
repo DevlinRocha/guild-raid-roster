@@ -24,6 +24,12 @@ Plans save automatically to WoW's account-wide SavedVariables and are filed by g
 - Right-click a row in the raid plan browser to access its Options actions. Draft editors can delete drafts. Members with Publish permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
 - The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
 
+## Recently Deleted
+
+**Raid plans → Recently Deleted** keeps plans and history entries you delete on this account for 30 days, grouped by guild. Click a row to preview the lineup. Right-click it or use **Options** while previewing to restore it or delete it permanently.
+
+Personal plans return to **My Plans**. If the name is taken, the restored plan gets a copy suffix. History entries keep their original save date. Restoring a guild draft requires **Edit drafts**, and restoring a published plan requires **Publish**. A deleted draft rejoins its original published plan when that version is unchanged and no newer work exists. Otherwise, it returns as a separate draft. Restoring a publication creates a separate published plan to protect any ongoing revisions. Moving, publishing, and unpublishing plans do not add entries to Recently Deleted.
+
 ## Split teams
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.

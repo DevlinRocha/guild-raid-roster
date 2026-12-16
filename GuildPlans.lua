@@ -1,5 +1,5 @@
 local _, ns = ...
-local GuildPlans = {}
+local GuildPlans = { writePermission = { drafts = "edit", published = "publish" } }
 ns.GuildPlans = GuildPlans
 
 local prefix, chunkSize, maxChunks = "GuildRaidRoster1", 220, 160
@@ -293,7 +293,7 @@ local function storeRecord(kind, record, personalPlan, restoredDraft)
         book.drafts[id] = nil
     end
     if restoredDraft and newer(restoredDraft, book.drafts[id], true) then book.drafts[id] = restoredDraft end
-    if personalPlan then ns.Plans.Delete(context.scope, personalPlan) end
+    if personalPlan then ns.Plans.RemovePersonal(context.scope, personalPlan) end
     changed()
 end
 
@@ -307,7 +307,7 @@ end
 
 local function storePlan(kind, id, plan, base, personalPlan)
     local isDraft = kind == "drafts"
-    local action = isDraft and "edit" or "publish"
+    local action = GuildPlans.writePermission[kind]
     if not GuildPlans.IsReady() or not GuildPlans.Can(action) then return nil, "Your rank lacks permission for this guild plan action." end
 
     local book = context.book
@@ -354,7 +354,7 @@ local function planId(database, base)
 end
 
 function GuildPlans.MovePersonal(database, scope, plan, kind)
-    local action = kind == "drafts" and "edit" or "publish"
+    local action = GuildPlans.writePermission[kind]
     if not GuildPlans.IsReady() or not GuildPlans.Can(action) then
         return nil, "Your rank lacks permission for this guild plan action."
     end
@@ -390,7 +390,12 @@ function GuildPlans.DeleteDraft(id, plan)
     local draft = GuildPlans.Get("drafts", id)
     if not draft then return nil, "This guild draft is no longer available." end
     if draft.plan ~= plan then return nil, "The draft changed. Review the latest version before deleting it." end
-    return storePlan("drafts", id, nil, draft)
+    local removed, problem = storePlan("drafts", id, nil, draft)
+    if removed then
+        if removed.basePublication then plan.deletedRevision = removed end
+        ns.Plans.KeepDeleted(context.scope, "drafts", plan)
+    end
+    return removed, problem
 end
 
 function GuildPlans.Publish(id)
@@ -446,7 +451,37 @@ local function withdrawPublished(id, plan, unpublish)
 end
 
 function GuildPlans.DeletePublished(id, plan)
-    return withdrawPublished(id, plan, false)
+    local removed, problem = withdrawPublished(id, plan, false)
+    if removed then ns.Plans.KeepDeleted(context.scope, "published", plan) end
+    return removed, problem
+end
+
+-- Reconnect a deleted revision only while both sides of its original link are unchanged.
+function GuildPlans.DeletedDraftBase(plan)
+    if plan.deletedFrom ~= "drafts" or not plan.deletedRevision or not GuildPlans.Can("edit") then return end
+    local published = GuildPlans.Get("published", plan.id)
+    if not published or published.version ~= plan.deletedRevision.basePublication then return end
+    local draft = cachedDraft(plan.id)
+    if draft and draft.deleted and sameSnapshot(draft, plan.deletedRevision) then return draft end
+end
+
+function GuildPlans.RestoreDeleted(database, scope, plan, base)
+    local kind = plan.deletedFrom
+    if not GuildPlans.IsReady() or context.scope ~= scope or not ns.Plans.DeletedIndex(scope, plan)
+        or not GuildPlans.writePermission[kind] then
+        return nil, "This deleted guild plan is no longer available."
+    end
+    if not GuildPlans.Can(GuildPlans.writePermission[kind]) then
+        return nil, "Your rank lacks permission to restore this guild plan."
+    end
+    if base and GuildPlans.DeletedDraftBase(plan) ~= base then
+        return nil, "The guild plan changed. Review it before restoring this draft."
+    end
+    -- A separate publication never retires a draft that someone else is working on.
+    local record, problem = storePlan(kind, planId(database, base), ns.Plans.Snapshot(scope, plan), base)
+    if not record then return nil, problem end
+    ns.Plans.ForgetDeleted(scope, plan)
+    return record.plan
 end
 
 function GuildPlans.Unpublish(id, plan)

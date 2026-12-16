@@ -18,7 +18,18 @@ function Window:CanEditPlan()
 end
 
 function Window:PlanLibraryView()
+    if self.history and self.history.deletedAt then return "deleted" end
     return self.sharedKind or (self.guildDraft and "drafts") or (self.history and "history") or "plans"
+end
+
+function Window:CanViewDeleted(plan)
+    if plan.deletedFrom == "drafts" then return GuildPlans.IsReady() and GuildPlans.Can("view") end
+    if plan.deletedFrom == "published" then return GuildPlans.IsReady() end
+    return plan.deletedFrom == "plans" or plan.deletedFrom == "history"
+end
+
+function Window:HasDeletedPlan(plan)
+    return self.scope and self:CanViewDeleted(plan) and Plans.DeletedIndex(self.scope, plan) ~= nil
 end
 
 function Window:ViewGuildPlan(kind, id)
@@ -41,7 +52,9 @@ function Window:RefreshGuildPlans()
     local lostSharedPlan = self.sharedKind and not GuildPlans.Get(self.sharedKind, self.sharedId)
     if lostEdit then self.guildDraft = nil end
     local library = self.dialogs.library
-    if not library:IsShown() and (lostEdit or lostSharedPlan) then
+    local dialog = self.dialogs.delete
+    local lostDeleted = dialog and dialog:IsShown() and dialog.kind == "deleted" and not self:HasDeletedPlan(dialog.plan)
+    if not library:IsShown() and (lostEdit or lostSharedPlan or lostDeleted) then
         self.dialogs.overlay:Hide()
     end
     self:Refresh()
@@ -140,6 +153,7 @@ end
 
 function Window:Refresh(reset)
     local previous = self.plan
+    if self.history and self.history.deletedAt and not self:HasDeletedPlan(self.history) then self.history = nil end
     if self.sharedId then
         local record = GuildPlans.Get(self.sharedKind, self.sharedId)
         if not record then
@@ -180,6 +194,8 @@ function Window:Refresh(reset)
         label = (self.sharedKind == "drafts" and "Guild draft · " or "Published · ") .. label
     elseif self.guildDraft then
         label = "Editing guild plan · " .. label
+    elseif history and history.deletedAt then
+        label = ("Deleted · %s · %s"):format(Plans.DeletedDate(history, true), label)
     elseif history then
         label = ("History · %s · %s"):format(Plans.HistoryDate(history, true), label)
     end
@@ -515,8 +531,9 @@ local function createGhost(frame, window)
 end
 
 function Window:OpenLibraryPlan(kind, plan)
+    if kind == "deleted" and not self:HasDeletedPlan(plan) then return end
     self.dialogs.overlay:Hide()
-    if kind == "history" then
+    if kind == "history" or kind == "deleted" then
         self:ViewHistory(plan)
     elseif kind == "plans" then
         self:SelectPlan(plan.id)
@@ -537,7 +554,7 @@ local function guildActionProblem(permission)
 end
 
 function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
-    if not plan then return end
+    if not plan or (kind == "deleted" and not self:HasDeletedPlan(plan)) then return end
     local scope = self.scope
     local fromLibrary = menuType == "context"
     local shared = kind == "drafts" or kind == "published"
@@ -564,6 +581,8 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             if shared then
                 local record = GuildPlans.Get(kind, plan.id)
                 if not record or record.plan ~= plan then return end
+            elseif kind == "deleted" and not self:HasDeletedPlan(plan) then
+                return
             elseif kind == "plans" and scope.plans[plan.id] ~= plan then
                 return
             end
@@ -577,6 +596,19 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     end
     local function activateRow()
         if fromLibrary then self:OpenLibraryPlan(kind, plan) end
+    end
+
+    if kind == "deleted" then
+        local permission = GuildPlans.writePermission[plan.deletedFrom]
+        button("Preview", activateRow, { onlyIn = "context" })
+        button("Restore to " .. ns.planTabLabels[plan.deletedFrom], function()
+            self.dialogs.delete:Open(plan, kind, fromLibrary, "restore")
+        end, { permission = permission })
+        root:CreateDivider()
+        button("Delete permanently", function()
+            self.dialogs.delete:Open(plan, kind, fromLibrary)
+        end, { destructive = true })
+        return
     end
 
     button("Open", activateRow, { onlyIn = "context" })
@@ -593,7 +625,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             end, { permission = "publish" })
         else
             button("Unpublish", function()
-                self.dialogs.delete:Open(plan, kind, fromLibrary, true)
+                self.dialogs.delete:Open(plan, kind, fromLibrary, "unpublish")
             end, { permission = "publish" })
         end
     elseif kind == "working" then
@@ -642,11 +674,11 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     button("Copy as text", function()
         self.dialogs.export:Open(Plans.Export(kind == "working" and self:PlanScope() or scope, plan))
     end)
-    local deleteLabel, deletePermission
+    local deleteLabel
     if kind == "drafts" then
-        deleteLabel, deletePermission = "Delete guild draft", "edit"
+        deleteLabel = "Delete guild draft"
     elseif kind == "published" then
-        deleteLabel, deletePermission = "Delete published plan", "publish"
+        deleteLabel = "Delete published plan"
     elseif kind == "plans" then
         deleteLabel = "Delete raid plan"
     elseif kind == "history" then
@@ -656,7 +688,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         root:CreateDivider()
         button(deleteLabel, function()
             self.dialogs.delete:Open(plan, kind, fromLibrary)
-        end, { destructive = true, permission = deletePermission })
+        end, { destructive = true, permission = GuildPlans.writePermission[kind] })
     end
 end
 
@@ -696,8 +728,13 @@ local function createToolbar(frame, window)
     W.TooltipOn(window.selector, function(owner)
         local plan = window.plan
         local tip = W.Tooltip(owner, plan and plan.name or "Raid plans")
-        if window.history then tip:AddLine("Saved " .. Plans.HistoryDate(plan), 0.65, 0.69, 0.74) end
-        tip:AddLine("Browse plans and history", 0.92, 0.87, 0.76)
+        if plan and plan.deletedAt then
+            tip:AddLine("Deleted " .. Plans.DeletedDate(plan), 0.65, 0.69, 0.74)
+            tip:AddLine("Use Options to restore this plan.", 0.92, 0.87, 0.76)
+        elseif window.history then
+            tip:AddLine("Saved " .. Plans.HistoryDate(plan), 0.65, 0.69, 0.74)
+        end
+        tip:AddLine("Browse raid plans", 0.92, 0.87, 0.76)
         tip:Show()
     end)
 
