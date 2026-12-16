@@ -427,11 +427,19 @@ local function createDeleteDialog(overlay, window)
     message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
-    function panel:Open(plan, kind, fromLibrary)
+    function panel:Open(plan, kind, fromLibrary, unpublish)
         self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
         self.kind = kind or (plan.savedAt and "history" or "plans")
-        self:SetHeight(self.kind == "drafts" and 148 or 128)
-        if self.kind == "drafts" then
+        self.unpublish = unpublish
+        self.action:SetText(unpublish and "Unpublish" or "Delete")
+        self:SetHeight((self.kind == "drafts" or self.kind == "published") and 148 or 128)
+        if unpublish then
+            self.title:SetText("Unpublish guild plan?")
+            message:SetText(("Move %s out of Published and into Drafts?"):format(plan.name))
+        elseif self.kind == "published" then
+            self.title:SetText("Delete published guild plan?")
+            message:SetText(("Delete the published version of %s for the guild?"):format(plan.name))
+        elseif self.kind == "drafts" then
             self.title:SetText("Delete guild draft?")
             message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
         elseif self.kind == "history" then
@@ -456,7 +464,20 @@ local function createDeleteDialog(overlay, window)
     function panel:Submit()
         local scope, plan = self.scope, self.plan
         if window.scope ~= scope then overlay:Hide() return end
-        if self.kind == "drafts" then
+        if self.kind == "published" then
+            local action = self.unpublish and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
+            local removed, problem = action(plan.id, plan)
+            if not removed then
+                UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+            elseif self.unpublish then
+                if self.fromLibrary then
+                    window.dialogs.library:Open("drafts")
+                else
+                    window:ViewGuildPlan("drafts", plan.id)
+                end
+                return
+            end
+        elseif self.kind == "drafts" then
             local deleted, problem = ns.GuildPlans.DeleteDraft(plan.id, plan)
             if not deleted then UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28) end
         elseif self.kind == "history" then

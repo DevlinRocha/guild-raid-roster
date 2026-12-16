@@ -38,10 +38,10 @@ function Window:RefreshGuildPlans()
     end
     local editing = self.guildDraft
     local lostEdit = editing and (not canEdit or (editing.base and self.draftWork[editing.base.id] ~= editing))
-    local lostDraft = self.sharedKind == "drafts" and not GuildPlans.Get("drafts", self.sharedId)
+    local lostSharedPlan = self.sharedKind and not GuildPlans.Get(self.sharedKind, self.sharedId)
     if lostEdit then self.guildDraft = nil end
     local library = self.dialogs.library
-    if not library:IsShown() and (lostEdit or lostDraft) then
+    if not library:IsShown() and (lostEdit or lostSharedPlan) then
         self.dialogs.overlay:Hide()
     end
     self:Refresh()
@@ -152,9 +152,10 @@ function Window:Refresh(reset)
     local previous = self.plan
     if self.sharedId then
         local record = GuildPlans.Get(self.sharedKind, self.sharedId)
-        if not record and self.sharedKind == "drafts" then
-            record = GuildPlans.Get("published", self.sharedId)
-            if record then self.sharedKind = "published" end
+        if not record then
+            local otherTab = self.sharedKind == "drafts" and "published" or "drafts"
+            record = GuildPlans.Get(otherTab, self.sharedId)
+            if record then self.sharedKind = otherTab end
         end
         self.history = record and record.plan
         if not record then self.sharedKind, self.sharedId = nil, nil end
@@ -524,6 +525,115 @@ local function createGhost(frame, window)
     return ghost
 end
 
+function Window:OpenLibraryPlan(kind, plan)
+    self.dialogs.overlay:Hide()
+    if kind == "history" then
+        self:ViewHistory(plan)
+    elseif kind == "plans" then
+        self:SelectPlan(plan.id)
+    else
+        self:ViewGuildPlan(kind, plan.id)
+    end
+end
+
+function Window:PopulatePlanMenu(root, plan, kind, rowCurrent)
+    if not plan then return end
+    local scope = self.scope
+    local shared = kind == "drafts" or kind == "published"
+    local canEdit, canPublish = GuildPlans.Can("edit"), GuildPlans.Can("publish")
+    local function whenCurrent(action)
+        return function()
+            if self.scope ~= scope then return end
+            if rowCurrent then
+                if not rowCurrent() then return end
+            elseif self.plan ~= plan then
+                return
+            end
+            if shared then
+                local record = GuildPlans.Get(kind, plan.id)
+                if not record or record.plan ~= plan then return end
+            elseif kind == "plans" and scope.plans[plan.id] ~= plan then
+                return
+            end
+            action()
+        end
+    end
+    local function button(text, action)
+        root:CreateButton(text, whenCurrent(action))
+    end
+    local function activateRow()
+        if rowCurrent then self:OpenLibraryPlan(kind, plan) end
+    end
+
+    if kind ~= "working" then
+        button("Open", function() self:OpenLibraryPlan(kind, plan) end)
+    end
+    if shared then
+        if canEdit then
+            local label = GuildPlans.Get("drafts", plan.id) and "Edit guild draft" or "Edit guild plan"
+            button(label, function()
+                activateRow()
+                self:EditGuildDraft(plan.id)
+            end)
+        end
+        if kind == "drafts" and canPublish then
+            button("Publish to guild", function()
+                activateRow()
+                self:PublishGuildPlan()
+            end)
+        elseif kind == "published" and canPublish then
+            button("Unpublish", function() self.dialogs.delete:Open(plan, kind, rowCurrent ~= nil, true) end)
+        end
+    elseif kind == "working" then
+        button("Edit plan", function() self.dialogs.plan:Open(plan) end)
+        if canPublish then button("Publish to guild", function() self:PublishGuildPlan() end) end
+        button("Save draft", function() self:SaveGuildDraft() end)
+    elseif kind == "plans" then
+        button("Edit plan", function()
+            activateRow()
+            self.dialogs.plan:Open(plan)
+        end)
+        button("Duplicate plan", function()
+            activateRow()
+            Plans.Duplicate(self.database, scope, plan)
+            self:Refresh()
+        end)
+        root:CreateDivider()
+        button("Save to history", function()
+            Plans.SaveHistory(self.database, scope, plan, time())
+            self.dialogs.library:Open("history")
+        end)
+        if canEdit then
+            button("Move to Drafts", function()
+                activateRow()
+                self:MovePersonalPlan("drafts")
+            end)
+        end
+        if canPublish then
+            button("Publish to guild", function()
+                activateRow()
+                self:MovePersonalPlan("published")
+            end)
+        end
+    end
+
+    button("Copy as text", function()
+        self.dialogs.export:Open(Plans.Export(kind == "working" and self:PlanScope() or scope, plan))
+    end)
+    local deleteLabel = ({ plans = "Delete raid plan", history = "Delete history entry" })[kind]
+    if kind == "drafts" and canEdit then
+        deleteLabel = "Delete guild draft"
+    elseif kind == "published" and canPublish then
+        deleteLabel = "Delete published plan"
+    end
+    if deleteLabel then
+        root:CreateDivider()
+        root:CreateRedHighlightButton(deleteLabel, whenCurrent(function()
+            self.dialogs.delete:Open(plan, kind, rowCurrent ~= nil)
+        end))
+    end
+end
+
 local function createToolbar(frame, window)
     local dragBar = CreateFrame("Frame", nil, frame)
     dragBar:SetPoint("TOPLEFT", 6, 2)
@@ -567,58 +677,9 @@ local function createToolbar(frame, window)
 
     window.manage = W.CompactDropdown(toolbar, optionWidth, "Options")
     window.manage:SetupMenu(function(_, root)
-        local plan, scope, history = window.plan, window.scope, window.history
-        if not plan then return end
+        local kind = window.sharedKind or (window.guildDraft and "working") or window:PlanLibraryView()
         root:SetMinimumWidth(156)
-        local function whenCurrent(action)
-            return function()
-                if window.scope == scope and window.plan == plan then action() end
-            end
-        end
-        if window.sharedKind then
-            local id = window.sharedId
-            if GuildPlans.Can("edit") then
-                local label = GuildPlans.Get("drafts", id) and "Edit guild draft" or "Edit guild plan"
-                root:CreateButton(label, whenCurrent(function() window:EditGuildDraft(id) end))
-            end
-            if window.sharedKind == "drafts" and GuildPlans.Can("publish") then
-                root:CreateButton("Publish to guild", whenCurrent(function() window:PublishGuildPlan() end))
-            end
-            root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(scope, plan)) end))
-            return
-        end
-        if window.guildDraft then
-            root:CreateButton("Edit plan", whenCurrent(function() window.dialogs.plan:Open(plan) end))
-            if GuildPlans.Can("publish") then
-                root:CreateButton("Publish to guild", whenCurrent(function() window:PublishGuildPlan() end))
-            end
-            root:CreateButton("Save draft", whenCurrent(function() window:SaveGuildDraft() end))
-            root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(window:PlanScope(), plan)) end))
-            return
-        end
-        if not history then
-            root:CreateButton("Edit plan", whenCurrent(function() window.dialogs.plan:Open(plan) end))
-            root:CreateButton("Duplicate plan", whenCurrent(function()
-                Plans.Duplicate(window.database, scope, plan)
-                window:Refresh()
-            end))
-            root:CreateDivider()
-            root:CreateButton("Save to history", whenCurrent(function()
-                Plans.SaveHistory(window.database, scope, plan, time())
-                window.dialogs.library:Open(true)
-            end))
-            if GuildPlans.Can("edit") then
-                root:CreateButton("Move to Drafts", whenCurrent(function() window:MovePersonalPlan("drafts") end))
-            end
-            if GuildPlans.Can("publish") then
-                root:CreateButton("Publish to guild", whenCurrent(function() window:MovePersonalPlan("published") end))
-            end
-        end
-        root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(scope, plan)) end))
-        root:CreateDivider()
-        root:CreateRedHighlightButton(history and "Delete history entry" or "Delete plan", whenCurrent(function()
-            window.dialogs.delete:Open(plan)
-        end))
+        window:PopulatePlanMenu(root, window.plan, kind)
     end)
     window.manage:SetHeight(controlHeight)
     window.manage:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)

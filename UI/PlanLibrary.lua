@@ -60,17 +60,6 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("BOTTOMLEFT", 14, 17)
 
-    local function openPlan(view, plan)
-        overlay:Hide()
-        if view == "history" then
-            window:ViewHistory(plan)
-        elseif view == "plans" then
-            window:SelectPlan(plan.id)
-        else
-            window:ViewGuildPlan(view, plan.id)
-        end
-    end
-
     local list = W.ScrollList(surface, W.listInset, 27, function(parent, rowWidth, rowHeight)
         local row = CreateFrame("Button", nil, parent)
         row:SetSize(rowWidth, rowHeight)
@@ -92,34 +81,16 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             local plan, view, scope = self.plan, panel.view, panel.scope
             if not plan or window.scope ~= scope then return end
             if button ~= "RightButton" then
-                openPlan(view, plan)
+                window:OpenLibraryPlan(view, plan)
                 return
             end
 
             local function current()
-                return panel:IsShown() and window.scope == scope and panel.view == view and self.plan == plan
+                return panel:IsShown() and self:IsShown() and window.scope == scope and panel.view == view and self.plan == plan
             end
             W.HideTooltip(self)
             W.Menu(self, function(root)
-                root:CreateButton("Open", function()
-                    if current() then openPlan(view, plan) end
-                end)
-                local label
-                if view == "plans" then
-                    label = "Delete raid plan"
-                elseif view == "history" then
-                    label = "Delete history entry"
-                elseif view == "drafts" and GuildPlans.Can("edit") then
-                    label = "Delete guild draft"
-                end
-                if label then
-                    root:CreateDivider()
-                    root:CreateRedHighlightButton(label, function()
-                        if current() and (view ~= "drafts" or GuildPlans.Can("edit")) then
-                            window.dialogs.delete:Open(plan, view, true)
-                        end
-                    end)
-                end
+                window:PopulatePlanMenu(root, plan, view, current)
             end)
         end)
         return row

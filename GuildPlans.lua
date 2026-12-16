@@ -93,11 +93,14 @@ function GuildPlans.GetPolicy()
     return policy and policy.leader == context.leader and policy.ranks or {}
 end
 
-local function allowedToSend(kind, channel, target)
+local function allowedToSend(kind, channel, target, privateDraft)
     if not GuildPlans.IsReady() then return false end
     if channel == "WHISPER" and not memberFor(target) then return false end
     if kind == "L" then return GuildPlans.CanManage() end
-    if kind == "P" then return permits(context.self, "publish") end
+    if kind == "P" then
+        return permits(context.self, "publish")
+            and (not privateDraft or (channel == "WHISPER" and permits(memberFor(target), "view")))
+    end
     if kind == "D" then
         return channel == "WHISPER" and permits(context.self, "edit") and permits(memberFor(target), "view")
     end
@@ -106,7 +109,7 @@ end
 
 local function pump()
     local packet = outgoing[1]
-    while packet and (not context or packet.key ~= context.key or not allowedToSend(packet.kind, packet.channel, packet.target)) do
+    while packet and (not context or packet.key ~= context.key or not allowedToSend(packet.kind, packet.channel, packet.target, packet.privateDraft)) do
         table.remove(outgoing, 1)
         packet = outgoing[1]
     end
@@ -122,10 +125,12 @@ local function pump()
     C_Timer.After(isThrottled and 1 or 0.15, pump)
 end
 
-local function enqueue(kind, parts, channel, target)
-    if not allowedToSend(kind, channel, target) then return end
+local function enqueue(kind, parts, channel, target, privateDraft)
+    if not allowedToSend(kind, channel, target, privateDraft) then return end
     for _, part in ipairs(parts) do
-        outgoing[#outgoing + 1] = { key = context.key, kind = kind, text = part, channel = channel, target = target }
+        outgoing[#outgoing + 1] = {
+            key = context.key, kind = kind, text = part, channel = channel, target = target, privateDraft = privateDraft,
+        }
     end
     if not scheduled then
         scheduled = true
@@ -133,9 +138,9 @@ local function enqueue(kind, parts, channel, target)
     end
 end
 
-local function encode(kind, value)
+local function encode(kind, value, draft)
     local ok, data = pcall(function()
-        return C_EncodingUtil.EncodeBase64(C_EncodingUtil.SerializeCBOR({ guild = context.key, value = value }))
+        return C_EncodingUtil.EncodeBase64(C_EncodingUtil.SerializeCBOR({ guild = context.key, value = value, draft = draft }))
     end)
     if not ok or not data or #data > chunkSize * maxChunks then return end
     sequence = sequence + 1
@@ -147,10 +152,10 @@ local function encode(kind, value)
     return parts
 end
 
-local function send(kind, data, channel, target)
-    if not allowedToSend(kind, channel, target) then return end
-    local parts = encode(kind, data)
-    if parts then enqueue(kind, parts, channel, target) end
+local function send(kind, data, channel, target, draft)
+    if not allowedToSend(kind, channel, target, draft ~= nil) then return end
+    local parts = encode(kind, data, draft)
+    if parts then enqueue(kind, parts, channel, target, draft ~= nil) end
 end
 
 function GuildPlans.RequestSync()
@@ -208,10 +213,16 @@ local function validRecord(record, isDraft)
             clean.deleted = true
             return clean
         end
-    elseif record.draftGeneration ~= nil then
-        if not integer(record.draftGeneration, 0, 1e9) then return end
+    else
+        if record.draftGeneration ~= nil and not integer(record.draftGeneration, 0, 1e9) then return end
         clean.draftGeneration = record.draftGeneration
+        if record.deleted == true then
+            clean.deleted = true
+            clean.unpublished = record.unpublished == true or nil
+            return clean
+        end
     end
+    if isDraft and record.unpublished == true then clean.unpublished = true end
     local plan = ns.Plans.ValidateSnapshot(record.plan)
     if not plan then return end
     plan.id, plan.savedAt = record.id, record.updated
@@ -224,8 +235,9 @@ local function newer(record, previous, isDraft)
     local generation = isDraft and (record.generation or 0) or (record.draftGeneration or -1)
     local previousGeneration = isDraft and (previous.generation or 0) or (previous.draftGeneration or -1)
     if generation ~= previousGeneration then return generation > previousGeneration end
-    -- A deleted draft wins over concurrent edits from the same generation.
+    -- Retire stale snapshots and prefer work already saved over a restored draft.
     if record.deleted ~= previous.deleted then return record.deleted == true end
+    if isDraft and record.unpublished ~= previous.unpublished then return not record.unpublished end
     return record.version > previous.version or (record.version == previous.version and record.writer > previous.writer)
 end
 
@@ -266,11 +278,21 @@ local function retiredDraft(draft, published)
     return published and published.draftGeneration and (draft.generation or 0) <= published.draftGeneration
 end
 
-local function storeRecord(kind, record, personalPlan)
+local function matchesWithdrawal(draft, published)
+    return draft and draft.unpublished and published and published.unpublished
+        and draft.basePublication == published.version and draft.writer == published.writer
+end
+
+local function storeRecord(kind, record, personalPlan, restoredDraft)
     local book, id = context.book, record.id
-    book[kind][id] = record
     local draft = book.drafts[id]
-    if kind == "published" and draft and retiredDraft(draft, record) then book.drafts[id] = nil end
+    local legacyDuplicate = kind == "published" and record.deleted and draft and not cachedDraft(id)
+    book[kind][id] = record
+    if kind == "published" and draft and (legacyDuplicate or retiredDraft(draft, record)
+        or (draft.unpublished and not matchesWithdrawal(draft, record))) then
+        book.drafts[id] = nil
+    end
+    if restoredDraft and newer(restoredDraft, book.drafts[id], true) then book.drafts[id] = restoredDraft end
     if personalPlan then ns.Plans.Delete(context.scope, personalPlan) end
     changed()
 end
@@ -371,6 +393,53 @@ function GuildPlans.PublishWorking(database, scope, plan, base)
     return storePlan("published", planId(database, base), ns.Plans.Snapshot(scope, plan), base)
 end
 
+local function withdrawPublished(id, plan, unpublish)
+    if not GuildPlans.Can("publish") then return nil, "Your guild rank cannot manage published plans." end
+    local published = GuildPlans.Get("published", id)
+    if not published then return nil, "This published guild plan is no longer available." end
+    if published.plan ~= plan then return nil, "The published plan changed. Review its latest version first." end
+
+    local priorDraft = context.book.drafts[id]
+    local generation = published.draftGeneration
+    if priorDraft and not cachedDraft(id) then generation = priorDraft.generation or 0 end
+    local removal = validRecord({
+        id = id, version = published.version + 1, writer = normalizeName(context.self.fullName),
+        updated = time(), draftGeneration = generation, deleted = true, unpublished = unpublish,
+    }, false)
+    local publicParts = removal and encode("P", removal)
+    if not publicParts then return nil, "The published plan removal could not be shared." end
+
+    local draft, draftParts
+    if unpublish and not GuildPlans.Get("drafts", id) then
+        draft = validRecord({
+            id = id, version = 1, writer = removal.writer, updated = removal.updated,
+            generation = workingDraftGeneration(id), basePublication = removal.version,
+            unpublished = true, plan = plan,
+        }, true)
+        draftParts = draft and encode("P", removal, draft)
+        if not draftParts then return nil, "The restored guild draft could not be shared." end
+    end
+
+    enqueue("P", publicParts, "GUILD")
+    if draftParts then
+        for _, member in pairs(context.members) do
+            if member ~= context.self and member.online and permits(member, "view") then
+                enqueue("P", draftParts, "WHISPER", member.fullName, true)
+            end
+        end
+    end
+    storeRecord("published", removal, nil, draft)
+    return removal
+end
+
+function GuildPlans.DeletePublished(id, plan)
+    return withdrawPublished(id, plan, false)
+end
+
+function GuildPlans.Unpublish(id, plan)
+    return withdrawPublished(id, plan, true)
+end
+
 local function respond(member)
     if member == context.self then return end
     local name = normalizeName(member.fullName)
@@ -382,7 +451,10 @@ local function respond(member)
         send("L", policy, "WHISPER", member.fullName)
     end
     if GuildPlans.Can("publish") then
-        for _, record in pairs(context.book.published) do send("P", record, "WHISPER", member.fullName) end
+        for id, record in pairs(context.book.published) do
+            local draft = permits(member, "view") and cachedDraft(id)
+            send("P", record, "WHISPER", member.fullName, matchesWithdrawal(draft, record) and draft or nil)
+        end
     end
     if GuildPlans.Can("edit") and permits(member, "view") then
         for id, record in pairs(context.book.drafts) do
@@ -429,10 +501,25 @@ local function receive(text, channel, sender)
     else
         local isDraft = kind == "D"
         local record = validRecord(payload.value, isDraft)
-        local list = isDraft and context.book.drafts or context.book.published
-        if not record or (isDraft and retiredDraft(record, context.book.published[record.id])) then return end
-        if newer(record, list[record.id], isDraft) then
-            storeRecord(isDraft and "drafts" or "published", record)
+        if not record then return end
+        local book, id = context.book, record.id
+        if isDraft then
+            local published = book.published[id]
+            if retiredDraft(record, published) or (record.unpublished and not matchesWithdrawal(record, published)) then return end
+            if newer(record, book.drafts[id], true) then storeRecord("drafts", record) end
+        else
+            local previous, draft = book.published[id]
+            if record.unpublished and channel == "WHISPER" and GuildPlans.Can("view") then
+                draft = validRecord(payload.draft, true)
+                if not matchesWithdrawal(draft, record) or draft.id ~= id or draft.deleted or retiredDraft(draft, record) then
+                    draft = nil
+                end
+            end
+            if newer(record, previous, false) then
+                storeRecord("published", record, nil, draft)
+            elseif draft and matchesWithdrawal(draft, previous) and newer(draft, book.drafts[id], true) then
+                storeRecord("drafts", draft)
+            end
         end
     end
 end

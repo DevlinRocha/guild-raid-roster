@@ -19,7 +19,7 @@ Plans save automatically to WoW's account-wide SavedVariables and are filed by g
 - From a personal plan, choose **Options → Move to Drafts** to share it with authorized ranks. With Publish permission, you can choose **Options → Publish to guild** to move it directly to **Published**. Editors can also start from **Drafts → New Guild Plan**.
 - The guild leader opens **Permissions** from the raid plan browser and chooses which ranks can view drafts, edit drafts, and publish. Edit and Publish both include draft access. The leader has all three permissions.
 - **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. To revise a published lineup, open it and choose **Edit guild plan**. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
-- Right-click a row in the raid plan browser to open it or delete it if you have permission. Draft editors can delete guild drafts. Published copies stay available in Published.
+- Right-click a row in the raid plan browser to access its Options actions. Draft editors can delete drafts. Members with Publish permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
 - The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
 
 ## Split teams
