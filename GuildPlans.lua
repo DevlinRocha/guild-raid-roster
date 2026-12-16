@@ -372,6 +372,19 @@ function GuildPlans.SaveDraft(database, scope, plan, base)
     return storePlan("drafts", planId(database, base), ns.Plans.Snapshot(scope, plan), base)
 end
 
+function GuildPlans.DuplicateDraft(database, scope, plan)
+    if not GuildPlans.IsReady() or scope ~= context.scope or not GuildPlans.Can("edit") then
+        return nil, "Your guild rank cannot create drafts."
+    end
+    local plans = {}
+    for _, kind in ipairs({ "drafts", "published" }) do
+        for _, record in ipairs(GuildPlans.List(kind)) do plans[#plans + 1] = record.plan end
+    end
+    local copy = ns.Plans.Snapshot(scope, plan)
+    copy.name = ns.Plans.CopyName(plan.name, plans)
+    return storePlan("drafts", planId(database), copy)
+end
+
 function GuildPlans.DeleteDraft(id, plan)
     if not GuildPlans.Can("edit") then return nil, "Your guild rank cannot delete drafts." end
     local draft = GuildPlans.Get("drafts", id)

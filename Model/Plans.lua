@@ -30,6 +30,7 @@ function Plans.CleanName(text)
     return (text:gsub("[%c|]", ""):match("^%s*(.-)%s*$"))
 end
 
+Plans.maxNameLength = 72
 Plans.raidOptions = {
     { size = 10, maxCount = 4 },
     { size = 20, maxCount = 2 },
@@ -174,31 +175,39 @@ local function copyLayout(source, target, keepOffSpec)
     end
 end
 
-function Plans.Duplicate(database, scope, plan)
-    local name = plan.name .. " (copy)"
-    local suffix = 2
-    while Plans.Validate(scope, name, plan.size, nil, plan.teamSize) do
-        name = ("%s (copy %d)"):format(plan.name, suffix)
-        suffix = suffix + 1
+local function namePrefix(name, limit)
+    if #name <= limit then return name end
+    -- Count UTF-8 characters so a copy suffix fits in the name field.
+    for offset in name:gmatch("()[^\128-\191]") do
+        if limit == 0 then return name:sub(1, offset - 1) end
+        limit = limit - 1
     end
-    local copy = Plans.New(database, scope, name, plan.size, plan.teamSize)
-    copyLayout(plan, copy)
-    return copy
+    return name
+end
+
+function Plans.CopyName(name, plans)
+    local taken = {}
+    for _, plan in pairs(plans) do taken[plan.name:lower()] = true end
+    local number, candidate = 1
+    repeat
+        local suffix = number == 1 and " (copy)" or (" (copy %d)"):format(number)
+        candidate = namePrefix(name, Plans.maxNameLength - #suffix) .. suffix
+        number = number + 1
+    until not taken[candidate:lower()] and candidate:lower() ~= name:lower()
+    return candidate
 end
 
 function Plans.People(scope, plan)
     return plan and plan.people or scope and scope.people
 end
 
-function Plans.Snapshot(scope, plan)
-    local record = { name = plan.name, size = plan.size, slots = {}, bench = {}, groupNames = {}, people = {} }
-    copyLayout(plan, record, true)
-    local people = Plans.People(scope, plan)
+local function copyPeople(plan, people)
+    local profiles = {}
     local function savePlayer(entry)
         local id = entry.id
         local person = people[id]
-        if not person or record.people[id] then return end
-        record.people[id] = {
+        if not person or profiles[id] then return end
+        profiles[id] = {
             id = id, name = person.name, fullName = person.fullName, guid = person.guid,
             class = person.class, level = person.level, guest = person.guest,
             mainSpec = person.mainSpec, mainRole = person.mainRole, offSpec = person.offSpec, offRole = person.offRole,
@@ -206,6 +215,21 @@ function Plans.Snapshot(scope, plan)
     end
     for _, entry in pairs(plan.slots) do savePlayer(entry) end
     for _, entry in ipairs(plan.bench) do savePlayer(entry) end
+    return profiles
+end
+
+function Plans.Duplicate(database, scope, plan)
+    local name = Plans.CopyName(plan.name, scope.plans)
+    local copy = Plans.New(database, scope, name, plan.size, plan.teamSize)
+    copyLayout(plan, copy, plan.savedAt ~= nil)
+    if plan.people then copy.people = copyPeople(plan, plan.people) end
+    return copy
+end
+
+function Plans.Snapshot(scope, plan)
+    local record = { name = plan.name, size = plan.size, slots = {}, bench = {}, groupNames = {} }
+    copyLayout(plan, record, true)
+    record.people = copyPeople(plan, Plans.People(scope, plan))
     return record
 end
 
@@ -303,21 +327,23 @@ function Plans.Delete(scope, plan)
     end
 end
 
-function Plans.SavePerson(scope, member)
-    local person = scope.people[member.id] or { id = member.id }
+function Plans.SavePerson(scope, member, plan)
+    local people = Plans.People(scope, plan)
+    local person = people[member.id] or { id = member.id }
     person.name = member.name
     person.fullName = member.fullName or person.fullName
     person.guid = member.guid or person.guid
     person.class = member.class or person.class
     person.level = member.level or person.level
-    scope.people[person.id] = person
+    people[person.id] = person
     return person
 end
 
-function Plans.NewGuest(database, scope, name, class)
+function Plans.NewGuest(database, scope, name, class, plan)
+    local people = Plans.People(scope, plan)
     local id
-    repeat id = "guest:" .. nextId(database) until not scope.people[id]
-    local guest = Plans.SavePerson(scope, { id = id, name = name, class = class })
+    repeat id = "guest:" .. nextId(database) until not people[id]
+    local guest = Plans.SavePerson(scope, { id = id, name = name, class = class }, plan)
     guest.guest = true
     return guest
 end

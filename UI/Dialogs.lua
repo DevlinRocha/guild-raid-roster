@@ -38,7 +38,7 @@ local function createPlanDialog(overlay, window)
     local panel = createDialog(overlay, width, height, "Save")
 
     fieldLabel(panel, "Plan name", inset, 40)
-    local input = W.Input(panel, width - 2 * inset, 72)
+    local input = W.Input(panel, width - 2 * inset, Plans.maxNameLength)
     input:SetPoint("TOPLEFT", inset, -55)
 
     local sizeLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid size")
@@ -372,9 +372,9 @@ local function createPlayerDialog(overlay, window)
             if not self.draft.class then errorText:SetText("Choose a class.") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
-            person = Plans.NewGuest(window.database, scope, name, self.draft.class)
-        elseif not scope.people[person.id] then
-            person = Plans.SavePerson(scope, person)
+            person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan)
+        elseif not window.planPeople[person.id] then
+            person = Plans.SavePerson(scope, person, window.plan)
         end
         person.mainSpec, person.mainRole = self.draft.mainSpec, self.draft.mainRole
         person.offSpec, person.offRole = self.draft.offSpec, self.draft.offRole

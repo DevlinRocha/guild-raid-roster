@@ -132,8 +132,7 @@ end
 
 function Window:GetPerson(id)
     if self.history and self.positions[id] then return self.planPeople[id] end
-    local scope = self:PlanScope()
-    return scope and scope.people[id] or self.scope and self.scope.people[id] or self.byId[id]
+    return self.planPeople and self.planPeople[id] or self.scope and self.scope.people[id] or self.byId[id]
 end
 
 function Window:FindPlayerName(name)
@@ -233,9 +232,8 @@ function Window:Move(id, list, index)
     local person = self:GetPerson(id)
     if not person or not self:CanEditPlan() then return end
     if Plans.Move(self.plan, id, list, index) then
-        local scope = self:PlanScope()
-        if not scope.people[id] then
-            local saved = Plans.SavePerson(scope, person)
+        if not self.planPeople[id] then
+            local saved = Plans.SavePerson(self:PlanScope(), person, self.plan)
             saved.mainSpec, saved.mainRole = person.mainSpec, person.mainRole
             saved.offSpec, saved.offRole = person.offSpec, person.offRole
         end
@@ -593,11 +591,27 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             activateRow()
             self.dialogs.plan:Open(plan)
         end)
-        button("Duplicate plan", function()
-            activateRow()
-            Plans.Duplicate(self.database, scope, plan)
-            self:Refresh()
-        end)
+    end
+
+    if kind ~= "working" then
+        local duplicate = root:CreateButton("Duplicate to")
+        duplicate:CreateButton("My Plans", whenCurrent(function()
+            local copy = Plans.Duplicate(self.database, scope, plan)
+            self:OpenLibraryPlan("plans", copy)
+        end))
+        if canEdit then
+            duplicate:CreateButton("Drafts", whenCurrent(function()
+                local record, problem = GuildPlans.DuplicateDraft(self.database, scope, plan)
+                if record then
+                    self:OpenLibraryPlan("drafts", record.plan)
+                else
+                    UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+                end
+            end))
+        end
+    end
+
+    if kind == "plans" then
         root:CreateDivider()
         button("Save to history", function()
             Plans.SaveHistory(self.database, scope, plan, time())
