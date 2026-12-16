@@ -536,15 +536,16 @@ function Window:OpenLibraryPlan(kind, plan)
     end
 end
 
-function Window:PopulatePlanMenu(root, plan, kind, rowCurrent)
+function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     if not plan then return end
     local scope = self.scope
+    local fromLibrary = menuType == "context"
     local shared = kind == "drafts" or kind == "published"
     local canEdit, canPublish = GuildPlans.Can("edit"), GuildPlans.Can("publish")
     local function whenCurrent(action)
         return function()
             if self.scope ~= scope then return end
-            if rowCurrent then
+            if fromLibrary then
                 if not rowCurrent() then return end
             elseif self.plan ~= plan then
                 return
@@ -558,16 +559,15 @@ function Window:PopulatePlanMenu(root, plan, kind, rowCurrent)
             action()
         end
     end
-    local function button(text, action)
+    local function button(text, action, onlyIn)
+        if onlyIn and menuType ~= onlyIn then return end
         root:CreateButton(text, whenCurrent(action))
     end
     local function activateRow()
-        if rowCurrent then self:OpenLibraryPlan(kind, plan) end
+        if fromLibrary then self:OpenLibraryPlan(kind, plan) end
     end
 
-    if kind ~= "working" then
-        button("Open", function() self:OpenLibraryPlan(kind, plan) end)
-    end
+    button("Open", activateRow, "context")
     if shared then
         if canEdit then
             local label = GuildPlans.Get("drafts", plan.id) and "Edit guild draft" or "Edit guild plan"
@@ -582,7 +582,7 @@ function Window:PopulatePlanMenu(root, plan, kind, rowCurrent)
                 self:PublishGuildPlan()
             end)
         elseif kind == "published" and canPublish then
-            button("Unpublish", function() self.dialogs.delete:Open(plan, kind, rowCurrent ~= nil, true) end)
+            button("Unpublish", function() self.dialogs.delete:Open(plan, kind, fromLibrary, true) end)
         end
     elseif kind == "working" then
         button("Edit plan", function() self.dialogs.plan:Open(plan) end)
@@ -629,7 +629,7 @@ function Window:PopulatePlanMenu(root, plan, kind, rowCurrent)
     if deleteLabel then
         root:CreateDivider()
         root:CreateRedHighlightButton(deleteLabel, whenCurrent(function()
-            self.dialogs.delete:Open(plan, kind, rowCurrent ~= nil)
+            self.dialogs.delete:Open(plan, kind, fromLibrary)
         end))
     end
 end
@@ -679,7 +679,7 @@ local function createToolbar(frame, window)
     window.manage:SetupMenu(function(_, root)
         local kind = window.sharedKind or (window.guildDraft and "working") or window:PlanLibraryView()
         root:SetMinimumWidth(156)
-        window:PopulatePlanMenu(root, window.plan, kind)
+        window:PopulatePlanMenu(root, window.plan, kind, "options")
     end)
     window.manage:SetHeight(controlHeight)
     window.manage:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)

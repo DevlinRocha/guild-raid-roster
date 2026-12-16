@@ -90,7 +90,7 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             end
             W.HideTooltip(self)
             W.Menu(self, function(root)
-                window:PopulatePlanMenu(root, plan, view, current)
+                window:PopulatePlanMenu(root, plan, view, "context", current)
             end)
         end)
         return row
