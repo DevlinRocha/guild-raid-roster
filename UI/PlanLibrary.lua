@@ -9,7 +9,7 @@ local tabs = {
 
 function ns.CreatePlanLibrary(overlay, window, createDialog)
     local width, height = 556, 329
-    local panel = createDialog(overlay, width, height)
+    local panel, done = createDialog(overlay, width, height)
     panel.title:SetText("Raid plans")
 
     local tabLeft, tabTop, tabWidth, tabHeight = 13, 33, 80, 22
@@ -31,16 +31,18 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         buttons[key] = button
     end
 
+    local count = W.Text(panel, nil, W.colors.muted)
+    count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
+
     local create = W.Button(panel, 96, 22, "New Plan", function()
         if panel.view == "plans" or (panel.view == "drafts" and GuildPlans.Can("edit")) then
             window.dialogs.plan:Open(nil, panel.view == "drafts")
         end
     end)
-    create:SetPoint("TOPRIGHT", -12, -33)
+    create:SetPoint("RIGHT", done, "LEFT", -7, 0)
     local permissions = W.Button(panel, 96, 22, "Permissions", function() window.dialogs.permissions:Open() end)
-    permissions:SetPoint("RIGHT", create, "LEFT", -5, 0)
+    permissions:SetPoint("BOTTOMLEFT", 12, 12)
     local sync = W.Button(panel, 80, 23, "Sync", function() GuildPlans.RequestSync() end)
-    sync:SetPoint("BOTTOMRIGHT", -99, 11)
 
     local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
     search:SetSize(width - 26, 24)
@@ -57,8 +59,6 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     surface:SetPoint("TOPLEFT", 12, -listTop)
     local empty = W.Text(surface, nil, W.colors.muted)
     empty:SetPoint("CENTER")
-    local count = W.Text(panel, nil, W.colors.muted)
-    count:SetPoint("BOTTOMLEFT", 14, 17)
 
     local list = W.ScrollList(surface, W.listInset, 27, function(parent, rowWidth, rowHeight)
         local row = CreateFrame("Button", nil, parent)
@@ -113,13 +113,13 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         local canManage = GuildPlans.CanManage()
         create:SetText(view == "drafts" and "New Guild Plan" or "New Plan")
         create:SetShown(canCreate)
-        permissions:ClearAllPoints()
-        if canCreate then
-            permissions:SetPoint("RIGHT", create, "LEFT", -5, 0)
-        else
-            permissions:SetPoint("TOPRIGHT", -12, -33)
-        end
         permissions:SetShown(canManage)
+        sync:ClearAllPoints()
+        if canManage then
+            sync:SetPoint("LEFT", permissions, "RIGHT", 7, 0)
+        else
+            sync:SetPoint("LEFT", permissions, "LEFT", 0, 0)
+        end
         sync:SetShown(shared and GuildPlans.IsReady())
 
         local query = search:GetText():lower()

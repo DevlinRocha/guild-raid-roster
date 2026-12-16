@@ -22,7 +22,7 @@ local function createDialog(overlay, width, height, actionLabel)
         panel.action:SetPoint("RIGHT", cancel, "LEFT", -7, 0)
     end
     panel:Hide()
-    return panel
+    return panel, cancel
 end
 
 local function errorLabel(panel)
