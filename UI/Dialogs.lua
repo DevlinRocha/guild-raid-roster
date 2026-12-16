@@ -90,10 +90,9 @@ local function createPlanDialog(overlay, window)
         self:SetRaidCount(math.min(self.raidCount, limit))
     end
 
-    function panel:Open(plan, createGuildPlan)
-        self.plan, self.createGuildPlan = plan, createGuildPlan
-        local title = createGuildPlan and "New guild plan" or "New raid plan"
-        self.title:SetText(plan and "Edit raid plan" or title)
+    function panel:Open(plan)
+        self.plan = plan
+        self.title:SetText(plan and "Edit raid plan" or "New raid plan")
         self.action:SetText(plan and "Save" or "Create")
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
@@ -109,20 +108,9 @@ local function createPlanDialog(overlay, window)
         local plan = self.plan
         local teamSize = self.raidCount > 1 and self.raidSize or false
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
-        if self.createGuildPlan and not ns.GuildPlans.Can("edit") then return end
         local scope = plan and window:PlanScope() or window.scope
-        local problem
-        if self.createGuildPlan then
-            problem = Plans.Validate({ order = {} }, name, self.capacity, nil, teamSize)
-        else
-            problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, teamSize)
-        end
+        local problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, teamSize)
         if problem then errorText:SetText(problem) return end
-        if self.createGuildPlan then
-            overlay:Hide()
-            window:NewGuildPlan(name, self.capacity, teamSize)
-            return
-        end
         local editingDraft = plan and window.guildDraft
         if plan then
             Plans.Edit(plan, name, self.capacity, teamSize)

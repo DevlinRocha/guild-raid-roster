@@ -34,12 +34,14 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
 
-    local create = W.Button(panel, 96, 22, "New Plan", function()
-        if panel.view == "plans" or (panel.view == "drafts" and GuildPlans.Can("edit")) then
-            window.dialogs.plan:Open(nil, panel.view == "drafts")
-        end
-    end)
+    local create = W.Button(panel, 96, 22, "New Plan", function() window.dialogs.plan:Open() end)
     create:SetPoint("RIGHT", done, "LEFT", -7, 0)
+    W.TooltipOn(create, function(owner)
+        local tip = W.Tooltip(owner, "New Plan")
+        tip:AddLine("New plans save automatically in My Plans.", 0.92, 0.87, 0.76)
+        tip:AddLine("Use Options to share a plan with your guild.", 0.92, 0.87, 0.76)
+        tip:Show()
+    end)
     local permissions = W.Button(panel, 96, 22, "Permissions", function() window.dialogs.permissions:Open() end)
     permissions:SetPoint("BOTTOMLEFT", 12, 12)
     local sync = W.Button(panel, 80, 23, "Sync", function() GuildPlans.RequestSync() end)
@@ -109,10 +111,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         local scope, view = self.scope, self.view
         if not scope or scope ~= window.scope or not view then return end
         local shared = view == "drafts" or view == "published"
-        local canCreate = view == "plans" or (view == "drafts" and GuildPlans.Can("edit"))
         local canManage = GuildPlans.CanManage()
-        create:SetText(view == "drafts" and "New Guild Plan" or "New Plan")
-        create:SetShown(canCreate)
+        create:SetShown(view ~= "history")
         permissions:SetShown(canManage)
         sync:ClearAllPoints()
         if canManage then

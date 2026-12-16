@@ -16,7 +16,8 @@ Plans save automatically to WoW's account-wide SavedVariables and are filed by g
 
 ## Guild raid plans
 
-- From a personal plan, choose **Options → Move to Drafts** to share it with authorized ranks. With Publish permission, you can choose **Options → Publish to guild** to move it directly to **Published**. Editors can also start from **Drafts → New Guild Plan**.
+- **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
+- Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
 - Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
 - The guild leader opens **Permissions** from the raid plan browser and chooses which ranks can view drafts, edit drafts, and publish. Edit and Publish both include draft access. The leader has all three permissions.
 - **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. To revise a published lineup, open it and choose **Edit guild plan**. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.

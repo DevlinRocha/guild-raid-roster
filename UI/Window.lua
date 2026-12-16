@@ -37,7 +37,7 @@ function Window:RefreshGuildPlans()
         end
     end
     local editing = self.guildDraft
-    local lostEdit = editing and (not canEdit or (editing.base and self.draftWork[editing.base.id] ~= editing))
+    local lostEdit = editing and (not canEdit or self.draftWork[editing.base.id] ~= editing)
     local lostSharedPlan = self.sharedKind and not GuildPlans.Get(self.sharedKind, self.sharedId)
     if lostEdit then self.guildDraft = nil end
     local library = self.dialogs.library
@@ -64,15 +64,6 @@ function Window:EditGuildDraft(id)
     end
     self.history, self.sharedKind, self.sharedId = nil, nil, nil
     self.guildDraft = work
-    self:Refresh(true)
-end
-
-function Window:NewGuildPlan(name, size, teamSize)
-    if not GuildPlans.Can("edit") then return end
-    local scope = { people = {}, plans = {}, order = {} }
-    local plan = Plans.New(self.database, scope, name, size, teamSize)
-    self.history, self.sharedKind, self.sharedId = nil, nil, nil
-    self.guildDraft = { plan = plan, scope = scope }
     self:Refresh(true)
 end
 
@@ -534,15 +525,37 @@ function Window:OpenLibraryPlan(kind, plan)
     end
 end
 
+local function guildActionProblem(permission)
+    if not GuildPlans.IsReady() then
+        if not IsInGuild() then return "Join a guild to use guild plans." end
+        return "Guild plans are waiting for the guild roster."
+    end
+    if not GuildPlans.Can(permission) then
+        local name = permission == "edit" and "Edit drafts" or "Publish"
+        return ('Ask your guild leader to grant your rank the "%s" permission.'):format(name)
+    end
+end
+
 function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     if not plan then return end
     local scope = self.scope
     local fromLibrary = menuType == "context"
     local shared = kind == "drafts" or kind == "published"
-    local canEdit, canPublish = GuildPlans.Can("edit"), GuildPlans.Can("publish")
-    local function whenCurrent(action)
-        return function()
-            if self.scope ~= scope then return end
+    local function button(text, action, options)
+        options = options or {}
+        if options.onlyIn and menuType ~= options.onlyIn then return end
+        local parent = options.parent or root
+        local permission = options.permission
+        local problem = permission and guildActionProblem(permission)
+        if problem then
+            local item = parent:CreateButton(text, function() end)
+            item:SetEnabled(false)
+            item:SetTooltip(function(tooltip) tooltip:AddLine(problem, 1, 0.82, 0.47, true) end)
+            return
+        end
+
+        local function whenCurrent()
+            if self.scope ~= scope or (permission and guildActionProblem(permission)) then return end
             if fromLibrary then
                 if not rowCurrent() then return end
             elseif self.plan ~= plan then
@@ -556,36 +569,37 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             end
             action()
         end
-    end
-    local function button(text, action, onlyIn)
-        if onlyIn and menuType ~= onlyIn then return end
-        root:CreateButton(text, whenCurrent(action))
+        if options.destructive then
+            parent:CreateRedHighlightButton(text, whenCurrent)
+        else
+            parent:CreateButton(text, whenCurrent)
+        end
     end
     local function activateRow()
         if fromLibrary then self:OpenLibraryPlan(kind, plan) end
     end
 
-    button("Open", activateRow, "context")
+    button("Open", activateRow, { onlyIn = "context" })
     if shared then
-        if canEdit then
-            local label = GuildPlans.Get("drafts", plan.id) and "Edit guild draft" or "Edit guild plan"
-            button(label, function()
-                activateRow()
-                self:EditGuildDraft(plan.id)
-            end)
-        end
-        if kind == "drafts" and canPublish then
+        local label = GuildPlans.Get("drafts", plan.id) and "Edit guild draft" or "Edit guild plan"
+        button(label, function()
+            activateRow()
+            self:EditGuildDraft(plan.id)
+        end, { permission = "edit" })
+        if kind == "drafts" then
             button("Publish to guild", function()
                 activateRow()
                 self:PublishGuildPlan()
-            end)
-        elseif kind == "published" and canPublish then
-            button("Unpublish", function() self.dialogs.delete:Open(plan, kind, fromLibrary, true) end)
+            end, { permission = "publish" })
+        else
+            button("Unpublish", function()
+                self.dialogs.delete:Open(plan, kind, fromLibrary, true)
+            end, { permission = "publish" })
         end
     elseif kind == "working" then
         button("Edit plan", function() self.dialogs.plan:Open(plan) end)
-        if canPublish then button("Publish to guild", function() self:PublishGuildPlan() end) end
-        button("Save draft", function() self:SaveGuildDraft() end)
+        button("Publish to guild", function() self:PublishGuildPlan() end, { permission = "publish" })
+        button("Save draft", function() self:SaveGuildDraft() end, { permission = "edit" })
     elseif kind == "plans" then
         button("Edit plan", function()
             activateRow()
@@ -595,20 +609,18 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
 
     if kind ~= "working" then
         local duplicate = root:CreateButton("Duplicate to")
-        duplicate:CreateButton("My Plans", whenCurrent(function()
+        button("My Plans", function()
             local copy = Plans.Duplicate(self.database, scope, plan)
             self:OpenLibraryPlan("plans", copy)
-        end))
-        if canEdit then
-            duplicate:CreateButton("Drafts", whenCurrent(function()
-                local record, problem = GuildPlans.DuplicateDraft(self.database, scope, plan)
-                if record then
-                    self:OpenLibraryPlan("drafts", record.plan)
-                else
-                    UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
-                end
-            end))
-        end
+        end, { parent = duplicate })
+        button("Drafts", function()
+            local record, problem = GuildPlans.DuplicateDraft(self.database, scope, plan)
+            if record then
+                self:OpenLibraryPlan("drafts", record.plan)
+            else
+                UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+            end
+        end, { parent = duplicate, permission = "edit" })
     end
 
     if kind == "plans" then
@@ -617,34 +629,34 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             Plans.SaveHistory(self.database, scope, plan, time())
             self.dialogs.library:Open("history")
         end)
-        if canEdit then
-            button("Move to Drafts", function()
-                activateRow()
-                self:MovePersonalPlan("drafts")
-            end)
-        end
-        if canPublish then
-            button("Publish to guild", function()
-                activateRow()
-                self:MovePersonalPlan("published")
-            end)
-        end
+        button("Move to Drafts", function()
+            activateRow()
+            self:MovePersonalPlan("drafts")
+        end, { permission = "edit" })
+        button("Publish to guild", function()
+            activateRow()
+            self:MovePersonalPlan("published")
+        end, { permission = "publish" })
     end
 
     button("Copy as text", function()
         self.dialogs.export:Open(Plans.Export(kind == "working" and self:PlanScope() or scope, plan))
     end)
-    local deleteLabel = ({ plans = "Delete raid plan", history = "Delete history entry" })[kind]
-    if kind == "drafts" and canEdit then
-        deleteLabel = "Delete guild draft"
-    elseif kind == "published" and canPublish then
-        deleteLabel = "Delete published plan"
+    local deleteLabel, deletePermission
+    if kind == "drafts" then
+        deleteLabel, deletePermission = "Delete guild draft", "edit"
+    elseif kind == "published" then
+        deleteLabel, deletePermission = "Delete published plan", "publish"
+    elseif kind == "plans" then
+        deleteLabel = "Delete raid plan"
+    elseif kind == "history" then
+        deleteLabel = "Delete history entry"
     end
     if deleteLabel then
         root:CreateDivider()
-        root:CreateRedHighlightButton(deleteLabel, whenCurrent(function()
+        button(deleteLabel, function()
             self.dialogs.delete:Open(plan, kind, fromLibrary)
-        end))
+        end, { destructive = true, permission = deletePermission })
     end
 end
 
