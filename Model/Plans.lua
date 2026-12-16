@@ -190,28 +190,93 @@ function Plans.People(scope, plan)
     return plan and plan.people or scope and scope.people
 end
 
-function Plans.SaveHistory(database, scope, plan, savedAt)
-    local record = {
-        id = nextId(database), name = plan.name, size = plan.size, savedAt = savedAt,
-        slots = {}, bench = {}, groupNames = {}, people = {},
-    }
+function Plans.Snapshot(scope, plan)
+    local record = { name = plan.name, size = plan.size, slots = {}, bench = {}, groupNames = {}, people = {} }
     copyLayout(plan, record, true)
-
+    local people = Plans.People(scope, plan)
     local function savePlayer(entry)
         local id = entry.id
-        local person = scope.people[id]
+        local person = people[id]
         if not person or record.people[id] then return end
         record.people[id] = {
-            id = id, name = person.name, class = person.class, level = person.level, guest = person.guest,
+            id = id, name = person.name, fullName = person.fullName, guid = person.guid,
+            class = person.class, level = person.level, guest = person.guest,
             mainSpec = person.mainSpec, mainRole = person.mainRole, offSpec = person.offSpec, offRole = person.offRole,
         }
     end
     for _, entry in pairs(plan.slots) do savePlayer(entry) end
     for _, entry in ipairs(plan.bench) do savePlayer(entry) end
+    return record
+end
 
+function Plans.SaveHistory(database, scope, plan, savedAt)
+    local record = Plans.Snapshot(scope, plan)
+    record.id, record.savedAt = nextId(database), savedAt
     scope.history = scope.history or {}
     scope.history[#scope.history + 1] = record
     return record
+end
+
+local function validText(value, length)
+    return type(value) == "string" and #value > 0 and #value <= length and not value:find("[%c|]")
+end
+
+local function validIndex(value, limit)
+    return type(value) == "number" and value >= 1 and value <= limit and value % 1 == 0
+end
+
+function Plans.ValidateSnapshot(source)
+    if type(source) ~= "table" or not validText(source.name, 288)
+        or type(source.size) ~= "number" or source.size <= 0 or source.size > 40 or source.size % ns.groupSize ~= 0
+        or (source.teamSize and (type(source.teamSize) ~= "number" or not isSplitSize(source.size, source.teamSize)))
+        or (not source.teamSize and Plans.MaxRaidCount(source.size) == 0)
+        or type(source.slots) ~= "table" or type(source.bench) ~= "table"
+        or type(source.people) ~= "table" or type(source.groupNames) ~= "table" then return end
+
+    local snapshot = {
+        name = source.name, size = source.size, teamSize = source.teamSize or nil,
+        slots = {}, bench = {}, groupNames = {}, teamNames = {}, people = {},
+    }
+    local seen = {}
+    local function readEntry(entry)
+        if type(entry) ~= "table" or not validText(entry.id, 120) or seen[entry.id] then return end
+        local id = entry.id
+        local player = source.people[id]
+        if type(player) ~= "table" or not validText(player.name, 192) then return end
+        seen[id] = true
+        local person = { id = id, name = player.name, guest = player.guest == true or nil }
+        for _, key in ipairs({ "fullName", "guid", "class", "mainSpec", "mainRole", "offSpec", "offRole" }) do
+            if validText(player[key], 192) then person[key] = player[key] end
+        end
+        if validIndex(player.level, 200) then person.level = player.level end
+        snapshot.people[id] = person
+        return { id = id, useOff = entry.useOff == true or nil }
+    end
+    for index, entry in pairs(source.slots) do
+        if not validIndex(index, source.size) then return end
+        snapshot.slots[index] = readEntry(entry)
+        if not snapshot.slots[index] then return end
+    end
+    for index, entry in pairs(source.bench) do
+        if not validIndex(index, #source.bench) then return end
+        snapshot.bench[index] = readEntry(entry)
+        if not snapshot.bench[index] then return end
+    end
+    for index = 1, #source.bench do if not snapshot.bench[index] then return end end
+    for index, name in pairs(source.groupNames) do
+        if validIndex(index, 40 / ns.groupSize) and validText(name, 128) then snapshot.groupNames[index] = name end
+    end
+    if type(source.teamNames) == "table" then
+        for size, names in pairs(source.teamNames) do
+            if type(size) == "number" and Plans.MaxRaidCount(size) > 1 and type(names) == "table" then
+                snapshot.teamNames[size] = {}
+                for index, name in pairs(names) do
+                    if validIndex(index, Plans.MaxRaidCount(size)) and validText(name, 128) then snapshot.teamNames[size][index] = name end
+                end
+            end
+        end
+    end
+    return snapshot
 end
 
 function Plans.HistoryDate(record, short)
@@ -250,7 +315,9 @@ function Plans.SavePerson(scope, member)
 end
 
 function Plans.NewGuest(database, scope, name, class)
-    local guest = Plans.SavePerson(scope, { id = "guest:" .. nextId(database), name = name, class = class })
+    local id
+    repeat id = "guest:" .. nextId(database) until not scope.people[id]
+    local guest = Plans.SavePerson(scope, { id = id, name = name, class = class })
     guest.guest = true
     return guest
 end

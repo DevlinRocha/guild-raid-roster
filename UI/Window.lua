@@ -1,5 +1,5 @@
 local _, ns = ...
-local W, Plans = ns.Widgets, ns.Plans
+local W, Plans, GuildPlans = ns.Widgets, ns.Plans, ns.GuildPlans
 local windowTitle = "Guild Raid Roster"
 local Window = {}
 Window.__index = Window
@@ -9,25 +9,131 @@ local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 4, 25, 54
 local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + paneGap)
 local height = 533
 
+function Window:PlanScope()
+    return self.guildDraft and self.guildDraft.scope or self.scope
+end
+
 function Window:CanEditPlan()
-    return self.plan ~= nil and self.history == nil
+    return self.plan ~= nil and self.history == nil and (not self.guildDraft or GuildPlans.Can("edit"))
+end
+
+function Window:PlanLibraryView()
+    return self.sharedKind or (self.guildDraft and "drafts") or (self.history and "history") or "plans"
+end
+
+function Window:ViewGuildPlan(kind, id)
+    if not GuildPlans.Get(kind, id) then return end
+    self.guildDraft, self.sharedKind, self.sharedId = nil, kind, id
+    self:Refresh(true)
+end
+
+function Window:RefreshGuildPlans()
+    if not self.frame:IsShown() then return end
+    local canEdit = GuildPlans.Can("edit")
+    for id, work in pairs(self.draftWork or {}) do
+        local current = GuildPlans.DraftBase(id)
+        if not canEdit or (current and current.deleted and current ~= work.base) then
+            self.draftWork[id] = nil
+        end
+    end
+    local editing = self.guildDraft
+    local lostEdit = editing and (not canEdit or (editing.base and self.draftWork[editing.base.id] ~= editing))
+    local lostDraft = self.sharedKind == "drafts" and not GuildPlans.Get("drafts", self.sharedId)
+    if lostEdit then self.guildDraft = nil end
+    local library = self.dialogs.library
+    if not library:IsShown() and (lostEdit or lostDraft) then
+        self.dialogs.overlay:Hide()
+    end
+    self:Refresh()
+    if library:IsShown() then library:Refresh(false) end
+end
+
+function Window:EditGuildDraft(id)
+    if not GuildPlans.Can("edit") then return end
+    local base = GuildPlans.DraftBase(id)
+    if not base then return end
+    local source = base.deleted and GuildPlans.Get("published", id) or base
+    if not source.plan then return end
+    self.draftWork = self.draftWork or {}
+    local work = self.draftWork[id]
+    if not work or work.base ~= base then
+        local plan = Plans.Snapshot(self.scope, source.plan)
+        plan.id = id
+        work = { base = base, plan = plan, scope = { people = plan.people, plans = { [id] = plan }, order = { id } } }
+        self.draftWork[id] = work
+    end
+    self.history, self.sharedKind, self.sharedId = nil, nil, nil
+    self.guildDraft = work
+    self:Refresh(true)
+end
+
+function Window:NewGuildPlan(name, size, teamSize)
+    if not GuildPlans.Can("edit") then return end
+    local scope = { people = {}, plans = {}, order = {} }
+    local plan = Plans.New(self.database, scope, name, size, teamSize)
+    self.history, self.sharedKind, self.sharedId = nil, nil, nil
+    self.guildDraft = { plan = plan, scope = scope }
+    self:Refresh(true)
+end
+
+function Window:MovePersonalPlan(kind)
+    if self.history or self.guildDraft or not self.plan then return end
+    local record, problem = GuildPlans.MovePersonal(self.database, self.scope, self.plan, kind)
+    if record then
+        self:ViewGuildPlan(kind, record.id)
+    else
+        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+    end
+end
+
+function Window:SaveGuildDraft()
+    local work = self.guildDraft
+    if not work then return end
+    local record, problem = GuildPlans.SaveDraft(self.database, work.scope, work.plan, work.base)
+    if not record then
+        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+        return
+    end
+    self.draftWork = self.draftWork or {}
+    self.draftWork[record.id] = nil
+    self:ViewGuildPlan("drafts", record.id)
+end
+
+function Window:PublishGuildPlan()
+    local work = self.guildDraft
+    local record, problem
+    if work then
+        record, problem = GuildPlans.PublishWorking(self.database, work.scope, work.plan, work.base)
+    elseif self.sharedKind == "drafts" then
+        record, problem = GuildPlans.Publish(self.sharedId)
+    else
+        return
+    end
+    if not record then
+        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+        return
+    end
+    if self.draftWork then self.draftWork[record.id] = nil end
+    self:ViewGuildPlan("published", record.id)
 end
 
 function Window:SelectPlan(id)
     local scope = self.scope
     if not scope or (id and not scope.plans[id]) then return end
-    self.history, scope.active = nil, id
+    self.history, self.sharedKind, self.sharedId, self.guildDraft = nil, nil, nil, nil
+    scope.active = id
     self:Refresh(true)
 end
 
 function Window:ViewHistory(record)
-    self.history = record
+    self.history, self.sharedKind, self.sharedId, self.guildDraft = record, nil, nil, nil
     self:Refresh(true)
 end
 
 function Window:GetPerson(id)
     if self.history and self.positions[id] then return self.planPeople[id] end
-    return self.scope and self.scope.people[id] or self.byId[id]
+    local scope = self:PlanScope()
+    return scope and scope.people[id] or self.scope and self.scope.people[id] or self.byId[id]
 end
 
 function Window:FindPlayerName(name)
@@ -44,8 +150,19 @@ end
 
 function Window:Refresh(reset)
     local previous = self.plan
-    self.plan = self.history or (self.scope and self.scope.plans[self.scope.active])
-    self.planPeople = Plans.People(self.scope, self.plan)
+    if self.sharedId then
+        local record = GuildPlans.Get(self.sharedKind, self.sharedId)
+        if not record and self.sharedKind == "drafts" then
+            record = GuildPlans.Get("published", self.sharedId)
+            if record then self.sharedKind = "published" end
+        end
+        self.history = record and record.plan
+        if not record then self.sharedKind, self.sharedId = nil, nil end
+    end
+    if self.guildDraft and not GuildPlans.Can("edit") then self.guildDraft = nil end
+    local scope = self:PlanScope()
+    self.plan = self.history or (self.guildDraft and self.guildDraft.plan) or (scope and scope.plans[scope.active])
+    self.planPeople = Plans.People(scope, self.plan)
     if self.plan ~= previous and self.drag then self:CancelDrag() end
     if self.plan ~= previous or not Plans.TeamBounds(self.plan, self.team) then
         self.team = Plans.TeamCount(self.plan) > 0 and 1 or nil
@@ -65,10 +182,17 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
+    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or "Raid plans"
-    self.selector:SetText(history and ("History · %s · %s"):format(Plans.HistoryDate(history, true), label) or label)
+    if self.sharedKind then
+        label = (self.sharedKind == "drafts" and "Guild draft · " or "Published · ") .. label
+    elseif self.guildDraft then
+        label = "Editing guild plan · " .. label
+    elseif history then
+        label = ("History · %s · %s"):format(Plans.HistoryDate(history, true), label)
+    end
+    self.selector:SetText(label)
     self.selector:SetEnabled(self.scope ~= nil)
     self.manage:SetShown(plan ~= nil)
     self.planAction:SetText(history and "Back to plan" or "Add Guest")
@@ -87,7 +211,7 @@ function Window:SetTeam(team, owner)
     if not canClick(self, owner) or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
     self:ClearHover()
     self.team = team
-    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
+    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
     self.board:RefreshTeamSelection()
     self.summary:Refresh(true)
 end
@@ -100,7 +224,7 @@ end
 function Window:SetCoverageCategory(category)
     if self.drag or not self.plan or self.category == category then return end
     self.category = category
-    self.analysis = ns.AnalyzePlan(self.scope, self.plan, self.category, self.team)
+    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
     self.summary:Refresh(true)
 end
 
@@ -108,7 +232,12 @@ function Window:Move(id, list, index)
     local person = self:GetPerson(id)
     if not person or not self:CanEditPlan() then return end
     if Plans.Move(self.plan, id, list, index) then
-        if not self.scope.people[id] then Plans.SavePerson(self.scope, person) end
+        local scope = self:PlanScope()
+        if not scope.people[id] then
+            local saved = Plans.SavePerson(scope, person)
+            saved.mainSpec, saved.mainRole = person.mainSpec, person.mainRole
+            saved.offSpec, saved.offRole = person.offSpec, person.offRole
+        end
         if list == "bench" and not index then self.board:RevealBenchEnd() end
         self:Refresh()
     end
@@ -133,7 +262,7 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     local position = self.positions[id]
     if person then
         local member = not self.history and self.byId[id] or nil
-        if self.history then instruction = position and "Saved raid assignment" or "Raid history is read-only" end
+        if self.history then instruction = position and "Saved raid assignment" or "This roster is read-only" end
         local location = position and position.label
         if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
         self.summary:HighlightPlayerCoverage(owner, id)
@@ -156,7 +285,7 @@ function Window:OpenTeamMenu(owner, team)
             end)
         end
         root:CreateButton("Copy team as text", function()
-            if current() then self.dialogs.export:Open(Plans.Export(scope, plan, team)) end
+            if current() then self.dialogs.export:Open(Plans.Export(self:PlanScope(), plan, team)) end
         end)
     end)
 end
@@ -338,7 +467,7 @@ function Window:EndDrag()
     local _, list, index = self.board:FindDropTarget(drag)
     self:CancelDrag()
     self.dragReleasedOwner, self.dragReleasedAt = drag.owner, GetTime()
-    if not list or self.plan ~= drag.plan then return end
+    if not list or self.plan ~= drag.plan or not self:CanEditPlan() then return end
 
     if list == "teams" then
         if Plans.SwapTeams(self.plan, drag.team, index) then
@@ -358,7 +487,7 @@ end
 
 function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     if self.scope ~= scope then
-        self.history = nil
+        self.history, self.sharedKind, self.sharedId, self.guildDraft, self.draftWork = nil, nil, nil, nil, nil
         self.dialogs.overlay:Hide()
         self:CancelDrag()
         self.members, self.byId, self.onlineCount = {}, {}, 0
@@ -368,7 +497,7 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     end
     self.scopeKey, self.guildName, self.scope = key, name, scope
     if members then self.members, self.byId, self.onlineCount = members, byId, onlineCount end
-    if self.frame:IsShown() then self:Refresh() end
+    self:RefreshGuildPlans()
 end
 
 function Window:Fit()
@@ -420,7 +549,7 @@ local function createToolbar(frame, window)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
 
     window.selector = W.Button(toolbar, selectorWidth, controlHeight, "Raid plans", function()
-        window.dialogs.library:Open(window.history ~= nil)
+        window.dialogs.library:Open(window:PlanLibraryView())
     end)
     window.selector:SetPoint("LEFT")
     local selectorText = window.selector:GetFontString()
@@ -446,6 +575,27 @@ local function createToolbar(frame, window)
                 if window.scope == scope and window.plan == plan then action() end
             end
         end
+        if window.sharedKind then
+            local id = window.sharedId
+            if GuildPlans.Can("edit") then
+                local label = GuildPlans.Get("drafts", id) and "Edit guild draft" or "Edit guild plan"
+                root:CreateButton(label, whenCurrent(function() window:EditGuildDraft(id) end))
+            end
+            if window.sharedKind == "drafts" and GuildPlans.Can("publish") then
+                root:CreateButton("Publish to guild", whenCurrent(function() window:PublishGuildPlan() end))
+            end
+            root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(scope, plan)) end))
+            return
+        end
+        if window.guildDraft then
+            root:CreateButton("Edit plan", whenCurrent(function() window.dialogs.plan:Open(plan) end))
+            if GuildPlans.Can("publish") then
+                root:CreateButton("Publish to guild", whenCurrent(function() window:PublishGuildPlan() end))
+            end
+            root:CreateButton("Save draft", whenCurrent(function() window:SaveGuildDraft() end))
+            root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(window:PlanScope(), plan)) end))
+            return
+        end
         if not history then
             root:CreateButton("Edit plan", whenCurrent(function() window.dialogs.plan:Open(plan) end))
             root:CreateButton("Duplicate plan", whenCurrent(function()
@@ -457,6 +607,12 @@ local function createToolbar(frame, window)
                 Plans.SaveHistory(window.database, scope, plan, time())
                 window.dialogs.library:Open(true)
             end))
+            if GuildPlans.Can("edit") then
+                root:CreateButton("Move to Drafts", whenCurrent(function() window:MovePersonalPlan("drafts") end))
+            end
+            if GuildPlans.Can("publish") then
+                root:CreateButton("Publish to guild", whenCurrent(function() window:MovePersonalPlan("published") end))
+            end
         end
         root:CreateButton("Copy as text", whenCurrent(function() window.dialogs.export:Open(Plans.Export(scope, plan)) end))
         root:CreateDivider()

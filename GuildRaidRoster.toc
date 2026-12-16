@@ -12,10 +12,12 @@ Data\Effects.lua
 Model\Plans.lua
 Model\Composition.lua
 Guild.lua
+GuildPlans.lua
 Party.lua
 Armory.lua
 UI\Widgets.lua
 UI\PlanLibrary.lua
+UI\GuildPermissions.lua
 UI\Dialogs.lua
 UI\GuildFilters.lua
 UI\GuildList.lua

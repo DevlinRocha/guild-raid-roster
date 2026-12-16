@@ -26,13 +26,19 @@ function Guild.Request()
     end
 end
 
+function Guild.RankNames()
+    local names = {}
+    for index = 1, GuildControlGetNumRanks() do names[index - 1] = visible(GuildControlGetRankName(index)) end
+    return names
+end
+
 function Guild.Read(scope)
     local count = visible(GetNumGuildMembers()) or 0
     if count == 0 then return end
     local members, byId = {}, {}
     local onlineCount = 0
     for index = 1, count do
-        local fullName, rank, _, level, _, _, _, _, online, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(index)
+        local fullName, rank, rankIndex, level, _, _, _, _, online, _, class, _, _, _, _, _, guid = GetGuildRosterInfo(index)
         fullName = visible(fullName)
         if fullName and fullName ~= "" then
             local name = Ambiguate(fullName, "short") or fullName
@@ -47,7 +53,7 @@ function Guild.Read(scope)
                 local member = {
                     id = id, guid = guid, name = name, fullName = fullName,
                     class = visible(class), level = level and level > 0 and level or nil,
-                    rank = visible(rank), online = visible(online) == true,
+                    rank = visible(rank), rankIndex = visible(rankIndex), online = visible(online) == true,
                 }
                 members[#members + 1] = member
                 byId[id] = member

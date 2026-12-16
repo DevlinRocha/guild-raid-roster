@@ -13,7 +13,9 @@ local function createDialog(overlay, width, height, actionLabel)
     panel:SetSize(width, height)
     panel.title = panel.TitleContainer.TitleText
 
-    local cancel = W.Button(panel, 80, 24, actionLabel and "Cancel" or "Done", function() overlay:Hide() end)
+    local cancel = W.Button(panel, 80, 24, actionLabel and "Cancel" or "Done", function()
+        if panel.Cancel then panel:Cancel() else overlay:Hide() end
+    end)
     cancel:SetPoint("BOTTOMRIGHT", -12, 11)
     if actionLabel then
         panel.action = W.Button(panel, 83, 23, actionLabel, function() panel:Submit() end)
@@ -88,9 +90,10 @@ local function createPlanDialog(overlay, window)
         self:SetRaidCount(math.min(self.raidCount, limit))
     end
 
-    function panel:Open(plan)
-        self.plan = plan
-        self.title:SetText(plan and "Edit raid plan" or "New raid plan")
+    function panel:Open(plan, createGuildPlan)
+        self.plan, self.createGuildPlan = plan, createGuildPlan
+        local title = createGuildPlan and "New guild plan" or "New raid plan"
+        self.title:SetText(plan and "Edit raid plan" or title)
         self.action:SetText(plan and "Save" or "Create")
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
@@ -105,15 +108,29 @@ local function createPlanDialog(overlay, window)
         local name = Plans.CleanName(input:GetText())
         local plan = self.plan
         local teamSize = self.raidCount > 1 and self.raidSize or false
-        local problem = Plans.Validate(window.scope, name, self.capacity, plan and plan.id, teamSize)
+        if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
+        if self.createGuildPlan and not ns.GuildPlans.Can("edit") then return end
+        local scope = plan and window:PlanScope() or window.scope
+        local problem
+        if self.createGuildPlan then
+            problem = Plans.Validate({ order = {} }, name, self.capacity, nil, teamSize)
+        else
+            problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, teamSize)
+        end
         if problem then errorText:SetText(problem) return end
+        if self.createGuildPlan then
+            overlay:Hide()
+            window:NewGuildPlan(name, self.capacity, teamSize)
+            return
+        end
+        local editingDraft = plan and window.guildDraft
         if plan then
             Plans.Edit(plan, name, self.capacity, teamSize)
         else
-            plan = Plans.New(window.database, window.scope, name, self.capacity, teamSize)
+            plan = Plans.New(window.database, scope, name, self.capacity, teamSize)
         end
         overlay:Hide()
-        window:SelectPlan(plan.id)
+        if editingDraft then window:Refresh() else window:SelectPlan(plan.id) end
     end
 
     input:SetScript("OnEnterPressed", function() panel:Submit() end)
@@ -346,6 +363,8 @@ local function createPlayerDialog(overlay, window)
     end
 
     function panel:Submit()
+        if window.history or (window.guildDraft and not window:CanEditPlan()) then return end
+        local scope = window:PlanScope()
         local person = self.player
         if not person then
             local name = Plans.CleanName(input:GetText())
@@ -353,9 +372,9 @@ local function createPlayerDialog(overlay, window)
             if not self.draft.class then errorText:SetText("Choose a class.") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
-            person = Plans.NewGuest(window.database, window.scope, name, self.draft.class)
-        elseif not window.scope.people[person.id] then
-            person = Plans.SavePerson(window.scope, person)
+            person = Plans.NewGuest(window.database, scope, name, self.draft.class)
+        elseif not scope.people[person.id] then
+            person = Plans.SavePerson(scope, person)
         end
         person.mainSpec, person.mainRole = self.draft.mainSpec, self.draft.mainRole
         person.offSpec, person.offRole = self.draft.offSpec, self.draft.offRole
@@ -408,9 +427,14 @@ local function createDeleteDialog(overlay, window)
     message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
-    function panel:Open(plan)
-        self.plan, self.scope = plan, window.scope
-        if plan.savedAt then
+    function panel:Open(plan, kind, fromLibrary)
+        self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
+        self.kind = kind or (plan.savedAt and "history" or "plans")
+        self:SetHeight(self.kind == "drafts" and 148 or 128)
+        if self.kind == "drafts" then
+            self.title:SetText("Delete guild draft?")
+            message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
+        elseif self.kind == "history" then
             self.title:SetText("Delete history entry?")
             message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
         else
@@ -420,16 +444,30 @@ local function createDeleteDialog(overlay, window)
         overlay:ShowPanel(self)
     end
 
-    function panel:Submit()
-        overlay:Hide()
-        if window.scope ~= self.scope or window.plan ~= self.plan then return end
-        if self.plan.savedAt then
-            Plans.DeleteHistory(self.scope, self.plan)
-            window:SelectPlan(self.scope.active)
+    function panel:Cancel()
+        if self.fromLibrary and window.scope == self.scope then
+            overlay:ShowPanel(window.dialogs.library)
+            window.dialogs.library:Refresh(false)
         else
-            Plans.Delete(self.scope, self.plan)
+            overlay:Hide()
+        end
+    end
+
+    function panel:Submit()
+        local scope, plan = self.scope, self.plan
+        if window.scope ~= scope then overlay:Hide() return end
+        if self.kind == "drafts" then
+            local deleted, problem = ns.GuildPlans.DeleteDraft(plan.id, plan)
+            if not deleted then UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28) end
+        elseif self.kind == "history" then
+            if Plans.DeleteHistory(scope, plan) and window.history == plan then
+                window:SelectPlan(scope.active)
+            end
+        elseif scope.plans[plan.id] == plan then
+            Plans.Delete(scope, plan)
             window:Refresh()
         end
+        self:Cancel()
     end
     return panel
 end
@@ -505,6 +543,7 @@ function ns.CreateDialogs(window)
         export = createCopyDialog(overlay, "Copy raid roster", 492, true),
         copyName = createCopyDialog(overlay, "Copy character name", 332),
         copyArmory = createCopyDialog(overlay, "Copy Armory link", 548),
+        permissions = ns.CreateGuildPermissions(overlay, window, createDialog),
         library = ns.CreatePlanLibrary(overlay, window, createDialog),
     }
 end

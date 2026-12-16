@@ -1,0 +1,455 @@
+local _, ns = ...
+local GuildPlans = {}
+ns.GuildPlans = GuildPlans
+
+local prefix, chunkSize, maxChunks = "GuildRaidRoster1", 220, 160
+local context, onChange, enabled
+local outgoing, incoming, scheduled = {}, {}, false
+local sequence = 0
+
+local function normalizeName(name)
+    local character, realm = name:match("^([^-]+)%-(.+)$")
+    if not character then character, realm = name, GetNormalizedRealmName() or "" end
+    return (character .. "-" .. realm:gsub("%s+", "")):lower()
+end
+
+local function memberFor(name)
+    return context and name and context.members[normalizeName(name)]
+end
+
+local function permits(member, action)
+    if not member or member.rankIndex == nil then return false end
+    if member.rankIndex == 0 then return true end
+    local policy = context.book.policy
+    local rank = policy and policy.leader == context.leader and policy.ranks[member.rankIndex]
+    if not rank or rank.name ~= member.rank then return false end
+    if action == "view" then return rank.view or rank.edit or rank.publish or false end
+    return rank[action] == true
+end
+
+function GuildPlans.Can(action)
+    return enabled and context and context.self and permits(context.self, action) or false
+end
+
+local function changed()
+    if onChange then onChange() end
+end
+
+function GuildPlans.IsReady()
+    return enabled and context and context.self ~= nil and IsInGuild()
+end
+
+local function sameSnapshot(left, right)
+    if type(left) ~= "table" or type(right) ~= "table" then return left == right end
+    for key, value in pairs(left) do
+        if key ~= "savedAt" and not sameSnapshot(value, right[key]) then return false end
+    end
+    for key in pairs(right) do
+        if key ~= "savedAt" and left[key] == nil then return false end
+    end
+    return true
+end
+
+local function cachedDraft(id)
+    local draft, published = context.book.drafts[id], context.book.published[id]
+    -- Before publishing retired drafts, the same snapshot appeared in both tabs.
+    if draft and published and not published.draftGeneration and not draft.basePublication and not draft.deleted
+        and sameSnapshot(draft.plan, published.plan) then return end
+    return draft
+end
+
+local function draftBase(id)
+    return cachedDraft(id) or context.book.published[id]
+end
+
+function GuildPlans.Get(kind, id)
+    if not GuildPlans.IsReady() or (kind == "drafts" and not GuildPlans.Can("view")) then return end
+    local record
+    if kind == "drafts" then record = cachedDraft(id) else record = context.book.published[id] end
+    if record and not record.deleted then return record end
+end
+
+function GuildPlans.DraftBase(id)
+    if GuildPlans.IsReady() and GuildPlans.Can("edit") then
+        return draftBase(id)
+    end
+end
+
+function GuildPlans.List(kind)
+    local plans = {}
+    if not GuildPlans.IsReady() or (kind == "drafts" and not GuildPlans.Can("view")) then return plans end
+    for id, record in pairs(context.book[kind]) do
+        if not record.deleted and (kind ~= "drafts" or cachedDraft(id)) then plans[#plans + 1] = record end
+    end
+    table.sort(plans, function(left, right)
+        if left.updated ~= right.updated then return left.updated > right.updated end
+        return left.id < right.id
+    end)
+    return plans
+end
+
+function GuildPlans.GetPolicy()
+    local policy = context and context.book.policy
+    return policy and policy.leader == context.leader and policy.ranks or {}
+end
+
+local function allowedToSend(kind, channel, target)
+    if not GuildPlans.IsReady() then return false end
+    if channel == "WHISPER" and not memberFor(target) then return false end
+    if kind == "L" then return GuildPlans.CanManage() end
+    if kind == "P" then return permits(context.self, "publish") end
+    if kind == "D" then
+        return channel == "WHISPER" and permits(context.self, "edit") and permits(memberFor(target), "view")
+    end
+    return kind == "Q"
+end
+
+local function pump()
+    local packet = outgoing[1]
+    while packet and (not context or packet.key ~= context.key or not allowedToSend(packet.kind, packet.channel, packet.target)) do
+        table.remove(outgoing, 1)
+        packet = outgoing[1]
+    end
+    if not packet then
+        scheduled = false
+        return
+    end
+    local result = C_ChatInfo.SendAddonMessage(prefix, packet.text, packet.channel, packet.target)
+    local results = Enum and Enum.SendAddonMessageResult
+    local isThrottled = results and (result == results.AddonMessageThrottle or result == results.ChannelThrottle)
+    packet.attempts = (packet.attempts or 0) + 1
+    if not isThrottled or packet.attempts >= 5 then table.remove(outgoing, 1) end
+    C_Timer.After(isThrottled and 1 or 0.15, pump)
+end
+
+local function enqueue(kind, parts, channel, target)
+    if not allowedToSend(kind, channel, target) then return end
+    for _, part in ipairs(parts) do
+        outgoing[#outgoing + 1] = { key = context.key, kind = kind, text = part, channel = channel, target = target }
+    end
+    if not scheduled then
+        scheduled = true
+        C_Timer.After(0, pump)
+    end
+end
+
+local function encode(kind, value)
+    local ok, data = pcall(function()
+        return C_EncodingUtil.EncodeBase64(C_EncodingUtil.SerializeCBOR({ guild = context.key, value = value }))
+    end)
+    if not ok or not data or #data > chunkSize * maxChunks then return end
+    sequence = sequence + 1
+    local parts, count = {}, math.ceil(#data / chunkSize)
+    for index = 1, count do
+        local start = (index - 1) * chunkSize + 1
+        parts[index] = ("%s:%d:%d:%d:%s"):format(kind, sequence, index, count, data:sub(start, start + chunkSize - 1))
+    end
+    return parts
+end
+
+local function send(kind, data, channel, target)
+    if not allowedToSend(kind, channel, target) then return end
+    local parts = encode(kind, data)
+    if parts then enqueue(kind, parts, channel, target) end
+end
+
+function GuildPlans.RequestSync()
+    if not GuildPlans.IsReady() then return end
+    if context.requestAt and GetTime() - context.requestAt < 2 then return end
+    context.requestAt = GetTime()
+    enqueue("Q", { "Q" }, "GUILD")
+end
+
+function GuildPlans.SetRoster(key, scope, members)
+    if not enabled or not key or key == "personal" or not scope then
+        context, outgoing, incoming = nil, {}, {}
+        return
+    end
+    if not context or context.key ~= key or context.scope ~= scope then
+        scope.guildPlans = scope.guildPlans or { drafts = {}, published = {} }
+        context = { key = key, scope = scope, book = scope.guildPlans, members = {}, requests = {} }
+        outgoing, incoming = {}, {}
+    end
+    if not members then return end
+    local selfGuid = UnitGUID("player")
+    if issecretvalue and issecretvalue(selfGuid) then return end
+
+    local firstRoster, previousLeader, couldView = not context.self, context.leader, GuildPlans.Can("view")
+    context.members, context.self, context.leader = {}, nil, nil
+    for _, member in ipairs(members) do
+        local name = normalizeName(member.fullName)
+        context.members[name] = member
+        if selfGuid and member.guid == selfGuid then context.self = member end
+        if member.rankIndex == 0 then context.leader = name end
+    end
+    if not context.self then context.members = {} end
+    if context.self and (firstRoster or context.leader ~= previousLeader or (not couldView and GuildPlans.Can("view"))) then
+        GuildPlans.RequestSync()
+    end
+end
+
+local function safeText(value, limit)
+    return type(value) == "string" and #value > 0 and #value <= limit and not value:find("[%c|]")
+end
+
+local function integer(value, minimum, maximum)
+    return type(value) == "number" and value >= minimum and value <= maximum and value % 1 == 0
+end
+
+local function validRecord(record, isDraft)
+    if type(record) ~= "table" or not safeText(record.id, 120) or not safeText(record.writer, 120)
+        or not integer(record.version, 1, 1e9) or not integer(record.updated, 0, 4294967295) then return end
+    local clean = { id = record.id, version = record.version, writer = record.writer, updated = record.updated }
+    if isDraft then
+        if record.generation ~= nil and not integer(record.generation, 0, 1e9) then return end
+        if record.basePublication ~= nil and not integer(record.basePublication, 1, 1e9) then return end
+        clean.generation, clean.basePublication = record.generation, record.basePublication
+        if record.deleted == true then
+            clean.deleted = true
+            return clean
+        end
+    elseif record.draftGeneration ~= nil then
+        if not integer(record.draftGeneration, 0, 1e9) then return end
+        clean.draftGeneration = record.draftGeneration
+    end
+    local plan = ns.Plans.ValidateSnapshot(record.plan)
+    if not plan then return end
+    plan.id, plan.savedAt = record.id, record.updated
+    clean.plan = plan
+    return clean
+end
+
+local function newer(record, previous, isDraft)
+    if not previous then return true end
+    local generation = isDraft and (record.generation or 0) or (record.draftGeneration or -1)
+    local previousGeneration = isDraft and (previous.generation or 0) or (previous.draftGeneration or -1)
+    if generation ~= previousGeneration then return generation > previousGeneration end
+    -- A deleted draft wins over concurrent edits from the same generation.
+    if record.deleted ~= previous.deleted then return record.deleted == true end
+    return record.version > previous.version or (record.version == previous.version and record.writer > previous.writer)
+end
+
+local function applyPolicy(value, sender)
+    if type(value) ~= "table" or type(value.ranks) ~= "table" or not integer(value.version, 1, 4294967295) then return end
+    local previous = context.book.policy
+    if previous and previous.leader == sender and previous.version >= value.version then return end
+    local ranks = {}
+    for index, rank in pairs(value.ranks) do
+        if not integer(index, 1, 20) or type(rank) ~= "table" or not safeText(rank.name, 120) then return end
+        ranks[index] = { name = rank.name, view = rank.view == true, edit = rank.edit == true, publish = rank.publish == true }
+    end
+    context.book.policy = { leader = sender, version = value.version, ranks = ranks }
+    changed()
+    local current = context
+    C_Timer.After(2, function()
+        if context == current then GuildPlans.RequestSync() end
+    end)
+end
+
+function GuildPlans.SetPolicy(ranks)
+    if not GuildPlans.CanManage() then return false, "Only the guild leader can set guild plan permissions." end
+    local policy = context.book.policy
+    local previous = policy and policy.leader == context.leader and policy.version or 0
+    local value = { ranks = ranks, version = math.max(previous + 1, time()) }
+    local parts = encode("L", value)
+    if not parts then return false, "The permission settings could not be shared." end
+    applyPolicy(value, context.leader)
+    enqueue("L", parts, "GUILD")
+    return true
+end
+
+function GuildPlans.CanManage()
+    return GuildPlans.IsReady() and context.self.rankIndex == 0 and IsGuildLeader()
+end
+
+local function retiredDraft(draft, published)
+    return published and published.draftGeneration and (draft.generation or 0) <= published.draftGeneration
+end
+
+local function storeRecord(kind, record, personalPlan)
+    local book, id = context.book, record.id
+    book[kind][id] = record
+    local draft = book.drafts[id]
+    if kind == "published" and draft and retiredDraft(draft, record) then book.drafts[id] = nil end
+    if personalPlan then ns.Plans.Delete(context.scope, personalPlan) end
+    changed()
+end
+
+local function workingDraftGeneration(id)
+    local active = cachedDraft(id)
+    if active and not active.deleted then return active.generation or 0 end
+    local prior = context.book.drafts[id]
+    local published = context.book.published[id]
+    return math.max(prior and (prior.generation or 0) or -1, published and published.draftGeneration or -1) + 1
+end
+
+local function storePlan(kind, id, plan, base, personalPlan)
+    local isDraft = kind == "drafts"
+    local action = isDraft and "edit" or "publish"
+    if not GuildPlans.IsReady() or not GuildPlans.Can(action) then return nil, "Your rank lacks permission for this guild plan action." end
+
+    local book = context.book
+    local previous = book[kind][id]
+    if draftBase(id) ~= base then
+        return nil, "A newer guild plan is available. Open it before continuing."
+    end
+    local record = {
+        id = id, version = (previous and previous.version or 0) + 1,
+        writer = normalizeName(context.self.fullName), updated = time(), plan = plan,
+    }
+    if isDraft then
+        local published = book.published[id]
+        record.generation = workingDraftGeneration(id)
+        record.basePublication = published and published.version
+        record.deleted = plan == nil or nil
+    else
+        -- Sync the published snapshot and the draft retirement in the same record.
+        record.draftGeneration = workingDraftGeneration(id)
+    end
+    record = validRecord(record, isDraft)
+    local message = isDraft and "D" or "P"
+    local parts = record and encode(message, record)
+    if not parts then return nil, "This raid plan is too large or contains details that cannot be shared." end
+
+    if isDraft then
+        for _, member in pairs(context.members) do
+            if member ~= context.self and member.online and permits(member, "view") then
+                enqueue(message, parts, "WHISPER", member.fullName)
+            end
+        end
+    else
+        enqueue(message, parts, "GUILD")
+    end
+    storeRecord(kind, record, personalPlan)
+    return record
+end
+
+local function planId(database, base)
+    if base then return base.id end
+    local id = ("%s:%d:%d"):format(context.self.guid, time(), database.nextId)
+    database.nextId = database.nextId + 1
+    return id
+end
+
+function GuildPlans.MovePersonal(database, scope, plan, kind)
+    local action = kind == "drafts" and "edit" or "publish"
+    if not GuildPlans.IsReady() or not GuildPlans.Can(action) then
+        return nil, "Your rank lacks permission for this guild plan action."
+    end
+    if scope ~= context.scope or scope.plans[plan.id] ~= plan then
+        return nil, "This personal plan is no longer available."
+    end
+    local snapshot = ns.Plans.Snapshot(scope, plan)
+    return storePlan(kind, planId(database), snapshot, nil, plan)
+end
+
+function GuildPlans.SaveDraft(database, scope, plan, base)
+    if not GuildPlans.IsReady() or not GuildPlans.Can("edit") then
+        return nil, "Your guild rank cannot edit drafts."
+    end
+    return storePlan("drafts", planId(database, base), ns.Plans.Snapshot(scope, plan), base)
+end
+
+function GuildPlans.DeleteDraft(id, plan)
+    if not GuildPlans.Can("edit") then return nil, "Your guild rank cannot delete drafts." end
+    local draft = GuildPlans.Get("drafts", id)
+    if not draft then return nil, "This guild draft is no longer available." end
+    if draft.plan ~= plan then return nil, "The draft changed. Review the latest version before deleting it." end
+    return storePlan("drafts", id, nil, draft)
+end
+
+function GuildPlans.Publish(id)
+    local draft = GuildPlans.Get("drafts", id)
+    if not draft then return nil, "This guild draft is unavailable." end
+    return storePlan("published", id, draft.plan, draft)
+end
+
+function GuildPlans.PublishWorking(database, scope, plan, base)
+    if not GuildPlans.IsReady() or not GuildPlans.Can("edit") or not GuildPlans.Can("publish") then
+        return nil, "Your guild rank cannot publish these edits."
+    end
+    return storePlan("published", planId(database, base), ns.Plans.Snapshot(scope, plan), base)
+end
+
+local function respond(member)
+    if member == context.self then return end
+    local name = normalizeName(member.fullName)
+    local last = context.requests[name]
+    if last and GetTime() - last < 2 then return end
+    context.requests[name] = GetTime()
+    local policy = context.book.policy
+    if context.self.rankIndex == 0 and policy and policy.leader == context.leader then
+        send("L", policy, "WHISPER", member.fullName)
+    end
+    if GuildPlans.Can("publish") then
+        for _, record in pairs(context.book.published) do send("P", record, "WHISPER", member.fullName) end
+    end
+    if GuildPlans.Can("edit") and permits(member, "view") then
+        for id, record in pairs(context.book.drafts) do
+            if cachedDraft(id) then send("D", record, "WHISPER", member.fullName) end
+        end
+    end
+end
+
+local function receive(text, channel, sender)
+    if not GuildPlans.IsReady() then return end
+    if issecretvalue and (issecretvalue(text) or issecretvalue(channel) or issecretvalue(sender)) then return end
+    if channel ~= "GUILD" and channel ~= "WHISPER" then return end
+    local member = memberFor(sender)
+    if not member or member == context.self then return end
+    if text == "Q" and channel == "GUILD" then respond(member) return end
+
+    local kind, transfer, part, count, data = text:match("^([LDP]):(%d+):(%d+):(%d+):([%w%+/=]+)$")
+    part, count = tonumber(part), tonumber(count)
+    if not kind or #transfer > 10 or not integer(count, 1, maxChunks) or not integer(part, 1, count)
+        or #data > chunkSize then return end
+    if kind == "L" and member.rankIndex ~= 0 then return end
+    if kind == "D" and (channel ~= "WHISPER" or not permits(member, "edit") or not GuildPlans.Can("view")) then return end
+    if kind == "P" and not permits(member, "publish") then return end
+
+    local name = normalizeName(member.fullName)
+    local buffer = incoming[name]
+    if part == 1 then
+        buffer = { id = transfer, kind = kind, channel = channel, count = count, parts = {} }
+        incoming[name] = buffer
+    end
+    if not buffer or buffer.id ~= transfer or buffer.kind ~= kind or buffer.channel ~= channel
+        or buffer.count ~= count or part ~= #buffer.parts + 1
+        or (buffer.last and GetTime() - buffer.last > 20) then return end
+    buffer.parts[part], buffer.last = data, GetTime()
+    if part < count then return end
+    incoming[name] = nil
+    local ok, payload = pcall(function()
+        local decoded = C_EncodingUtil.DecodeBase64(table.concat(buffer.parts))
+        return decoded and C_EncodingUtil.DeserializeCBOR(decoded)
+    end)
+    if not ok or type(payload) ~= "table" or payload.guild ~= context.key then return end
+    if kind == "L" then
+        applyPolicy(payload.value, name)
+    else
+        local isDraft = kind == "D"
+        local record = validRecord(payload.value, isDraft)
+        local list = isDraft and context.book.drafts or context.book.published
+        if not record or (isDraft and retiredDraft(record, context.book.published[record.id])) then return end
+        if newer(record, list[record.id], isDraft) then
+            storeRecord(isDraft and "drafts" or "published", record)
+        end
+    end
+end
+
+function GuildPlans.Start(callback)
+    if not C_ChatInfo or not C_ChatInfo.RegisterAddonMessagePrefix or not C_ChatInfo.SendAddonMessage
+        or not C_EncodingUtil or not C_EncodingUtil.SerializeCBOR or not C_EncodingUtil.DeserializeCBOR
+        or not C_EncodingUtil.EncodeBase64 or not C_EncodingUtil.DecodeBase64 then return end
+    local result = C_ChatInfo.RegisterAddonMessagePrefix(prefix)
+    local results = Enum and Enum.RegisterAddonMessagePrefixResult
+    if result ~= true and (not results or (result ~= results.Success and result ~= results.DuplicatePrefix)) then return end
+    enabled, onChange = true, callback
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("CHAT_MSG_ADDON")
+    events:SetScript("OnEvent", function(_, _, messagePrefix, text, channel, sender)
+        if (not issecretvalue or not issecretvalue(messagePrefix)) and messagePrefix == prefix then
+            receive(text, channel, sender)
+        end
+    end)
+end

@@ -14,6 +14,14 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. New plans and duplicate plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
 
+## Guild raid plans
+
+- From a personal plan, choose **Options → Move to Drafts** to share it with authorized ranks. With Publish permission, you can choose **Options → Publish to guild** to move it directly to **Published**. Editors can also start from **Drafts → New Guild Plan**.
+- The guild leader opens **Permissions** from the raid plan browser and chooses which ranks can view drafts, edit drafts, and publish. Edit and Publish both include draft access. The leader has all three permissions.
+- **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. To revise a published lineup, open it and choose **Edit guild plan**. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
+- Right-click a row in the raid plan browser to open it or delete it if you have permission. Draft editors can delete guild drafts. Published copies stay available in Published.
+- The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
+
 ## Split teams
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
@@ -40,6 +48,7 @@ The Composition panel counts players in active raid groups. Coverage estimates p
 | --- | --- |
 | `GuildRaidRoster.toc`, `Core.lua` | Load order, saved variables, events, and slash commands |
 | `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
+| `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
 | `Model/Plans.lua`, `Model/Composition.lua` | Plan operations, export, and composition calculations |

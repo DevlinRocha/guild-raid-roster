@@ -2,10 +2,10 @@ local addonName, ns = ...
 local database, window
 local requestTime
 local lastKey, lastFallback
-local waitingForRoster
+local waitingForRoster, currentScope
 
 local function refreshGuild(event, canRequestRoster)
-    if not window or not window.frame:IsShown() then return end
+    if not database then return end
     local rosterUpdate = event == "GUILD_ROSTER_UPDATE"
     local request = not rosterUpdate or canRequestRoster == true
     local key, name, fallback = ns.Guild.Identity()
@@ -13,7 +13,8 @@ local function refreshGuild(event, canRequestRoster)
     if key then lastKey, lastFallback = key, fallback end
 
     local scope = ns.Plans.GetScope(database, key, fallback)
-    local changedGuild = name and window.scope and window.scope ~= scope
+    local changedGuild = name and currentScope and currentScope ~= scope
+    currentScope = scope
     if not request or not name then
         waitingForRoster = false
     elseif changedGuild then
@@ -24,7 +25,8 @@ local function refreshGuild(event, canRequestRoster)
     if name and scope and not waitingForRoster then
         members, byId, onlineCount = ns.Guild.Read(scope)
     end
-    window:SetRoster(key, name, scope, members, byId, onlineCount)
+    ns.GuildPlans.SetRoster(name and key, scope, members)
+    if window then window:SetRoster(key, name, scope, members, byId, onlineCount) end
 
     local now = GetTime()
     if request and (rosterUpdate or changedGuild or not requestTime or now - requestTime >= 2) then
@@ -58,6 +60,9 @@ events:SetScript("OnEvent", function(self, event, arg)
         SLASH_GUILDRAIDROSTER3 = "/rr"
         SlashCmdList.GUILDRAIDROSTER = GuildRaidRoster_Toggle
         ns.InitializeBindings(database)
+        ns.GuildPlans.Start(function()
+            if window then window:RefreshGuildPlans() end
+        end)
         self:UnregisterEvent("ADDON_LOADED")
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_GUILD_UPDATE")
