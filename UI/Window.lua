@@ -249,6 +249,12 @@ function Window:Move(id, list, index)
     end
 end
 
+function Window:RemoveFromPlan(id)
+    if not self:CanEditPlan() or not self.positions[id] then return end
+    Plans.Remove(self.plan, id)
+    self:Refresh()
+end
+
 function Window:AddToFirstOpen(id)
     local index = self.plan and Plans.FirstOpen(self.plan, nil, self.team)
     self:Move(id, index and "slots" or "bench", index)
@@ -268,7 +274,11 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     local position = self.positions[id]
     if person then
         local member = not self.history and self.byId[id] or nil
-        if self.history then instruction = position and "Saved raid assignment" or "This roster is read-only" end
+        if self.history then
+            instruction = position and "Saved raid assignment" or "This roster is read-only"
+        elseif owner.isPlanSeat and position and self:CanEditPlan() then
+            instruction = "Click for options. Drag to the roster to remove from the plan."
+        end
         local location = position and position.label
         if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
         self.summary:HighlightPlayerCoverage(owner, id)
@@ -399,10 +409,7 @@ function Window:OpenPlayerMenu(owner, id)
             end
             root:CreateDivider()
             root:CreateButton("Remove from plan", function()
-                if current() then
-                    Plans.Remove(plan, id)
-                    self:Refresh()
-                end
+                if current() then self:RemoveFromPlan(id) end
             end)
         end
     end)
@@ -410,7 +417,9 @@ end
 
 function Window:BeginDrag(id, owner)
     local player = self:GetPerson(id)
-    if player then self:StartDrag(owner, { id = id }, player.name, player.class) end
+    if not player then return end
+    local position = owner.isPlanSeat and self.positions[id]
+    self:StartDrag(owner, { id = id, assignment = position and position.entry }, player.name, player.class)
 end
 
 function Window:BeginGroupDrag(number, owner)
@@ -445,11 +454,26 @@ function Window:StartDrag(owner, source, label, class)
     if self.drag then self.ghost:Show() end
 end
 
+function Window:FindDropTarget(drag)
+    if self.plan ~= drag.plan or not self:CanEditPlan() or self.dialogs.overlay:IsShown() then return end
+    if drag.assignment then
+        local position = self.positions[drag.id]
+        if not position or position.entry ~= drag.assignment then return end
+        if self.guildList:IsVisible() and self.guildList:IsMouseOver() then
+            return self.guildList, "remove"
+        end
+    end
+    return self.board:FindDropTarget(drag)
+end
+
 function Window:SetDropHighlight(target)
     if self.highlight == target then return end
     if self.highlight then self.highlight.dropTint:Hide() end
     self.highlight = target
     if target then target.dropTint:Show() end
+    local removing = target == self.guildList
+    self.ghost.removeHint:SetShown(removing)
+    self.ghost:SetHeight(removing and 42 or 27)
 end
 
 function Window:UpdateDrag()
@@ -458,7 +482,7 @@ function Window:UpdateDrag()
     local scale = self.ghost:GetEffectiveScale()
     self.ghost:ClearAllPoints()
     self.ghost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 12)
-    self:SetDropHighlight(self.board:FindDropTarget(self.drag))
+    self:SetDropHighlight(self:FindDropTarget(self.drag))
 end
 
 function Window:CancelDrag()
@@ -470,12 +494,14 @@ end
 function Window:EndDrag()
     local drag = self.drag
     if not drag then return end
-    local _, list, index = self.board:FindDropTarget(drag)
+    local _, list, index = self:FindDropTarget(drag)
     self:CancelDrag()
     self.dragReleasedOwner, self.dragReleasedAt = drag.owner, GetTime()
-    if not list or self.plan ~= drag.plan or not self:CanEditPlan() then return end
+    if not list then return end
 
-    if list == "teams" then
+    if list == "remove" then
+        self:RemoveFromPlan(drag.id)
+    elseif list == "teams" then
         if Plans.SwapTeams(self.plan, drag.team, index) then
             if self.team == drag.team then
                 self.team = index
@@ -523,8 +549,11 @@ local function createGhost(frame, window)
     ghost.icon:SetSize(17, 17)
     ghost.icon:SetPoint("LEFT", 5, 0)
     ghost.text = W.Text(ghost, "GameFontHighlight", W.colors.gold)
-    ghost.text:SetPoint("LEFT", 29, 0)
-    ghost.text:SetPoint("RIGHT", -5, 0)
+    ghost.text:SetPoint("TOPLEFT", 29, -6)
+    ghost.text:SetPoint("TOPRIGHT", -5, -6)
+    ghost.removeHint = W.Text(ghost, "GameFontHighlightSmall", W.colors.cream, "Remove from plan")
+    ghost.removeHint:SetPoint("BOTTOMLEFT", 29, 5)
+    ghost.removeHint:Hide()
     ghost:SetScript("OnUpdate", function() window:UpdateDrag() end)
     ghost:Hide()
     return ghost

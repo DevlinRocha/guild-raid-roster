@@ -21,6 +21,11 @@ function W.Fill(frame, layer, r, g, b, alpha)
     return texture
 end
 
+function W.DropTint(widget, alpha)
+    widget.dropTint = W.Fill(widget, "OVERLAY", 0.85, 0.65, 0.26, alpha or 0.22)
+    widget.dropTint:Hide()
+end
+
 function W.StripeRow(row, index)
     row.back = row.back or row:CreateTexture(nil, "BACKGROUND")
     row.back:SetAllPoints(row)

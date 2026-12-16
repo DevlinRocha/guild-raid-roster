@@ -6,11 +6,6 @@ local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
 local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
 local benchColumns, minBenchRowHeight = 4, 38
 
-local function dropTint(widget)
-    widget.dropTint = W.Fill(widget, "OVERLAY", 0.85, 0.65, 0.26, 0.22)
-    widget.dropTint:Hide()
-end
-
 local function addHoverTint(widget)
     widget.hoverTint = W.Fill(widget, "BORDER", 1, 1, 1, 0.16)
     widget.hoverTint:Hide()
@@ -23,6 +18,7 @@ end
 
 local function newSeat(parent, window)
     local row = W.PlayerRow(parent, 130, seatHeight, window)
+    row.isPlanSeat = true
     row.role = W.Text(row)
     row.role:SetPoint("RIGHT", -seatTextRight, 6)
     row.name:SetFontObject("GameFontHighlightSmall")
@@ -45,7 +41,7 @@ local function newSeat(parent, window)
     W.PlayerTooltipOn(toggle, window, row, "Click to switch specs for this raid.")
     toggle:Hide()
     row.specToggle = toggle
-    dropTint(row)
+    W.DropTint(row)
     addHoverTint(row)
     row.filterMarker = row:CreateTexture(nil, "ARTWORK")
     row.filterMarker:SetWidth(2)
@@ -105,7 +101,7 @@ end
 
 local function createGroup(panel, window, number)
     local group = W.Inset(panel)
-    dropTint(group)
+    W.DropTint(group)
     local header = createCardHeader(group, "Button")
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     header:RegisterForDrag("LeftButton")
@@ -172,13 +168,13 @@ local function createTeamHeader(parent, window, number)
     header.count:SetPoint("RIGHT", -8, 0)
     header.title:SetPoint("RIGHT", header.count, "LEFT", -8, 0)
     W.Highlight(header)
-    dropTint(header)
+    W.DropTint(header)
     local zone = CreateFrame("Frame", nil, header)
     zone:EnableMouse(false)
     zone:SetFrameLevel(header:GetFrameLevel() + 3)
     zone:SetPoint("TOPLEFT")
     zone:SetPoint("TOPRIGHT")
-    dropTint(zone)
+    W.DropTint(zone)
     header.teamDropZone = zone
     header:SetScript("OnClick", function(owner, button)
         if button == "RightButton" then
@@ -322,7 +318,7 @@ function ns.CreateBoard(panel, window, boardHeight)
 
     local bench = W.Inset(panel)
     bench:SetPoint("BOTTOMRIGHT", 0, 0)
-    dropTint(bench)
+    W.DropTint(bench)
     local benchHeader = createCardHeader(bench, "Frame")
     addHoverTint(benchHeader)
     local benchTitle = W.Text(benchHeader, "GameFontNormal", W.colors.gold, "Bench")
@@ -478,7 +474,6 @@ function ns.CreateBoard(panel, window, boardHeight)
 
     function panel:FindDropTarget(drag)
         local plan = window.plan
-        if not window:CanEditPlan() then return end
         if drag.team then
             for team, header in ipairs(teams) do
                 local zone = header.teamDropZone

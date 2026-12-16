@@ -17,6 +17,7 @@ function ns.CreateGuildList(panel, window)
     local inset = 8
     local rows = {}
     local hovered, coverageOwner, coverageEffect
+    W.DropTint(panel, 0.12)
 
     local function updateCoverageTint(row)
         local id = row.playerId
