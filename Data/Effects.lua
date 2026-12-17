@@ -12,8 +12,9 @@ local function spellName(id)
 end
 
 -- Only fall back to lower ranks. A higher rank can exist before its book is obtainable.
-function ns.CoveragePreviewID(effect)
-    for rank = effect.tooltipRank, 1, -1 do
+function ns.CoveragePreviewID(effect, preferredRank, exact)
+    local first = preferredRank or effect.tooltipRank
+    for rank = first, exact and first or 1, -1 do
         local id = effect.rankIDs[rank]
         if spellName(id) then return id, rank end
         -- Some clients can supply a description even when name lookup is unavailable.

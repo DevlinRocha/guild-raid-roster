@@ -185,8 +185,8 @@ ns.Widgets = { Tooltip = function(_, title, anchor)
 end }
 assert(loadfile("UI/CoverageOptions.lua"))("GuildRaidRoster", ns)
 C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
-local function hover(effect)
-    return table.concat(ns.Widgets.CoverageTooltip({}, effect), "\n")
+local function hover(effect, ranks)
+    return table.concat(ns.Widgets.CoverageTooltip({}, effect, ranks), "\n")
 end
 local text = hover(kings)
 assert(tip.spell == kings.id and text:find("one blessing") and not text:find("Increases all stats"))
@@ -204,7 +204,7 @@ for _, effect in pairs(seen) do
             assert(type(id) == "number" and id > 0 and id == math.floor(id), effect.name)
             assert(not rankIDs[id], "Duplicate rank ID " .. id)
             rankIDs[id], total = true, total + 1
-            assert(ns.CoveragePreviewID({ rankIDs = ids, tooltipRank = rank }) == id, effect.name)
+            assert(ns.CoveragePreviewID(effect, rank, true) == id, effect.name)
         end
         hover(effect)
         assert(tip.spell == ids[effect.tooltipRank], effect.name)
@@ -215,6 +215,32 @@ local shout = seen[6673]
 assert(shout.rankIDs[7] == 25289 and hover(shout):find("Raid%-wide") and tip.spell == 11551)
 assert(ns.CoveragePreviewID(seen[19740]) == 19838 and ns.CoveragePreviewID(seen[19742]) == 19854)
 assert(ns.CoveragePreviewID(seen[8075]) == 10442 and ns.CoveragePreviewID(seen[8835]) == 10627)
+
+-- Explicit choices survive a new catalog default, while Default follows it.
+local pinned = { [6673] = 6 }
+shout.tooltipRank = 7
+hover(shout, pinned)
+assert(tip.spell == 11551)
+hover(shout)
+assert(tip.spell == 25289)
+shout.tooltipRank = 6
+hover(shout, { [6673] = 7 })
+assert(tip.spell == 25289 and shout.tooltipRank == 6)
+hover(shout, { [6673] = 99 })
+assert(tip.spell == 11551)
+
+-- Rank-only edits keep the active preset and any inactive custom selection intact.
+for _, mode in ipairs({ "recommended", "all", "custom" }) do
+    local settings = { mode = mode, ranks = pinned, custom = custom.custom }
+    local selection = ns.Coverage.EditSelection(settings)
+    local ranks = ns.Coverage.EditRanks(settings)
+    ranks[6673] = nil
+    assert(pinned[6673] == 6 and not ns.Coverage.SelectionChanged(settings, selection))
+    selection[6673] = true
+    assert(ns.Coverage.SelectionChanged(settings, selection))
+    selection[6673], selection.interrupt = nil, nil
+    assert(ns.Coverage.SelectionChanged(settings, selection))
+end
 
 -- Spell IDs are not always numerically ordered. The first ID remains the saved key.
 local mark = seen[1126]
@@ -228,6 +254,12 @@ assert(not ns.Coverage.Enabled(mark, { mode = "custom", custom = { [9885] = true
 local known = C_Spell.GetSpellName
 C_Spell.GetSpellName = function(id) if id ~= 11551 and id ~= 9885 then return known(id) end end
 assert(hover(shout):find("Showing Rank 5") and tip.spell == 11550)
+local preferredMark = { [1126] = 4 }
+C_Spell.GetSpellName = function(id) if id ~= 5234 then return known(id) end end
+assert(not ns.CoveragePreviewID(mark, 4, true)) -- A menu preview never substitutes a different rank.
+assert(hover(mark, preferredMark):find("Rank 4 unavailable. Showing Rank 3") and tip.spell == 6756)
+assert(preferredMark[1126] == 4)
+C_Spell.GetSpellName = function(id) if id ~= 9885 then return known(id) end end
 assert(hover(mark):find("Showing Rank 6") and tip.spell == 9884)
 C_Spell.GetSpellName = function(id) if id == 1126 then return known(id) end end
 assert(hover(mark):find("Showing Rank 1") and tip.spell == 1126)

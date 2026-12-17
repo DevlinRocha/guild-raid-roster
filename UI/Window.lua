@@ -239,10 +239,10 @@ function Window:AnalyzeCoverage()
     self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team, self.database.coverage)
 end
 
-function Window:SetCoverageMode(mode, selection)
+function Window:SetCoverageMode(mode, selection, ranks)
     if self.drag then return end
-    local previous = self.database.coverage
-    self.database.coverage = { mode = mode, custom = selection or (previous and previous.custom) }
+    local previous = self.database.coverage or {}
+    self.database.coverage = { mode = mode, custom = selection or previous.custom, ranks = ranks or previous.ranks }
     self.guildList.filters:ClearHiddenCoverage(self.database.coverage)
     self:AnalyzeCoverage()
     self.summary:Refresh(true)

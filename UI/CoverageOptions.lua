@@ -14,7 +14,27 @@ local function addSources(tip, effect)
     tip:AddLine("Each player counts once. Check talents, pets and training where indicated.", 0.65, 0.69, 0.74, true)
 end
 
-function W.CoverageTooltip(owner, effect)
+-- Menu items preview exactly the hovered rank. Saved preferences can fall back downward.
+local function addSpellPreview(tip, effect, preferred, exact)
+    local spellID, rank, description = ns.CoveragePreviewID(effect, preferred, exact)
+    if not spellID then
+        local message = exact and ("Rank %d unavailable."):format(preferred) or "Spell details are unavailable."
+        tip:AddLine(message, 0.65, 0.69, 0.74, true)
+        return
+    end
+    if tip.SetSpellByID and not description then
+        tip:SetSpellByID(spellID)
+        if not exact then tip:AddLine(" ") end
+    else
+        description = description or (C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID))
+        if description and description ~= "" then tip:AddLine(description, 1, 0.82, 0, true) end
+    end
+    if rank < preferred then
+        tip:AddLine(("Rank %d unavailable. Showing Rank %d."):format(preferred, rank), 0.65, 0.69, 0.74, true)
+    end
+end
+
+function W.CoverageTooltip(owner, effect, ranks)
     local tip = W.Tooltip(owner, effect.name, "ANCHOR_RIGHT")
     if effect.sources then
         addSources(tip, effect)
@@ -25,19 +45,7 @@ function W.CoverageTooltip(owner, effect)
     if effect.unverified then
         tip:AddLine("The client could not verify this spell. Check its availability.", 1, 0.82, 0, true)
     elseif C_Spell then
-        local spellID, rank, description = ns.CoveragePreviewID(effect)
-        if not spellID then
-            tip:AddLine("Spell details are unavailable.", 0.65, 0.69, 0.74, true)
-        elseif tip.SetSpellByID and not description then
-            tip:SetSpellByID(spellID)
-            tip:AddLine(" ")
-        else
-            description = description or (C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID))
-            if description and description ~= "" then tip:AddLine(description, 1, 0.82, 0, true) end
-        end
-        if rank and rank < effect.tooltipRank then
-            tip:AddLine(("Rank %d unavailable. Showing Rank %d."):format(effect.tooltipRank, rank), 0.65, 0.69, 0.74, true)
-        end
+        addSpellPreview(tip, effect, Coverage.PinnedRank(effect, ranks) or effect.tooltipRank)
     end
     local requirement = ns.ClassName(effect.class)
     if effect.spec then
@@ -89,12 +97,44 @@ local function matchesSearch(effect, query)
     end
 end
 
+local function updateRankButton(button, effect, ranks)
+    local pinned = Coverage.PinnedRank(effect, ranks)
+    button:SetText("Rank " .. (pinned or effect.tooltipRank))
+    W.Color(button.Text, pinned and W.colors.gold or W.colors.cream)
+end
+
+local function createRankDropdown(row, panel)
+    local button = W.CompactDropdown(row, 76, "")
+    button:SetPoint("RIGHT", -W.scrollbarGutter - 6, 0)
+    button:Hide()
+    button:SetupMenu(function(_, root)
+        -- Scrolling and filtering reuse the same button for different abilities.
+        local effect = row.effect
+        if not effect or not effect.rankIDs or #effect.rankIDs < 2 then return end
+        local function selected(value) return (panel.ranks[effect.id] or 0) == value end
+        local function choose(value)
+            panel.ranks[effect.id] = value > 0 and value or nil
+            updateRankButton(button, effect, panel.ranks)
+        end
+        local function addRank(value)
+            local rank = value == 0 and effect.tooltipRank or value
+            local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
+            local item = root:CreateRadio(label, selected, choose, value)
+            item:SetTooltip(function(tip) addSpellPreview(tip, effect, rank, true) end)
+        end
+        addRank(0)
+        root:CreateDivider()
+        for rank = #effect.rankIDs, 1, -1 do addRank(rank) end
+    end)
+    return button
+end
+
 function ns.CreateCoverageOptions(overlay, window, createDialog)
     local width, height = 484, 418
     local panel = createDialog(overlay, width, height, "Save")
     panel.title:SetText("Customize coverage")
     local tabs = {}
-    local hint = W.Text(panel, nil, W.colors.muted, "These choices apply to all your plans on this account.")
+    local hint = W.Text(panel, nil, W.colors.muted, "Gold ranks are pinned. Rank choices only affect tooltips across all plans.")
     hint:SetPoint("TOPLEFT", 16, -36)
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("TOPRIGHT", -16, -62)
@@ -130,8 +170,10 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         row.check:SetSize(22, 22)
         row.check:SetPoint("LEFT", 3, 0)
         row.check:EnableMouse(false)
+        row.rankButton = createRankDropdown(row, panel)
         row.class = W.Text(row, nil, W.colors.muted)
-        row.class:SetPoint("RIGHT", -W.scrollbarGutter - 8, 0)
+        row.class:SetWidth(80)
+        row.class:SetPoint("RIGHT", row.rankButton, "LEFT", -10, 0)
         row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
         row.name:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
         row.name:SetPoint("RIGHT", row.class, "LEFT", -10, 0)
@@ -141,14 +183,19 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
             self.check:SetChecked(panel.selection[id] == true)
             updateCount()
         end)
-        W.TooltipOn(row, function(owner) W.CoverageTooltip(owner, owner.effect):Show() end)
+        W.TooltipOn(row, function(owner) W.CoverageTooltip(owner, owner.effect, panel.ranks):Show() end)
         return row
     end, function(row, effect)
+        local button = row.rankButton
+        if row.effect ~= effect and button:IsMenuOpen() then button:CloseMenu() end
         row.effect = effect
+        local ranked = effect.rankIDs and #effect.rankIDs > 1
+        if ranked then updateRankButton(button, effect, panel.ranks) end
+        button:SetShown(ranked == true)
         row.name:SetText(effect.name)
         row.class:SetText(effect.sources and "Shared utility" or ns.ClassName(effect.class))
         row.check:SetChecked(panel.selection[effect.id] == true)
-        if GameTooltip:IsOwned(row) then W.CoverageTooltip(row, effect):Show() end
+        if GameTooltip:IsOwned(row) then W.CoverageTooltip(row, effect, panel.ranks):Show() end
     end)
 
     function panel:Refresh(reset)
@@ -195,12 +242,18 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
 
     function panel:Open()
         self.selection = Coverage.EditSelection(window.database.coverage)
+        self.ranks = Coverage.EditRanks(window.database.coverage)
         self:SetCategory(window.category)
         overlay:ShowPanel(self)
     end
 
     function panel:Submit()
-        window:SetCoverageMode("custom", self.selection)
+        local settings = window.database.coverage
+        if Coverage.SelectionChanged(settings, self.selection) then
+            window:SetCoverageMode("custom", self.selection, self.ranks)
+        else
+            window:SetCoverageMode(Coverage.Mode(settings), nil, self.ranks)
+        end
         overlay:Hide()
     end
     return panel

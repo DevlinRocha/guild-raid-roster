@@ -22,11 +22,11 @@ local function addProviderLines(tip, title, providers, plan)
     if #providers > 8 then tip:AddLine(("+ %d more"):format(#providers - 8)) end
 end
 
-local function showEffect(row)
+local function showEffect(row, settings)
     local report = row.report
     if not report then return end
     local effect = report.effect
-    local tip = W.CoverageTooltip(row, effect)
+    local tip = W.CoverageTooltip(row, effect, settings and settings.ranks)
     if effect.party then
         local groups = {}
         for index = 1, row.plan.size / ns.groupSize do
@@ -312,7 +312,7 @@ function ns.CreateSummary(panel, window)
         trackHover(row, function(owner)
             if not owner.report then return end
             highlightEffect(owner.report)
-            showEffect(owner)
+            showEffect(owner, window.database.coverage)
         end)
         return row
     end, function(row, report)
@@ -335,7 +335,7 @@ function ns.CreateSummary(panel, window)
             updateLinkedHighlights()
             highlightEffect(report)
         end
-        if GameTooltip:IsOwned(row) then showEffect(row) end
+        if GameTooltip:IsOwned(row) then showEffect(row, window.database.coverage) end
     end, stepCategory)
 
     local empty = W.Text(coverage, nil, W.colors.muted, "No raid plan selected.")

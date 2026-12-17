@@ -101,6 +101,32 @@ function Coverage.EditSelection(settings)
     return selection
 end
 
+-- Compare with the same snapshot the dialog opens, including an inactive Custom view.
+function Coverage.SelectionChanged(settings, selection)
+    local previous = Coverage.EditSelection(settings)
+    for id in pairs(previous) do if not selection[id] then return true end end
+    for id in pairs(selection) do if not previous[id] then return true end end
+    return false
+end
+
+-- Missing or obsolete overrides follow the catalog default, even when it changes.
+function Coverage.PinnedRank(effect, ranks)
+    local rank = type(ranks) == "table" and ranks[effect.id]
+    if effect.rankIDs and #effect.rankIDs > 1 and effect.rankIDs[rank] then return rank end
+end
+
+function Coverage.EditRanks(settings)
+    local ranks = {}
+    if settings and settings.ranks then
+        for _, list in pairs(ns.effects) do
+            for _, effect in ipairs(list) do
+                ranks[effect.id] = Coverage.PinnedRank(effect, settings.ranks)
+            end
+        end
+    end
+    return ranks
+end
+
 function Coverage.HasClass(effect, class)
     if effect.classes then return effect.classes[class] == true end
     return effect.class == class
