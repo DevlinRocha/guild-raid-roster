@@ -135,6 +135,34 @@ snapshot.interrupt, snapshot[kings.id] = nil, true
 assert(custom.custom.interrupt and not custom.custom[kings.id])
 assert(not next(ns.Coverage.EditSelection({ mode = "all", custom = {} })))
 
+-- Tab actions edit only the working copies, even for unchecked abilities and shared rows.
+local savedOptions = {
+    mode = "custom", custom = { [6673] = true, [1766] = true },
+    ranks = { [6673] = 6, [1766] = 1, [527] = 2 },
+}
+for _, action in ipairs({ "selections", "ranks", "everything", "clear" }) do
+    local selection = ns.Coverage.EditSelection(savedOptions)
+    local ranks = ns.Coverage.EditRanks(savedOptions)
+    ns.Coverage.ApplyTabAction("Utility", action, selection, ranks)
+    assert(selection[6673] and ranks[6673] == 6)
+    if action == "ranks" then
+        assert(not ns.Coverage.SelectionChanged(savedOptions, selection))
+    elseif action == "clear" then
+        assert(not selection.interrupt and not selection[1766])
+    else
+        assert(selection.interrupt and not selection[1766])
+        for _, effect in ipairs(ns.Coverage.choices.Utility) do
+            assert(selection[effect.id] == initial[effect.id], effect.name)
+        end
+    end
+    if action == "ranks" or action == "everything" then
+        assert(not ranks[1766] and not ranks[527])
+    else
+        assert(ranks[1766] == 1 and ranks[527] == 2)
+    end
+    assert(savedOptions.custom[1766] and not savedOptions.custom.interrupt and savedOptions.ranks[1766] == 1)
+end
+
 -- Multiple eligible abilities must never inflate a provider count.
 scope.people = {
     warrior = { class = "WARRIOR", level = 60 },

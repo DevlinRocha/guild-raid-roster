@@ -101,6 +101,18 @@ function Coverage.EditSelection(settings)
     return selection
 end
 
+-- Apply to the entire tab, including rows hidden by search, on the dialog's working copies.
+function Coverage.ApplyTabAction(category, action, selection, ranks)
+    local resetSelections = action == "selections" or action == "everything"
+    local resetRanks = action == "ranks" or action == "everything"
+    for _, effect in ipairs(Coverage.choices[category]) do
+        if resetSelections or action == "clear" then
+            selection[effect.id] = resetSelections and effect.recommended or nil
+        end
+        if resetRanks then ranks[effect.id] = nil end
+    end
+end
+
 -- Compare with the same snapshot the dialog opens, including an inactive Custom view.
 function Coverage.SelectionChanged(settings, selection)
     local previous = Coverage.EditSelection(settings)

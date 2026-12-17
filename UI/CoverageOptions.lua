@@ -97,6 +97,31 @@ local function matchesSearch(effect, query)
     end
 end
 
+local function updateProviderClasses(row, effect)
+    local icons, count = row.classIcons, 0
+    row.class:SetShown(not effect.sources)
+    if effect.sources then
+        -- Use the class and rank columns together. Reuse textures as the list scrolls.
+        for _, class in ipairs(ns.classOrder) do
+            if effect.classes[class] then
+                count = count + 1
+                local icon = icons[count]
+                if not icon then
+                    icon = row:CreateTexture(nil, "ARTWORK")
+                    icon:SetSize(16, 16)
+                    icon:SetPoint("LEFT", row.class, "LEFT", (count - 1) * 19, 0)
+                    icons[count] = icon
+                end
+                W.ClassIcon(icon, class)
+                icon:Show()
+            end
+        end
+    else
+        row.class:SetText(ns.ClassName(effect.class))
+    end
+    for i = count + 1, #icons do icons[i]:Hide() end
+end
+
 local function updateRankButton(button, effect, ranks)
     local pinned = Coverage.PinnedRank(effect, ranks)
     button:SetText("Rank " .. (pinned or effect.tooltipRank))
@@ -171,6 +196,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         row.check:SetPoint("LEFT", 3, 0)
         row.check:EnableMouse(false)
         row.rankButton = createRankDropdown(row, panel)
+        row.classIcons = {}
         row.class = W.Text(row, nil, W.colors.muted)
         row.class:SetWidth(80)
         row.class:SetPoint("RIGHT", row.rankButton, "LEFT", -10, 0)
@@ -193,7 +219,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         if ranked then updateRankButton(button, effect, panel.ranks) end
         button:SetShown(ranked == true)
         row.name:SetText(effect.name)
-        row.class:SetText(effect.sources and "Shared utility" or ns.ClassName(effect.class))
+        updateProviderClasses(row, effect)
         row.check:SetChecked(panel.selection[effect.id] == true)
         if GameTooltip:IsOwned(row) then W.CoverageTooltip(row, effect, panel.ranks):Show() end
     end)
@@ -228,16 +254,21 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         tabs[category] = tab
     end
 
-    local function setTabDefaults(reset)
-        for _, effect in ipairs(Coverage.choices[panel.category]) do
-            panel.selection[effect.id] = reset and effect.recommended or nil
-        end
+    local function editTab(action)
+        Coverage.ApplyTabAction(panel.category, action, panel.selection, panel.ranks)
         panel:Refresh(false)
     end
-    local defaults = W.Button(panel, 98, 24, "Reset tab", function() setTabDefaults(true) end)
-    defaults:SetPoint("BOTTOMLEFT", 12, 11)
-    local clear = W.Button(panel, 86, 24, "Clear tab", function() setTabDefaults(false) end)
-    clear:SetPoint("LEFT", defaults, "RIGHT", 6, 0)
+    local reset = W.CompactDropdown(panel, 86, "Reset")
+    reset:SetHeight(24)
+    reset:SetPoint("BOTTOMLEFT", 12, 11)
+    reset:SetupMenu(function(_, root)
+        root:CreateTitle("This tab only")
+        root:CreateButton("Reset selections", function() editTab("selections") end)
+        root:CreateButton("Reset ranks", function() editTab("ranks") end)
+        root:CreateButton("Reset everything", function() editTab("everything") end)
+    end)
+    local clear = W.Button(panel, 86, 24, "Clear tab", function() editTab("clear") end)
+    clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
     search:HookScript("OnTextChanged", function() if panel.selection then panel:Refresh(true) end end)
 
     function panel:Open()
