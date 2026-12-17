@@ -37,6 +37,43 @@ for _, category in ipairs(ns.effectOrder) do
     Coverage.choices[category] = list
 end
 
+-- Developer opt-in only. Check the complete catalog, including ranks above a preview cap.
+function Coverage.CheckSpellIDs(check)
+    local _, build = GetBuildInfo()
+    if not build or check.build == build then return end
+    if not C_Spell or not C_Spell.DoesSpellExist then
+        print("GRR spell check skipped. C_Spell.DoesSpellExist is unavailable.")
+        return
+    end
+
+    local checked, labels, issues = 0, 0, 0
+    for _, category in ipairs(ns.effectOrder) do
+        for _, effect in ipairs(ns.effects[category]) do
+            for rank, id in ipairs(effect.rankIDs) do
+                checked = checked + 1
+                local problem
+                if not C_Spell.DoesSpellExist(id) then
+                    problem = "unknown spell ID"
+                elseif #effect.rankIDs > 1 and C_Spell.GetSpellSubtext then
+                    -- Rank text may be uncached or localized. Only compare explicit rank labels.
+                    local text = C_Spell.GetSpellSubtext(id)
+                    local number = text and text:match("^Rank (%d+)$")
+                    if number then
+                        labels = labels + 1
+                        if tonumber(number) ~= rank then problem = "client reports " .. text end
+                    end
+                end
+                if problem then
+                    issues = issues + 1
+                    print(("GRR %s (rank %d, ID %d) - %s"):format(effect.name, rank, id, problem))
+                end
+            end
+        end
+    end
+    check.build = build
+    print(("GRR build %s checked %d spell IDs and %d rank labels. Issues found: %d."):format(build, checked, labels, issues))
+end
+
 function Coverage.Mode(settings)
     if settings and settings.mode == "all" then return "all" end
     if settings and settings.mode == "custom" and type(settings.custom) == "table" then return "custom" end

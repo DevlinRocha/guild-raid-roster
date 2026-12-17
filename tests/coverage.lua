@@ -261,4 +261,54 @@ assert(hover(byID[1459]):find("could not verify"))
 C_Spell = nil
 assert(hover(kings):find("one blessing"))
 
+-- Simulate successive logins on one account, keeping the same version across a build change.
+local originalPrint, messages, calls, build = print, {}, 0, "71427"
+print = function(message) messages[#messages + 1] = message end
+GetBuildInfo = function() return "1.60.1", build end
+C_Spell = {
+    DoesSpellExist = function(id)
+        assert(rankIDs[id])
+        calls = calls + 1
+        return id ~= 25289 -- The book rank still needs checking above the tooltip cap.
+    end,
+    GetSpellSubtext = function(id)
+        if id == 11551 then return "Rank 5" end
+        if id == 6756 then return "Rank 3" end
+        if id == 5242 then return "" end
+        if id == 6192 then return "Rang 3" end
+    end,
+}
+local function login()
+    local frame = {}
+    function frame:RegisterEvent(event) self[event] = true end
+    function frame:UnregisterEvent(event) self[event] = nil end
+    function frame:SetScript(key, handler) self[key] = handler end
+    CreateFrame = function() return frame end
+    SlashCmdList = {}
+    assert(loadfile("Core.lua"))("GuildRaidRoster", {
+        Plans = ns.Plans, Coverage = ns.Coverage,
+        InitializeBindings = function() end, GuildPlans = { Start = function() end },
+    })
+    frame:OnEvent("ADDON_LOADED", "GuildRaidRoster")
+    if frame.PLAYER_LOGIN then frame:OnEvent("PLAYER_LOGIN") end
+    return frame.PLAYER_LOGIN
+end
+
+assert(not login() and calls == 0 and #messages == 0)
+GuildRaidRosterDB.devSpellCheck = {}
+assert(login() and calls == total and #messages == 3)
+assert(messages[1]:find("Battle Shout") and messages[1]:find("11551") and messages[1]:find("Rank 5"))
+assert(messages[2]:find("25289") and messages[2]:find("unknown spell ID"))
+assert(messages[3]:find(build) and messages[3]:find("2 rank labels"))
+assert(shout.tooltipRank == 6 and shout.rankIDs[7] == 25289)
+assert(login() and calls == total and #messages == 3)
+build = "71428"
+C_Spell.GetSpellSubtext = nil
+assert(login() and calls == total * 2 and #messages == 5)
+assert(messages[5]:find(build) and messages[5]:find("0 rank labels"))
+GuildRaidRosterDB.devSpellCheck = nil
+assert(not login() and calls == total * 2)
+print = originalPrint
+print("Passed developer-only login, build changes and spell ID warnings")
+
 print(("Passed %d spells, 9 classes, 27 specs, coverage views, grouped providers, hover tooltips and client fallbacks"):format(count))

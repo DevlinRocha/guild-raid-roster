@@ -88,6 +88,14 @@ These level-60 books appear in the client’s item data. Their availability on l
 | Strength of Earth Totem | 4 | 5 | 21292 |
 | Grace of Air Totem | 2 | 3 | 21293 |
 
+### Developer spell check
+
+To enable this account-wide check or rerun it on the current build, enter `/run GuildRaidRosterDB.devSpellCheck = {}` in WoW, then `/reload`. To disable it, enter `/run GuildRaidRosterDB.devSpellCheck = nil`. The check is off by default.
+
+On the first login or UI reload for each client build, GRR checks every catalog ID with `C_Spell.DoesSpellExist`, including ranks above the tooltip limit. For multi-rank abilities it also checks explicit `Rank N` labels returned by `C_Spell.GetSpellSubtext`. Unavailable or differently formatted labels are skipped. Chat shows any mismatches and a summary. Only the last checked build is saved.
+
+The check works on any class. It cannot discover new IDs or confirm that a rank is obtainable. Review any warnings before editing the catalog. The check never changes the spell list or tooltip ranks.
+
 ## Code layout
 
 | Path | Responsibility |

@@ -64,11 +64,14 @@ events:SetScript("OnEvent", function(self, event, arg)
             if window then window:RefreshGuildPlans() end
         end)
         self:UnregisterEvent("ADDON_LOADED")
+        if type(database.devSpellCheck) == "table" then self:RegisterEvent("PLAYER_LOGIN") end
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_GUILD_UPDATE")
         self:RegisterEvent("GUILD_ROSTER_UPDATE")
         self:RegisterEvent("DISPLAY_SIZE_CHANGED")
         self:RegisterEvent("UI_SCALE_CHANGED")
+    elseif event == "PLAYER_LOGIN" then
+        ns.Coverage.CheckSpellIDs(database.devSpellCheck)
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
         if window and window.frame:IsShown() then window:Fit() end
     elseif event ~= "PLAYER_GUILD_UPDATE" or not arg or arg == "player" then
