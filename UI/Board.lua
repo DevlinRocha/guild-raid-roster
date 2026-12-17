@@ -113,6 +113,8 @@ local function createGroup(panel, window, number)
         if window.drag or not window.plan then return end
         local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
         if group.roleText then tip:AddLine(group.roleText, 0.65, 0.69, 0.74) end
+        local hint = window:EditHint()
+        if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
         tip:Show()
     end)
     group.title = W.Text(header, "GameFontNormal", W.colors.gold)
@@ -188,6 +190,8 @@ local function createTeamHeader(parent, window, number)
         local tip = W.Tooltip(owner, Plans.TeamLabel(window.plan, number))
         tip:AddLine("Click to view team composition and coverage.", 0.92, 0.87, 0.76)
         tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
+        local hint = window:EditHint()
+        if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
         tip:Show()
     end)
     return header

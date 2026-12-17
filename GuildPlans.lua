@@ -354,6 +354,7 @@ local function planId(database, base)
 end
 
 function GuildPlans.MovePersonal(database, scope, plan, kind)
+    if plan.locked then return nil, "Unlock the plan first." end
     local action = GuildPlans.writePermission[kind]
     if not GuildPlans.IsReady() or not GuildPlans.Can(action) then
         return nil, "Your rank lacks permission for this guild plan action."
@@ -366,6 +367,7 @@ function GuildPlans.MovePersonal(database, scope, plan, kind)
 end
 
 function GuildPlans.SaveDraft(database, scope, plan, base)
+    if plan.locked then return nil, "Unlock the plan first." end
     if not GuildPlans.IsReady() or not GuildPlans.Can("edit") then
         return nil, "Your guild rank cannot edit drafts."
     end
@@ -405,6 +407,7 @@ function GuildPlans.Publish(id)
 end
 
 function GuildPlans.PublishWorking(database, scope, plan, base)
+    if plan.locked then return nil, "Unlock the plan first." end
     if not GuildPlans.IsReady() or not GuildPlans.Can("edit") or not GuildPlans.Can("publish") then
         return nil, "Your guild rank cannot publish these edits."
     end

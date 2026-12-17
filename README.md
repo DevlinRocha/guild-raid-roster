@@ -14,13 +14,19 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. Personal plans duplicated within My Plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
 
+## Locking a plan
+
+Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add Guest** stays visible but disabled. In **My Plans**, a small padlock beside the raid size marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
+
+You can still invite players, export, duplicate, or save a history snapshot. Unlock before changing, moving, publishing, or deleting the plan. A lock on an in-progress guild revision applies only to your local work.
+
 ## Guild raid plans
 
 - **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
 - Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
 - Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
 - The guild leader opens **Permissions** from the raid plan browser and chooses which ranks can view drafts, edit drafts, and publish. Edit and Publish both include draft access. The leader has all three permissions.
-- **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. To revise a published lineup, open it and choose **Edit guild plan**. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
+- **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. Guild plans open read-only. Editors can click **Edit plan** to start a revision or **Edit draft** to resume a draft. The padlock opens when you start editing. Editors can return to their personal lineup from a shared view with **Options → Back to plan**. Viewers have **Back to plan** on the toolbar. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
 - Right-click a row in the raid plan browser to access its Options actions. Draft editors can delete drafts. Members with Publish permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
 - The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
 

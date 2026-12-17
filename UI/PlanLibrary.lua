@@ -76,12 +76,17 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.detail:SetPoint("RIGHT", -W.scrollbarGutter - 5, 0)
         row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
         row.name:SetPoint("LEFT", 10, 0)
-        row.name:SetPoint("RIGHT", row.detail, "LEFT", -12, 0)
+        row.lock = W.LockIcon(row, 15, 18)
+        row.lock:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
         W.TooltipOn(row, function(self)
             if not self.plan then return end
             local tip = W.Tooltip(self, self.plan.name)
             tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
-            if self.plan.deletedAt then
+            if self.lock:IsShown() then
+                tip:AddLine("Locked. Right-click and choose Unlock plan to make changes.", 0.92, 0.87, 0.76, true)
+            elseif panel.view == "drafts" or panel.view == "published" then
+                tip:AddLine("Opens read-only. " .. window:GuildPlanMode(self.plan).hint, 0.92, 0.87, 0.76, true)
+            elseif self.plan.deletedAt then
                 if self.plan.deletedFrom == "history" then
                     tip:AddLine("Saved " .. Plans.HistoryDate(self.plan), 0.92, 0.87, 0.76)
                 end
@@ -112,6 +117,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         if row.plan ~= plan then W.HideTooltip(row) end
         row.plan = plan
         row.selected:SetShown(window.plan == plan)
+        local locked = panel.view == "plans" and plan.locked == true
+        row.lock:SetShown(locked)
+        row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -12, 0)
         row.name:SetText(plan.name)
         local teams = Plans.TeamCount(plan)
         local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)

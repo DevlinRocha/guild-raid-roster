@@ -91,6 +91,7 @@ local function createPlanDialog(overlay, window)
     end
 
     function panel:Open(plan)
+        if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         self.plan = plan
         self.title:SetText(plan and "Edit raid plan" or "New raid plan")
         self.action:SetText(plan and "Save" or "Create")
@@ -332,6 +333,8 @@ local function createPlayerDialog(overlay, window)
     end
 
     function panel:Open(player)
+        if window.plan and not window:CanEditPlan() then return end
+        self.plan, self.scope = window.plan, window.scope
         self.player = player
         self.draft = player and {
             class = player.class, mainSpec = player.mainSpec, mainRole = player.mainRole,
@@ -351,7 +354,9 @@ local function createPlayerDialog(overlay, window)
     end
 
     function panel:Submit()
-        if window.history or (window.guildDraft and not window:CanEditPlan()) then return end
+        if window.scope ~= self.scope or window.plan ~= self.plan then return end
+        if window.plan and not window:CanEditPlan() then return end
+        if not window.plan and not self.player then return end
         local scope = window:PlanScope()
         local person = self.player
         if not person then
@@ -519,7 +524,7 @@ local function createDeleteDialog(overlay, window)
             if Plans.DeleteHistory(scope, plan) and window.history == plan then
                 window:SelectPlan(scope.active)
             end
-        elseif scope.plans[plan.id] == plan then
+        elseif scope.plans[plan.id] == plan and not plan.locked then
             Plans.Delete(scope, plan)
             window:Refresh()
         end

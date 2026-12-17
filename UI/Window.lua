@@ -13,8 +13,91 @@ function Window:PlanScope()
     return self.guildDraft and self.guildDraft.scope or self.scope
 end
 
+function Window:CanTogglePlanLock()
+    return self.plan ~= nil and self.history == nil
+        and (not self.guildDraft or GuildPlans.Can("edit"))
+end
+
 function Window:CanEditPlan()
-    return self.plan ~= nil and self.history == nil and (not self.guildDraft or GuildPlans.Can("edit"))
+    return self:CanTogglePlanLock() and not self.plan.locked
+end
+
+function Window:SetPlanLocked(plan, locked)
+    local working = self.guildDraft and self.guildDraft.plan == plan
+    if working and not GuildPlans.Can("edit") then return end
+    local scope = working and self.guildDraft.scope or self.scope
+    if not scope or not Plans.SetLocked(scope, plan, locked) then return end
+    if self.plan == plan then
+        self:CancelDrag()
+        self:ClearHover()
+        self:Refresh()
+    end
+    local library = self.dialogs.library
+    if library:IsShown() then library:Refresh(false) end
+end
+
+local function backToPlan(window)
+    window:SelectPlan(window.scope.active)
+end
+
+local function editRevision(window)
+    window:EditGuildDraft(window.sharedId)
+end
+
+local function addGuest(window)
+    if window:CanEditPlan() then window.dialogs.player:Open() end
+end
+
+local planModes = {
+    personal = {
+        state = "Editable", action = "Add Guest", run = addGuest,
+        hint = "Click the padlock beside the plan name to prevent accidental changes.",
+    },
+    working = {
+        state = "Editing", action = "Add Guest", run = addGuest,
+        hint = "Use Options to save a draft or publish your changes.",
+    },
+    locked = {
+        state = "Locked", action = "Add Guest",
+        hint = "Unlock this plan by clicking the padlock beside its name.",
+    },
+    published = {
+        state = "Read-only", action = "Edit plan", run = editRevision,
+        hint = "Click Edit plan to start a revision. The published lineup stays unchanged until you publish again.",
+    },
+    draft = {
+        state = "Read-only", action = "Edit draft", run = editRevision,
+        hint = "Click Edit draft to work on the saved draft. Changes stay private until you save or publish.",
+    },
+    viewer = {
+        state = "Read-only", action = "Back to plan", run = backToPlan,
+        hint = 'Editing requires the "Edit drafts" permission. For a personal copy, choose Options > Duplicate to > My Plans.',
+    },
+    history = {
+        state = "Read-only", action = "Back to plan", run = backToPlan,
+        hint = "History is read-only. For an editable copy, choose Options > Duplicate to > My Plans.",
+    },
+    deleted = {
+        state = "Read-only", action = "Back to plan", run = backToPlan,
+        hint = "This is a deleted plan. Use Options to restore it.",
+    },
+}
+
+function Window:GuildPlanMode(plan)
+    if not GuildPlans.Can("edit") then return planModes.viewer end
+    return GuildPlans.Get("drafts", plan.id) and planModes.draft or planModes.published
+end
+
+function Window:PlanMode()
+    if not self.plan then return end
+    if self.sharedKind then return self:GuildPlanMode(self.plan) end
+    if self.history then return self.history.deletedAt and planModes.deleted or planModes.history end
+    if self.plan.locked then return planModes.locked end
+    return self.guildDraft and planModes.working or planModes.personal
+end
+
+function Window:EditHint()
+    if self.plan and not self:CanEditPlan() then return self:PlanMode().hint end
 end
 
 function Window:PlanLibraryView()
@@ -81,7 +164,7 @@ function Window:EditGuildDraft(id)
 end
 
 function Window:MovePersonalPlan(kind)
-    if self.history or self.guildDraft or not self.plan then return end
+    if self.guildDraft or not self:CanEditPlan() then return end
     local record, problem = GuildPlans.MovePersonal(self.database, self.scope, self.plan, kind)
     if record then
         self:ViewGuildPlan(kind, record.id)
@@ -92,7 +175,7 @@ end
 
 function Window:SaveGuildDraft()
     local work = self.guildDraft
-    if not work then return end
+    if not work or not self:CanEditPlan() then return end
     local record, problem = GuildPlans.SaveDraft(self.database, work.scope, work.plan, work.base)
     if not record then
         UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
@@ -107,6 +190,7 @@ function Window:PublishGuildPlan()
     local work = self.guildDraft
     local record, problem
     if work then
+        if not self:CanEditPlan() then return end
         record, problem = GuildPlans.PublishWorking(self.database, work.scope, work.plan, work.base)
     elseif self.sharedKind == "drafts" then
         record, problem = GuildPlans.Publish(self.sharedId)
@@ -193,7 +277,7 @@ function Window:Refresh(reset)
     if self.sharedKind then
         label = (self.sharedKind == "drafts" and "Guild draft · " or "Published · ") .. label
     elseif self.guildDraft then
-        label = "Editing guild plan · " .. label
+        label = "Guild revision · " .. label
     elseif history and history.deletedAt then
         label = ("Deleted · %s · %s"):format(Plans.DeletedDate(history, true), label)
     elseif history then
@@ -202,7 +286,11 @@ function Window:Refresh(reset)
     self.selector:SetText(label)
     self.selector:SetEnabled(self.scope ~= nil)
     self.manage:SetShown(plan ~= nil)
-    self.planAction:SetText(history and "Back to plan" or "Add Guest")
+    local mode = self:PlanMode()
+    self.planLock:SetShown(plan ~= nil)
+    if plan then self.planLock:SetLocked(not self:CanEditPlan(), self:CanTogglePlanLock(), mode.hint) end
+    self.planAction:SetText(mode and mode.action or "")
+    self.planAction:SetEnabled(mode ~= nil and mode.run ~= nil)
     self.planAction:SetShown(plan ~= nil)
     self.planCount:SetText(plan and ("%d / %d players"):format(assignedCount, plan.size) or "")
     self.guildList:Refresh(reset)
@@ -274,8 +362,9 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
     local position = self.positions[id]
     if person then
         local member = not self.history and self.byId[id] or nil
-        if self.history then
-            instruction = position and "Saved raid assignment" or "This roster is read-only"
+        local hint = self:EditHint()
+        if hint then
+            instruction = hint
         elseif owner.isPlanSeat and position and self:CanEditPlan() then
             instruction = "Click for options. Drag to the roster to remove from the plan."
         end
@@ -313,14 +402,15 @@ function Window:OpenGroupMenu(owner, number)
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.GroupLabel(plan, number))
         root:CreateButton("Rename group", function()
-            if self.plan == plan then self.dialogs.group:Open(plan, number) end
+            if self.plan == plan and self:CanEditPlan() then self.dialogs.group:Open(plan, number) end
         end)
     end)
 end
 
 function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
-    if self.history or not player or not canClick(self, owner) then return end
+    if not player or not canClick(self, owner) then return end
+    if self.history and not self.sharedKind then return end
     W.HideTooltip(owner)
     self.summary:ClearPlayerCoverage(owner)
     local scope, plan = self.scope, self.plan
@@ -368,6 +458,7 @@ function Window:OpenPlayerMenu(owner, id)
             armory:SetEnabled(false)
             armory:SetTooltip(function(tooltip) tooltip:AddLine("No Armory link is available.", 1, 0.82, 0.47, true) end)
         end
+        if plan and not self:CanEditPlan() then return end
         root:CreateDivider()
         if plan then
             if not position or position.list == "bench" then
@@ -397,7 +488,7 @@ function Window:OpenPlayerMenu(owner, id)
             root:CreateDivider()
         end
         root:CreateButton("Edit main and off-spec", function()
-            if current() then self.dialogs.player:Open(player) end
+            if current() and (not plan or self:CanEditPlan()) then self.dialogs.player:Open(player) end
         end)
         if position then
             if ns.HasOffSpec(player) then
@@ -438,7 +529,12 @@ function Window:ClearHover()
 end
 
 function Window:StartDrag(owner, source, label, class)
-    if self.drag or not self:CanEditPlan() then return end
+    if self.drag or not self.plan then return end
+    local hint = self:EditHint()
+    if hint then
+        UIErrorsFrame:AddMessage(hint, 1, 0.82, 0.47)
+        return
+    end
     self:ClearHover()
     W.HideTooltip(owner)
     source.owner, source.plan = owner, self.plan
@@ -592,7 +688,8 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         if options.onlyIn and menuType ~= options.onlyIn then return end
         local parent = options.parent or root
         local permission = options.permission
-        local problem = permission and guildActionProblem(permission)
+        local problem = options.changesPlan and plan.locked and "Unlock this plan before making changes."
+            or permission and guildActionProblem(permission)
         if problem then
             local item = parent:CreateButton(text, function() end)
             item:SetEnabled(false)
@@ -601,7 +698,8 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         end
 
         local function whenCurrent()
-            if self.scope ~= scope or (permission and guildActionProblem(permission)) then return end
+            if self.scope ~= scope or (options.changesPlan and plan.locked)
+                or (permission and guildActionProblem(permission)) then return end
             if fromLibrary then
                 if not rowCurrent() then return end
             elseif self.plan ~= plan then
@@ -641,7 +739,20 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     end
 
     button("Open", activateRow, { onlyIn = "context" })
+    if kind == "plans" or kind == "working" then
+        local lock = not plan.locked
+        button(lock and "Lock plan" or "Unlock plan", function()
+            self:SetPlanLocked(plan, lock)
+        end)
+        button("Edit plan", function()
+            activateRow()
+            self.dialogs.plan:Open(plan)
+        end, { changesPlan = true })
+    end
     if shared then
+        if GuildPlans.Can("edit") then
+            button("Back to plan", function() backToPlan(self) end, { onlyIn = "options" })
+        end
         local label = GuildPlans.Get("drafts", plan.id) and "Edit guild draft" or "Edit guild plan"
         button(label, function()
             activateRow()
@@ -658,14 +769,8 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             end, { permission = "publish" })
         end
     elseif kind == "working" then
-        button("Edit plan", function() self.dialogs.plan:Open(plan) end)
-        button("Publish to guild", function() self:PublishGuildPlan() end, { permission = "publish" })
-        button("Save draft", function() self:SaveGuildDraft() end, { permission = "edit" })
-    elseif kind == "plans" then
-        button("Edit plan", function()
-            activateRow()
-            self.dialogs.plan:Open(plan)
-        end)
+        button("Publish to guild", function() self:PublishGuildPlan() end, { permission = "publish", changesPlan = true })
+        button("Save draft", function() self:SaveGuildDraft() end, { permission = "edit", changesPlan = true })
     end
 
     if kind ~= "working" then
@@ -693,11 +798,11 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         button("Move to Drafts", function()
             activateRow()
             self:MovePersonalPlan("drafts")
-        end, { permission = "edit" })
+        end, { permission = "edit", changesPlan = true })
         button("Publish to guild", function()
             activateRow()
             self:MovePersonalPlan("published")
-        end, { permission = "publish" })
+        end, { permission = "publish", changesPlan = true })
     end
 
     button("Copy as text", function()
@@ -717,7 +822,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         root:CreateDivider()
         button(deleteLabel, function()
             self.dialogs.delete:Open(plan, kind, fromLibrary)
-        end, { destructive = true, permission = GuildPlans.writePermission[kind] })
+        end, { destructive = true, permission = GuildPlans.writePermission[kind], changesPlan = true })
     end
 end
 
@@ -740,7 +845,7 @@ local function createToolbar(frame, window)
         end
     end)
 
-    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 290, 82, 96, 22, 8
+    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 260, 82, 96, 22, 8
     local toolbar = CreateFrame("Frame", nil, frame)
     toolbar:SetSize(boardWidth, controlHeight)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
@@ -759,13 +864,24 @@ local function createToolbar(frame, window)
         local tip = W.Tooltip(owner, plan and plan.name or "Raid plans")
         if plan and plan.deletedAt then
             tip:AddLine("Deleted " .. Plans.DeletedDate(plan), 0.65, 0.69, 0.74)
-            tip:AddLine("Use Options to restore this plan.", 0.92, 0.87, 0.76)
         elseif window.history then
             tip:AddLine("Saved " .. Plans.HistoryDate(plan), 0.65, 0.69, 0.74)
+        end
+        local mode = window:PlanMode()
+        if mode then
+            tip:AddLine(mode.state, 1, 0.85, 0.52)
+            tip:AddLine(mode.hint, 0.92, 0.87, 0.76, true)
         end
         tip:AddLine("Browse raid plans", 0.92, 0.87, 0.76)
         tip:Show()
     end)
+
+    window.planLock = W.LockButton(toolbar, controlHeight, function()
+        if window:CanTogglePlanLock() then
+            window:SetPlanLocked(window.plan, not window.plan.locked)
+        end
+    end)
+    window.planLock:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
 
     window.manage = W.CompactDropdown(toolbar, optionWidth, "Options")
     window.manage:SetupMenu(function(_, root)
@@ -774,14 +890,20 @@ local function createToolbar(frame, window)
         window:PopulatePlanMenu(root, window.plan, kind, "options")
     end)
     window.manage:SetHeight(controlHeight)
-    window.manage:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
+    window.manage:SetPoint("LEFT", window.planLock, "RIGHT", gap, 0)
 
-    window.planAction = W.Button(toolbar, actionWidth, controlHeight, "Add Guest", function()
-        if window.history then
-            window:SelectPlan(window.scope.active)
-        elseif window:CanEditPlan() then
-            window.dialogs.player:Open()
-        end
+    window.planAction = W.Button(toolbar, actionWidth, controlHeight, "Add Guest", function(owner)
+        W.HideTooltip(owner)
+        local mode = window:PlanMode()
+        if mode and mode.run then mode.run(window) end
+    end)
+    window.planAction:SetMotionScriptsWhileDisabled(true)
+    W.TooltipOn(window.planAction, function(owner)
+        local hint = window:EditHint()
+        if not hint then return end
+        local tip = W.Tooltip(owner, owner:GetText())
+        tip:AddLine(hint, 0.92, 0.87, 0.76, true)
+        tip:Show()
     end)
     window.planAction:SetPoint("RIGHT")
     local actionText = window.planAction:GetFontString()

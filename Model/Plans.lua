@@ -101,6 +101,7 @@ function Plans.TeamLabel(plan, team)
 end
 
 function Plans.RenameTeam(plan, team, name)
+    if plan.locked then return end
     if not Plans.TeamBounds(plan, team) then return end
     name = Plans.CleanName(name)
     plan.teamNames = plan.teamNames or {}
@@ -120,6 +121,7 @@ function Plans.New(database, scope, name, size, teamSize)
 end
 
 function Plans.Edit(plan, name, size, teamSize)
+    if plan.locked then return end
     if teamSize == nil then teamSize = plan.teamSize end
     for index = size + 1, plan.size do
         local entry = plan.slots[index]
@@ -143,6 +145,7 @@ function Plans.GroupLabel(plan, number)
 end
 
 function Plans.RenameGroup(plan, number, name)
+    if plan.locked then return end
     if not isGroup(plan, number) then return end
     name = Plans.CleanName(name)
     plan.groupNames = plan.groupNames or {}
@@ -150,6 +153,7 @@ function Plans.RenameGroup(plan, number, name)
 end
 
 function Plans.SwapGroups(plan, first, second)
+    if plan.locked then return end
     if first == second or not isGroup(plan, first) or not isGroup(plan, second) then return end
     local source, target = (first - 1) * ns.groupSize, (second - 1) * ns.groupSize
     for seat = 1, ns.groupSize do
@@ -162,6 +166,7 @@ function Plans.SwapGroups(plan, first, second)
 end
 
 function Plans.SwapTeams(plan, first, second)
+    if plan.locked then return end
     if first == second or not Plans.TeamBounds(plan, first) or not Plans.TeamBounds(plan, second) then return end
 
     local groupsPerTeam = plan.teamSize / ns.groupSize
@@ -214,7 +219,7 @@ function Plans.CopyName(name, plans)
 end
 
 function Plans.People(scope, plan)
-    return plan and plan.people or scope and scope.people
+    return plan and (plan.lockedPeople or plan.people) or scope and scope.people
 end
 
 local function copyPeople(plan, people)
@@ -232,6 +237,16 @@ local function copyPeople(plan, people)
     for _, entry in pairs(plan.slots) do savePlayer(entry) end
     for _, entry in ipairs(plan.bench) do savePlayer(entry) end
     return profiles
+end
+
+function Plans.SetLocked(scope, plan, locked)
+    if scope.plans[plan.id] ~= plan or plan.savedAt or plan.deletedAt then return end
+    locked = locked or nil
+    if plan.locked == locked then return end
+    -- Personal plans normally share profiles. Freeze only assigned players while locked.
+    plan.lockedPeople = locked and not plan.people and copyPeople(plan, scope.people) or nil
+    plan.locked = locked
+    return true
 end
 
 function Plans.Duplicate(database, scope, plan)
@@ -394,6 +409,7 @@ end
 
 -- Moving a plan into the guild library also removes it from My Plans.
 function Plans.RemovePersonal(scope, plan)
+    if plan.locked then return end
     if scope.plans[plan.id] ~= plan then return end
     for index, id in ipairs(scope.order) do
         if id == plan.id then
@@ -412,6 +428,7 @@ function Plans.Delete(scope, plan)
 end
 
 function Plans.SavePerson(scope, member, plan)
+    if plan and plan.locked then return end
     local people = Plans.People(scope, plan)
     local person = people[member.id] or { id = member.id }
     person.name = member.name
@@ -424,6 +441,7 @@ function Plans.SavePerson(scope, member, plan)
 end
 
 function Plans.NewGuest(database, scope, name, class, plan)
+    if plan and plan.locked then return end
     local people = Plans.People(scope, plan)
     local id
     repeat id = "guest:" .. nextId(database) until not people[id]
@@ -447,6 +465,7 @@ function Plans.Find(plan, id)
 end
 
 function Plans.SetOffSpec(plan, player, enabled)
+    if plan.locked then return end
     local _, _, entry = Plans.Find(plan, player.id)
     if not entry or (enabled and not ns.HasOffSpec(player)) then return end
     local useOff = enabled and true or nil
@@ -475,6 +494,7 @@ local function removeAt(plan, list, index)
 end
 
 function Plans.Remove(plan, id)
+    if plan.locked then return end
     local list, index = Plans.Find(plan, id)
     removeAt(plan, list, index)
 end
@@ -482,6 +502,7 @@ end
 -- A new player dropped on an occupied seat sends its occupant to the bench.
 -- An already planned player swaps places, including between a seat and a bench row.
 function Plans.Move(plan, id, to, index)
+    if plan.locked then return end
     if to == "slots" and (not index or index < 1 or index > plan.size or index % 1 ~= 0) then return end
     if to ~= "slots" and to ~= "bench" then return end
     local from, source, entry = Plans.Find(plan, id)

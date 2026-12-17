@@ -152,6 +152,50 @@ function W.RadioButton(parent, width, height, label, onClick)
     return button
 end
 
+function W.LockIcon(parent, width, height)
+    local icon = parent:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon")
+    -- Crop the transparent margins around the standalone padlock.
+    icon:SetTexCoord(5 / 32, 27 / 32, 2 / 32, 29 / 32)
+    icon:SetSize(width, height)
+    return icon
+end
+
+function W.LockButton(parent, size, onClick)
+    local closedLock = "Interface\\Buttons\\LockButton-Locked-Up"
+    local openLock = "Interface\\Buttons\\LockButton-Unlocked-Up"
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(size, size)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    -- Both native button states occupy the same area of a 32x32 texture.
+    icon:SetTexCoord(6 / 32, 25 / 32, 7 / 32, 25 / 32)
+    icon:SetSize(size - 2, size - 2)
+    icon:SetPoint("CENTER")
+    button:SetMotionScriptsWhileDisabled(true)
+    button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    button:GetHighlightTexture():SetAlpha(0.4)
+    button:SetScript("OnClick", function(owner, mouseButton)
+        W.HideTooltip(owner)
+        onClick(owner, mouseButton)
+    end)
+    W.TooltipOn(button, function(owner)
+        local title = owner.locked and "Unlock plan" or "Lock plan"
+        local tip = W.Tooltip(owner, owner:IsEnabled() and title or "Read-only")
+        if not owner:IsEnabled() and owner.hint then
+            tip:AddLine(owner.hint, 0.92, 0.87, 0.76, true)
+        end
+        tip:Show()
+    end)
+
+    function button:SetLocked(isLocked, canToggle, hint)
+        self.locked, self.hint = isLocked, hint
+        icon:SetTexture(isLocked and closedLock or openLock)
+        icon:SetDesaturated(not canToggle)
+        self:SetEnabled(canToggle)
+    end
+    return button
+end
+
 function W.PageButton(parent, forward, onClick)
     local button = CreateFrame("Button", nil, parent)
     local prefix = "Interface\\Buttons\\UI-SpellbookIcon-" .. (forward and "NextPage-" or "PrevPage-")
