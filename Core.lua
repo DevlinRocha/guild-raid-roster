@@ -47,6 +47,25 @@ function GuildRaidRoster_Toggle()
     end
 end
 
+local function handleSlashCommand(message)
+    local command, action = (message or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if command ~= "validate" then return GuildRaidRoster_Toggle() end
+
+    if action == "" then
+        -- A one-time check ignores the saved build and leaves automatic checks alone.
+        ns.Coverage.CheckSpellIDs({})
+    elseif action == "on" then
+        if type(database.devSpellCheck) ~= "table" then database.devSpellCheck = {} end
+        print("GRR automatic spell validation is on.")
+        ns.Coverage.CheckSpellIDs(database.devSpellCheck)
+    elseif action == "off" then
+        database.devSpellCheck = nil
+        print("GRR automatic spell validation is off.")
+    else
+        print("Use /grr validate, /grr validate on, or /grr validate off.")
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, arg)
@@ -58,7 +77,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         SLASH_GUILDRAIDROSTER1 = "/grr"
         SLASH_GUILDRAIDROSTER2 = "/guildraidroster"
         SLASH_GUILDRAIDROSTER3 = "/rr"
-        SlashCmdList.GUILDRAIDROSTER = GuildRaidRoster_Toggle
+        SlashCmdList.GUILDRAIDROSTER = handleSlashCommand
         ns.InitializeBindings(database)
         ns.GuildPlans.Start(function()
             if window then window:RefreshGuildPlans() end

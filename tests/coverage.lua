@@ -308,7 +308,31 @@ assert(login() and calls == total * 2 and #messages == 5)
 assert(messages[5]:find(build) and messages[5]:find("0 rank labels"))
 GuildRaidRosterDB.devSpellCheck = nil
 assert(not login() and calls == total * 2)
+-- Slash commands use the same validator without opening the planner or requiring a reload.
+local toggles = 0
+GuildRaidRoster_Toggle = function() toggles = toggles + 1 end
+local slash = SlashCmdList.GUILDRAIDROSTER
+slash("")
+assert(toggles == 1 and calls == total * 2)
+slash("validate")
+assert(calls == total * 3 and not GuildRaidRosterDB.devSpellCheck)
+slash("  VALIDATE   On  ")
+assert(calls == total * 4 and GuildRaidRosterDB.devSpellCheck.build == build)
+assert(messages[#messages]:find(build) and toggles == 1)
+slash("validate on")
+assert(calls == total * 4 and messages[#messages]:find("is on"))
+slash("validate off extra")
+assert(calls == total * 4 and messages[#messages]:find("/grr validate") and toggles == 1)
+slash("validate")
+assert(calls == total * 5 and GuildRaidRosterDB.devSpellCheck.build == build)
+assert(login() and calls == total * 5)
+build = "71429"
+assert(login() and calls == total * 6)
+SlashCmdList.GUILDRAIDROSTER("validate off")
+assert(not GuildRaidRosterDB.devSpellCheck and messages[#messages]:find("is off"))
+build = "71430"
+assert(not login() and calls == total * 6)
 print = originalPrint
-print("Passed developer-only login, build changes and spell ID warnings")
+print("Passed developer validation commands, login, build changes and spell ID warnings")
 
 print(("Passed %d spells, 9 classes, 27 specs, coverage views, grouped providers, hover tooltips and client fallbacks"):format(count))
