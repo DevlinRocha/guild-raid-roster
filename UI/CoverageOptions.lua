@@ -118,6 +118,8 @@ local function updateProviderClasses(row, effect)
         end
     else
         row.class:SetText(ns.ClassName(effect.class))
+        local color = W.ClassColor(effect.class)
+        if color then row.class:SetTextColor(color.r, color.g, color.b) else W.Color(row.class, W.colors.muted) end
     end
     for i = count + 1, #icons do icons[i]:Hide() end
 end
