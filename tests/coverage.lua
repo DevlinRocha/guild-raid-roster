@@ -1,0 +1,264 @@
+-- Run from the addon directory with Lua 5.1. This file is not loaded by WoW.
+local ns = {}
+for _, file in ipairs({ "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "Model/Composition" }) do
+    assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
+end
+
+local catalog, count = {}, 0
+for _, category in ipairs(ns.effectOrder) do
+    for _, effect in ipairs(ns.effects[category]) do
+        local name = effect.name
+        assert(not catalog[name], "Duplicate coverage entry: " .. name)
+        catalog[name] = { category = category, effect = effect }
+        count = count + 1
+        assert(ns.classes[effect.class] and effect.level >= 1 and effect.level <= 60, name)
+        local player = { class = effect.class, level = effect.level, mainSpec = effect.spec }
+        local expected = (effect.spec or effect.trained or effect.pet) and "Check" or "Available"
+        assert(ns.CoverageEstimate(effect, player, "main") == expected, name)
+        player.level = effect.level - 1
+        assert(not ns.CoverageCandidate(effect, player), name)
+        player.level = nil
+        assert(ns.CoverageEstimate(effect, player, "main") == "Check", name)
+        player.class = "OTHER"
+        assert(not ns.CoverageCandidate(effect, player), name)
+    end
+end
+
+local function expect(name, category, class, level, spec)
+    local entry = assert(catalog[name], name)
+    local effect = entry.effect
+    assert(entry.category == category and effect.class == class, name)
+    assert(effect.level == level and effect.spec == spec, name)
+    return effect
+end
+
+local kings = expect("Blessing of Kings", "Buffs", "PALADIN", 20)
+expect("Divine Spirit", "Buffs", "PRIEST", 30)
+expect("Leader of the Pack", "Buffs", "DRUID", 30, "feral")
+local trueshot = expect("Trueshot Aura", "Buffs", "HUNTER", 25, "marksmanship")
+expect("Curse of the Elements", "Debuffs", "WARLOCK", 20)
+expect("Thunder Clap", "Debuffs", "WARRIOR", 6)
+expect("Fear Ward", "Utility", "PRIEST", 20)
+expect("Innervate", "Utility", "DRUID", 40)
+assert(ns.CoverageEstimate(kings, { class = "PALADIN", level = 20 }, "main") == "Available")
+local hunter = { class = "HUNTER", level = 60, mainSpec = "survival" }
+assert(ns.CoverageCandidate(trueshot, hunter) == "Set spec")
+hunter.offSpec = "beast_mastery"
+assert(not ns.CoverageCandidate(trueshot, hunter))
+hunter.offSpec = "marksmanship"
+assert(ns.CoverageCandidate(trueshot, hunter) == "Check")
+assert(not ns.CoverageEstimate(trueshot, hunter, "main"))
+
+-- Exercise every displayed class and spec in one raid.
+local scope = { people = {} }
+local plan = { size = 40, slots = {}, bench = {} }
+local index = 0
+local expectedRoles = { TANK = 2, HEALER = 5, MELEE = 9, RANGED = 11, UNKNOWN = 0 }
+for _, token in ipairs(ns.classOrder) do
+    for _, spec in ipairs(ns.classes[token].specs) do
+        index = index + 1
+        scope.people[index] = { class = token, mainSpec = spec[1], level = 60 }
+        plan.slots[index] = { id = index }
+    end
+end
+assert(index == 27 and #ns.classOrder == 9)
+local all = ns.AnalyzePlan(scope, plan, "Buffs")
+assert(all.total == index)
+for _, token in ipairs(ns.classOrder) do assert(all.classes[token] == 3, token) end
+for _, role in ipairs(ns.roleOrder) do assert((all.roles[role] or 0) == expectedRoles[role], role) end
+
+local function report(result, effect)
+    for _, row in ipairs(result.effects) do
+        if row.effect == effect then return row end
+    end
+    error("Missing report for " .. effect.name)
+end
+
+scope.people.paladin = { class = "PALADIN", level = 20, mainSpec = "holy", mainRole = "TANK" }
+scope.people.hunter = hunter
+scope.people.reserve = { class = "PALADIN", level = 60 }
+scope.people.unknown = { class = "ROGUE" }
+plan = {
+    size = 20, teamSize = 10,
+    slots = { [1] = { id = "hunter", useOff = true }, [2] = { id = "unknown" }, [11] = { id = "paladin" } },
+    bench = { { id = "reserve" } },
+}
+local first = ns.AnalyzePlan(scope, plan, "Buffs", 1)
+local second = ns.AnalyzePlan(scope, plan, "Buffs", 2)
+assert(first.total == 2 and first.roles.RANGED == 1 and first.roles.UNKNOWN == 1)
+assert(not first.classes.PALADIN and second.total == 1 and second.roles.TANK == 1)
+assert(report(first, trueshot).status == "Check" and report(second, trueshot).status == "Missing")
+assert(report(first, kings).status == "Missing" and report(first, kings).benchStatus == "Available")
+assert(report(second, kings).status == "Available" and #report(second, kings).providers == 1)
+-- The selection and its order are independent of the current lineup.
+local defaults = { Buffs = 17, Debuffs = 11, Utility = 11 }
+local order, seen = {}, {}
+for index, class in ipairs(ns.classOrder) do order[class] = index end
+for _, category in ipairs(ns.effectOrder) do
+    local recommended = ns.AnalyzePlan(scope, plan, category, 1)
+    local full = ns.AnalyzePlan(scope, plan, category, 2, { mode = "all" })
+    assert(#recommended.effects == defaults[category] and #full.effects == #ns.effects[category])
+    local previous, previousName = -1, ""
+    for _, effect in ipairs(ns.Coverage.choices[category]) do
+        assert(not seen[effect.id], effect.name)
+        seen[effect.id] = effect
+        local position, name = order[effect.class] or 0, (effect.short or effect.name):lower()
+        assert(position > previous or (position == previous and name >= previousName), name)
+        previous, previousName = position, name
+    end
+end
+assert(count == 107)
+local sourceCounts = { curse = 2, disease = 5, interrupt = 8, magic = 3, purge = 3, poison = 5 }
+for key, size in pairs(sourceCounts) do
+    local group = assert(seen[key], key)
+    assert(group.recommended and #group.sources == size, group.name)
+    local included, last = {}, 0
+    for _, source in ipairs(group.sources) do
+        assert(source == seen[source.id] and not included[source.id], source.name)
+        assert(group.classes[source.class] and order[source.class] >= last, source.name)
+        included[source.id], last = true, order[source.class]
+    end
+end
+
+local custom = { mode = "custom", custom = { interrupt = true, [1766] = true } }
+assert(#ns.AnalyzePlan(scope, plan, "Buffs", 1, custom).effects == 0)
+assert(#ns.AnalyzePlan(scope, plan, "Utility", 1, custom).effects == 2)
+
+-- A new customization starts from the current preset. Reopening edits a copy of the saved choices.
+local initial = ns.Coverage.EditSelection()
+assert(initial[kings.id] and initial.interrupt and not initial[1766])
+local full = ns.Coverage.EditSelection({ mode = "all" })
+assert(full[kings.id] and not full.interrupt and full[1766])
+local snapshot = ns.Coverage.EditSelection({ mode = "recommended", custom = custom.custom })
+assert(snapshot.interrupt and snapshot[1766] and not snapshot[kings.id])
+snapshot.interrupt, snapshot[kings.id] = nil, true
+assert(custom.custom.interrupt and not custom.custom[kings.id])
+assert(not next(ns.Coverage.EditSelection({ mode = "all", custom = {} })))
+
+-- Multiple eligible abilities must never inflate a provider count.
+scope.people = {
+    warrior = { class = "WARRIOR", level = 60 },
+    warlock = { class = "WARLOCK", level = 60 },
+    mage = { class = "MAGE", level = 60 },
+    paladin = { class = "PALADIN", level = 60 },
+}
+plan.slots = { [1] = { id = "warrior" }, [2] = { id = "warlock" }, [3] = { id = "paladin" } }
+plan.bench = { { id = "mage" } }
+local utility = ns.AnalyzePlan(scope, plan, "Utility", 1)
+local kicks = report(utility, seen.interrupt)
+assert(kicks.available == 1 and kicks.conditional == 1 and #kicks.providers == 2)
+assert(#kicks.providers[1].spells == 2 and kicks.benchStatus == "Available")
+assert(report(utility, seen.poison).available == 1 and report(utility, seen.disease).available == 1)
+assert(report(utility, seen.curse).status == "Missing" and report(utility, seen.curse).benchStatus == "Available")
+assert(report(utility, seen.magic).available == 1 and report(utility, seen.purge).status == "Check")
+
+-- Simulate a client patch, unavailable API values and a retired spell.
+local patched = {}
+C_Spell = {
+    GetSpellName = function(id)
+        if id == 14752 then return "" end
+        if id ~= 1459 then return "Spell " .. id end
+    end,
+    GetSpellInfo = function(id) if id == 14752 then return { name = "Divine Spirit (updated)" } end end,
+    GetSpellLevelLearned = function(id) return id == 20217 and 22 or 0 end,
+    DoesSpellExist = function(id) return id ~= 1459 end,
+}
+assert(loadfile("Data/Effects.lua"))("GuildRaidRoster", patched)
+C_Spell = nil
+local byID = {}
+for _, entry in ipairs(patched.effects.Buffs) do byID[entry.id] = entry end
+assert(byID[20217].name == "Spell 20217" and byID[20217].level == 22)
+assert(byID[14752].name == "Divine Spirit (updated)" and byID[14752].level == 30)
+assert(byID[17007].level == 30)
+assert(byID[1459].name == "Arcane Intellect" and ns.CoverageCandidate(byID[1459], scope.people.mage) == "Check")
+
+-- Ordinary hover uses the native spell tooltip. Shared rows keep their class breakdown.
+local tip = {}
+function tip:SetSpellByID(id) self.spell = id end
+function tip:AddLine(line) self[#self + 1] = line end
+ns.Widgets = { Tooltip = function(_, title, anchor)
+    assert(anchor == "ANCHOR_RIGHT")
+    tip.spell = nil
+    for i = #tip, 1, -1 do tip[i] = nil end
+    tip[1] = title
+    return tip
+end }
+assert(loadfile("UI/CoverageOptions.lua"))("GuildRaidRoster", ns)
+C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
+local function hover(effect)
+    return table.concat(ns.Widgets.CoverageTooltip({}, effect), "\n")
+end
+local text = hover(kings)
+assert(tip.spell == kings.id and text:find("one blessing") and not text:find("Increases all stats"))
+
+-- All spell IDs remain addressable, including book ranks above a preview override.
+local preferred = { [6673] = 6, [19740] = 6, [19742] = 5, [8075] = 4, [8835] = 2 }
+local rankIDs, total = {}, 0
+for _, effect in pairs(seen) do
+    if not effect.sources then
+        local ids = effect.rankIDs
+        assert(ids[1] == effect.id, effect.name)
+        assert(effect.tooltipRank == (preferred[effect.id] or #ids), effect.name)
+        assert(ids[effect.tooltipRank], effect.name)
+        for rank, id in ipairs(ids) do
+            assert(type(id) == "number" and id > 0 and id == math.floor(id), effect.name)
+            assert(not rankIDs[id], "Duplicate rank ID " .. id)
+            rankIDs[id], total = true, total + 1
+            assert(ns.CoveragePreviewID({ rankIDs = ids, tooltipRank = rank }) == id, effect.name)
+        end
+        hover(effect)
+        assert(tip.spell == ids[effect.tooltipRank], effect.name)
+    end
+end
+assert(total == 342)
+local shout = seen[6673]
+assert(shout.rankIDs[7] == 25289 and hover(shout):find("Raid%-wide") and tip.spell == 11551)
+assert(ns.CoveragePreviewID(seen[19740]) == 19838 and ns.CoveragePreviewID(seen[19742]) == 19854)
+assert(ns.CoveragePreviewID(seen[8075]) == 10442 and ns.CoveragePreviewID(seen[8835]) == 10627)
+
+-- Spell IDs are not always numerically ordered. The first ID remains the saved key.
+local mark = seen[1126]
+assert(mark.rankIDs[3] == 6756 and mark.rankIDs[4] == 5234)
+assert(hover(mark):find("Coverage from level 1") and tip.spell == 9885)
+assert(ns.CoverageEstimate(mark, { class = "DRUID", level = 1 }, "main") == "Available")
+assert(ns.Coverage.Enabled(mark, { mode = "custom", custom = { [1126] = true } }))
+assert(not ns.Coverage.Enabled(mark, { mode = "custom", custom = { [9885] = true } }))
+
+-- Fall back only downward, even if a higher rank is present. Retry the preferred rank on hover.
+local known = C_Spell.GetSpellName
+C_Spell.GetSpellName = function(id) if id ~= 11551 and id ~= 9885 then return known(id) end end
+assert(hover(shout):find("Showing Rank 5") and tip.spell == 11550)
+assert(hover(mark):find("Showing Rank 6") and tip.spell == 9884)
+C_Spell.GetSpellName = function(id) if id == 1126 then return known(id) end end
+assert(hover(mark):find("Showing Rank 1") and tip.spell == 1126)
+local missing = hover(shout)
+assert(not tip.spell and missing:find("unavailable") and missing:find("Warrior"))
+C_Spell.GetSpellName = known
+assert(not hover(shout):find("unavailable") and tip.spell == 11551)
+assert(hover(seen[16190]):find("Party only"))
+for key in pairs(sourceCounts) do
+    local group = seen[key]
+    local lines = hover(group)
+    assert(not tip.spell and lines:find("Each player counts once", 1, true))
+    for _, spell in ipairs(group.sources) do assert(lines:find(spell.name, 1, true), spell.name) end
+end
+
+-- Description-only clients should follow the same rank order, including the preview limit.
+C_Spell.GetSpellName = nil
+C_Spell.GetSpellDescription = function(id)
+    if id == 25289 then error("Tried a rank above the preview") end
+    if id == 11550 then return "Rank 5 description" end
+end
+local fallback = hover(shout)
+assert(not tip.spell and fallback:find("Rank 5 description") and fallback:find("Showing Rank 5"))
+C_Spell.GetSpellName = known
+tip.SetSpellByID = nil
+C_Spell.GetSpellDescription = function(id) return "Client description " .. id end
+assert(hover(kings):find("Client description 20217"))
+assert(hover(mark):find("Client description 9885"))
+assert(hover(shout):find("Client description 11551"))
+assert(hover(byID[1459]):find("could not verify"))
+C_Spell = nil
+assert(hover(kings):find("one blessing"))
+
+print(("Passed %d spells, 9 classes, 27 specs, coverage views, grouped providers, hover tooltips and client fallbacks"):format(count))

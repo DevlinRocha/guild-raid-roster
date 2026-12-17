@@ -235,6 +235,19 @@ function Window:FindPlayerName(name)
     return false
 end
 
+function Window:AnalyzeCoverage()
+    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team, self.database.coverage)
+end
+
+function Window:SetCoverageMode(mode, selection)
+    if self.drag then return end
+    local previous = self.database.coverage
+    self.database.coverage = { mode = mode, custom = selection or (previous and previous.custom) }
+    self.guildList.filters:ClearHiddenCoverage(self.database.coverage)
+    self:AnalyzeCoverage()
+    self.summary:Refresh(true)
+end
+
 function Window:Refresh(reset)
     local previous = self.plan
     if self.history and self.history.deletedAt and not self:HasDeletedPlan(self.history) then self.history = nil end
@@ -271,7 +284,7 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
+    self:AnalyzeCoverage()
     local plan, history = self.plan, self.history
     local label = plan and plan.name or "Raid plans"
     if self.sharedKind then
@@ -306,7 +319,7 @@ function Window:SetTeam(team, owner)
     if not canClick(self, owner) or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
     self:ClearHover()
     self.team = team
-    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
+    self:AnalyzeCoverage()
     self.board:RefreshTeamSelection()
     self.summary:Refresh(true)
 end
@@ -319,7 +332,7 @@ end
 function Window:SetCoverageCategory(category)
     if self.drag or not self.plan or self.category == category then return end
     self.category = category
-    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team)
+    self:AnalyzeCoverage()
     self.summary:Refresh(true)
 end
 

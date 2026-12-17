@@ -54,7 +54,39 @@ Ctrl+J opens the planner if the shortcut is free when the addon first checks you
 
 The guild API supplies character names, classes, levels, ranks, and online status. Record main and off-spec manually. A spec suggests a default role, and you can override it for hybrid or unusual builds. Open an assigned player's tooltip to see both saved specs and the one planned for that raid.
 
-The Composition panel counts players in active raid groups. Coverage estimates potential providers for selected buffs, debuffs, and utility from their classes, levels, and planned specs. **Check** means the ability may depend on a talent, other training, or an unknown level. **Set spec** means a relevant character needs a spec assignment. Hover effects for provider names, party coverage, and stacking notes. The catalog follows [Blizzard's Forever class notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696).
+Composition counts the selected raid's assigned players by class and planned role. An unassigned role still counts toward its class. The shared bench is separate.
+
+Open the **Coverage** dropdown to choose an account-wide view. **Recommended** starts with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. **Customize…** lets you search by class or spell and select individual abilities or shared utility. Searching for **Kick**, for example, also finds **Interrupts**. **Reset tab** restores the recommended rows for that category. **Clear tab** leaves it empty. **Save** activates the **Custom** view and **Cancel** discards edits. Switching presets preserves your saved custom selection.
+
+The list follows the class order in Composition and sorts abilities alphabetically within each class. Shared utility appears together at the top. Each shared row counts players once, even if a player has multiple eligible spells. Conditional providers and the bench are separate from the available count. Hover a shared row to see sources and provider names. Click any row to filter the roster by eligible classes, level, and main or off-spec, including incomplete spec profiles. The raid itself uses the planned spec. Scroll over the tabs to change categories or over a long list to scroll.
+
+Hover an individual ability in **Coverage** or **Customize…** to see its in-game spell tooltip and raid-planning notes. Shared utility rows show a compact list of classes and abilities. The addon looks up names and normal learned levels by spell ID at load time. Tooltips open on the right and preview the same rank for everyone using the same addon and client build. The preview starts at the catalog’s preferred rank and falls back one rank at a time if the client cannot resolve it. The tooltip identifies any fallback. If no rank resolves, the planning notes and providers remain visible. Coverage eligibility and saved choices still use the first rank. Talent unlocks, pet requirements, stacking guidance, group definitions, and the recommended selection are maintained by the addon.
+
+- **Available** means an assigned player meets the known class and level requirements.
+- **Check** means the level or spell could not be verified, or the ability depends on a talent, pet, or additional training.
+- **Set spec** means a potential provider has no planned spec recorded.
+- **On bench** means there is a potential reserve. Hover to check any conditions.
+- **Missing** means the planner found no eligible active provider. The tooltip also lists reserves with incomplete profiles.
+
+The fallback catalog uses normal talent progression, Forever 1.60.1 spell levels, [Blizzard's class overview](https://news.blizzard.com/en-us/article/24303313/world-of-warcraft-forever-deep-dive-panel-recap), and [Forever development notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696). The planner cannot inspect other guild members’ learned spells, Legacy unlocks, active pets, or current cooldowns. A paladin can qualify for several blessings but maintain only one per target.
+
+Run `lua tests/coverage.lua` from the addon directory to check the coverage data and composition calculations without launching WoW.
+
+## Maintaining coverage
+
+Each ability in `Data/Effects.lua` lists its spell IDs in rank order. Keep the first ID stable for saved selections and eligibility. By default, the tooltip uses the last rank. To display an earlier rank, set `tooltipRank` to its one-based position. A fallback only looks at lower ranks. Remove the override when the upgrade is confirmed available.
+
+The catalog was checked against Blizzard’s enUS DB2 data for Forever 1.60.1.71427. The spell IDs and ranks come from the SpellName, Spell, SpellLevels and SkillLineAbility tables. WoW supplies the live tooltip text and numbers. No external database or generator is needed in game or to edit the catalog.
+
+These level-60 books appear in the client’s item data. Their availability on live realms has not been verified, so the previews use the preceding ranks.
+
+| Ability | Preview rank | Book upgrade | Item ID |
+| --- | ---: | ---: | ---: |
+| Battle Shout | 6 | 7 | 21298 |
+| Blessing of Might | 6 | 7 | 21289 |
+| Blessing of Wisdom | 5 | 6 | 21288 |
+| Strength of Earth Totem | 4 | 5 | 21292 |
+| Grace of Air Totem | 2 | 3 | 21293 |
 
 ## Code layout
 
@@ -65,6 +97,6 @@ The Composition panel counts players in active raid groups. Coverage estimates p
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
-| `Model/Plans.lua`, `Model/Composition.lua` | Plan operations, export, and composition calculations |
-| `UI/Widgets.lua`, `UI/Dialogs.lua` | Shared controls, lists, tooltips, and dialogs |
+| `Model/Plans.lua`, `Model/Composition.lua`, `Model/Coverage.lua` | Plan operations, export, composition, and provider estimates |
+| `UI/Widgets.lua`, `UI/Dialogs.lua`, `UI/CoverageOptions.lua` | Shared controls, lists, tooltips, dialogs, and coverage settings |
 | `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua`, `UI/Window.lua` | Planner panels, layout, and interaction |

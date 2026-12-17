@@ -425,18 +425,18 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow, wheelStep
     end, viewport)
 
     local function wheel(_, delta)
-        if maxOffset == 0 then return end
+        if delta == 0 then return end
+        if maxOffset == 0 then
+            if wheelStep then wheelStep(delta < 0 and 1 or -1) end
+            return
+        end
         local target = math.min(maxOffset, math.max(0, offset - delta * 3))
         bar:SetScrollPercentage(target / maxOffset, true)
     end
 
     local function bindWheel(frame)
-        if wheelStep then
-            W.StepOnWheel(frame, wheelStep)
-        else
-            frame:EnableMouseWheel(true)
-            frame:SetScript("OnMouseWheel", wheel)
-        end
+        frame:EnableMouseWheel(true)
+        frame:SetScript("OnMouseWheel", wheel)
     end
 
     local function layout(height)

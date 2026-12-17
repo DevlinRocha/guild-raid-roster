@@ -59,7 +59,7 @@ local function updateSeat(row, window, entry, empty)
     local choice = person and Plans.SpecChoice(person, entry)
     local role = person and ns.Role(person, choice)
     row.plannedRole = role
-    row.playerClass = person and person.class
+    row.plannedChoice = choice
     if person then
         local spec = ns.Spec(person, choice)
         detail = spec and spec[2] or "No spec"
@@ -359,7 +359,7 @@ function ns.CreateBoard(panel, window, boardHeight)
     local filters = window.guildList.filters
     local function updateFilterMarker(row, visible)
         row.filterMarker:SetShown(visible and row.plannedRole ~= nil
-            and filters:MatchesCompositionFilters(row.playerClass, row.plannedRole))
+            and filters:MatchesCompositionFilters(window.planPeople[row.playerId], row.plannedRole, row.plannedChoice))
     end
 
     function panel:RefreshFilterMatches()

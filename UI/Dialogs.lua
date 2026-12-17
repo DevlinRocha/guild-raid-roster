@@ -606,5 +606,6 @@ function ns.CreateDialogs(window)
         copyArmory = createCopyDialog(overlay, "Copy Armory link", 548),
         permissions = ns.CreateGuildPermissions(overlay, window, createDialog),
         library = ns.CreatePlanLibrary(overlay, window, createDialog),
+        coverage = ns.CreateCoverageOptions(overlay, window, createDialog),
     }
 end

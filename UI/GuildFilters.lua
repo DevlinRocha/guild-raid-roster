@@ -63,8 +63,13 @@ local function activeCount(filters)
         + (filters.onlineOnly and 1 or 0) + (filters.hideAssigned and 1 or 0) + (filters.levelMode and 1 or 0)
 end
 
-local function includesClass(class, selected)
-    return not next(selected) or selected[class] == true
+-- A class selection can be unrestricted (true) or narrowed to one coverage effect.
+local function includesClass(player, selected, choice)
+    if not next(selected) then return true end
+    local effect = selected[player.class]
+    if type(effect) ~= "table" then return effect == true end
+    if choice then return ns.CoverageEstimate(effect, player, choice) ~= nil end
+    return ns.CoverageCandidate(effect, player) ~= nil
 end
 
 local function includesRole(person, selected)
@@ -85,7 +90,7 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     end
 
     function button:IsSelected(group, value)
-        return filters[group][value] == true
+        return filters[group][value] ~= nil
     end
 
     function button:ToggleSelection(group, value)
@@ -94,8 +99,39 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         changed()
     end
 
+    function button:ToggleCoverage(effect)
+        local selected = filters.classes
+        local active = true
+        for _, class in ipairs(ns.classOrder) do
+            if ns.Coverage.HasClass(effect, class) and selected[class] ~= effect then active = false end
+        end
+        -- Replace the previous ability filter as a unit, preserving other manual class filters.
+        for _, class in ipairs(ns.classOrder) do
+            if type(selected[class]) == "table" then selected[class] = nil end
+            if not active and ns.Coverage.HasClass(effect, class) then selected[class] = effect end
+        end
+        changed()
+    end
+
+    function button:ClearHiddenCoverage(settings)
+        local removed
+        for class, value in pairs(filters.classes) do
+            if type(value) == "table" and not ns.Coverage.Enabled(value, settings) then
+                filters.classes[class], removed = nil, true
+            end
+        end
+        if removed then changed() end
+    end
+
+    local function classLabel(class)
+        local selected = filters.classes[class]
+        local name = ns.ClassName(class)
+        if type(selected) == "table" then return name .. " (" .. selected.name .. ")" end
+        return name
+    end
+
     button:SetupMenu(function(owner, root)
-        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, ns.ClassName, owner, "classes")
+        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, classLabel, owner, "classes")
         addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, owner, "roles")
         addToggle(root, "Online", filters, "onlineOnly", changed)
         addToggle(root, "Unassigned", filters, "hideAssigned", changed)
@@ -112,10 +148,10 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         clear:SetEnabled(activeCount(filters) > 0)
     end)
 
-    function button:MatchesCompositionFilters(class, plannedRole)
+    function button:MatchesCompositionFilters(player, plannedRole, choice)
         local hasRoles = next(filters.roles) ~= nil
         return (next(filters.classes) ~= nil or hasRoles)
-            and includesClass(class, filters.classes)
+            and includesClass(player, filters.classes, choice)
             and (not hasRoles or filters.roles[plannedRole] == true)
     end
 
@@ -123,7 +159,7 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         return (not filters.onlineOnly or member.online)
             and (not filters.hideAssigned or not assigned)
             and (not filters.levelMode or (member.level and filters.levelMode.matches(member.level, filters.level)))
-            and includesClass(member.class, filters.classes)
+            and includesClass(person, filters.classes)
             and includesRole(person, filters.roles)
     end
 

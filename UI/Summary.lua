@@ -14,6 +14,9 @@ local function addProviderLines(tip, title, providers, plan)
         local provider = providers[index]
         local name = provider.name
         if provider.group then name = name .. " (" .. ns.Plans.GroupLabel(plan, provider.group) .. ")" end
+        if provider.spells and #provider.spells > 0 then
+            name = name .. "  ·  " .. table.concat(provider.spells, ", ")
+        end
         tip:AddDoubleLine(name, provider.estimate, 0.92, 0.87, 0.76, unpack(statusColors[provider.estimate]))
     end
     if #providers > 8 then tip:AddLine(("+ %d more"):format(#providers - 8)) end
@@ -23,21 +26,15 @@ local function showEffect(row)
     local report = row.report
     if not report then return end
     local effect = report.effect
-    local tip = W.Tooltip(row, effect.name, "ANCHOR_LEFT")
-    local requirement = ns.ClassName(effect.class)
-    if effect.spec then
-        for _, spec in ipairs(ns.classes[effect.class].specs) do
-            if spec[1] == effect.spec then requirement = spec[2] .. " " .. requirement .. " talent" end
-        end
-    end
-    tip:AddLine(requirement .. "  ·  Level " .. effect.level .. "+", 0.87, 0.83, 0.73, true)
-    if effect.note then tip:AddLine(effect.note, 0.82, 0.77, 0.68, true) end
-    local groups = {}
+    local tip = W.CoverageTooltip(row, effect)
     if effect.party then
-        for index = 1, 40 / ns.groupSize do
-            if report.groups[index] then groups[#groups + 1] = tostring(index) end
+        local groups = {}
+        for index = 1, row.plan.size / ns.groupSize do
+            if report.groups[index] then groups[#groups + 1] = ns.Plans.GroupLabel(row.plan, index) end
         end
-        if #groups > 0 then tip:AddLine("Potential groups: " .. table.concat(groups, ", "), 0.93, 0.77, 0.44) end
+        if #groups > 0 then
+            tip:AddLine("Provider groups · " .. table.concat(groups, ", "), 0.93, 0.77, 0.44, true)
+        end
     end
     if #report.providers > 0 then
         addProviderLines(tip, "Active group providers", report.providers, row.plan)
@@ -47,7 +44,10 @@ local function showEffect(row)
     if #report.benchProviders > 0 then
         addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
     end
-    tip:AddLine("Click to toggle this class in the guild roster filter.", 0.65, 0.69, 0.74, true)
+    tip:AddLine("Click to filter the roster by eligible providers.", 0.65, 0.69, 0.74, true)
+    if effect.spec then
+        tip:AddLine("Includes matching main or off-specs and incomplete spec profiles.", 0.65, 0.69, 0.74, true)
+    end
     tip:Show()
 end
 
@@ -105,12 +105,10 @@ function ns.CreateSummary(panel, window)
     local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered, hoveredPlayerId
 
-    local function toggleFilter(group, value)
-        if value and not window.drag then filters:ToggleSelection(group, value) end
-    end
-
     local function bindFilter(cell, group, value)
-        cell:SetScript("OnClick", function() toggleFilter(group, value) end)
+        cell:SetScript("OnClick", function()
+            if not window.drag then filters:ToggleSelection(group, value) end
+        end)
     end
 
     function panel:RefreshFilterSelection()
@@ -120,20 +118,26 @@ function ns.CreateSummary(panel, window)
 
     local function highlightCoverageRow(row)
         local effect = row.report and row.report.effect
-        local linked = effect and hovered and hovered.class == effect.class
+        local linked = effect and hovered and hovered.class and ns.Coverage.HasClass(effect, hovered.class)
         if effect and hoveredPlayerId then
             local player = window:GetPerson(hoveredPlayerId)
             local position = window.positions[hoveredPlayerId]
-            local choice = player and ns.Plans.SpecChoice(player, position and position.entry)
-            local estimate = player and ns.CoverageEstimate(effect, player, choice)
+            local estimate
+            if player and position then
+                estimate = ns.CoverageEstimate(effect, player, ns.Plans.SpecChoice(player, position.entry))
+            elseif player then
+                estimate = ns.CoverageCandidate(effect, player)
+            end
             linked = estimate == "Available" or estimate == "Check"
         end
         row.linkTint:SetShown(linked == true)
     end
 
     local function updateLinkedHighlights()
-        local effectClass = hovered and hovered.report and hovered.report.effect.class
-        for class, cell in pairs(classCells) do cell.linkTint:SetShown(class == effectClass) end
+        local effect = hovered and hovered.report and hovered.report.effect
+        for class, cell in pairs(classCells) do
+            cell.linkTint:SetShown(effect ~= nil and ns.Coverage.HasClass(effect, class))
+        end
         for _, row in ipairs(coverageRows) do highlightCoverageRow(row) end
     end
 
@@ -259,10 +263,10 @@ function ns.CreateSummary(panel, window)
     header:SetSize(width, headerHeight)
     W.Line(header, 0, headerHeight - 1, width)
 
-    local effectsTitle = W.Text(header, "GameFontNormal", W.colors.gold, "Coverage")
-    effectsTitle:SetPoint("TOPLEFT", 2, -3)
+    local dropdown = W.CoverageDropdown(header, window)
+    dropdown:SetPoint("TOPLEFT", 3, 0)
     local effectCount = W.Text(header, nil, W.colors.muted)
-    effectCount:SetPoint("TOPRIGHT", -1, -4)
+    effectCount:SetPoint("RIGHT", header, "TOPRIGHT", -1, -10)
 
     local function stepCategory(direction)
         for index, category in ipairs(ns.effectOrder) do
@@ -295,7 +299,7 @@ function ns.CreateSummary(panel, window)
         W.Highlight(row)
         row:SetScript("OnClick", function(owner)
             local report = owner.report
-            toggleFilter("classes", report and report.effect.class)
+            if report and not window.drag then filters:ToggleCoverage(report.effect) end
         end)
         row.status = W.Text(row)
         row.status:SetPoint("RIGHT", -(W.scrollbarGutter + 4), 0)
@@ -313,9 +317,18 @@ function ns.CreateSummary(panel, window)
         return row
     end, function(row, report)
         row.report, row.plan = report, window.plan
-        row.name:SetText(report.effect.name)
-        local status = report.status == "Missing" and report.benchStatus == "Available" and "On bench" or report.status
-        row.status:SetText(status)
+        row.name:SetText(report.effect.short or report.effect.name)
+        local onBench = report.benchStatus == "Available" or report.benchStatus == "Check"
+        local status = report.status == "Missing" and onBench and "On bench" or report.status
+        local label = status
+        if report.effect.sources then
+            if report.available > 0 then
+                label = report.available .. " available"
+            elseif report.conditional > 0 then
+                label = report.conditional .. " to check"
+            end
+        end
+        row.status:SetText(label)
         W.Color(row.status, statusColors[status])
         highlightCoverageRow(row)
         if hovered == row then
@@ -327,6 +340,8 @@ function ns.CreateSummary(panel, window)
 
     local empty = W.Text(coverage, nil, W.colors.muted, "No raid plan selected.")
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
+    empty:SetWidth(width - 4)
+    empty:SetWordWrap(true)
 
     function panel:Refresh(reset)
         if reset then self:ClearHover() end
@@ -354,7 +369,8 @@ function ns.CreateSummary(panel, window)
         end
         effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
-        empty:SetShown(plan == nil)
+        empty:SetText(plan and "No effects selected. Use Coverage to customize this tab." or "No raid plan selected.")
+        empty:SetShown(not plan or #result.effects == 0)
     end
     return panel
 end

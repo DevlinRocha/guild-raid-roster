@@ -1,0 +1,135 @@
+local _, ns = ...
+local Coverage = {}
+ns.Coverage = Coverage
+
+local classOrder = {}
+for index, token in ipairs(ns.classOrder) do classOrder[token] = index end
+local function byClass(a, b)
+    local left, right = classOrder[a.class] or 0, classOrder[b.class] or 0
+    if left ~= right then return left < right end
+    local first, second = (a.short or a.name):lower(), (b.short or b.name):lower()
+    if first == second then return a.id < b.id end
+    return first < second
+end
+
+-- Build shared rows from the spells themselves so each provider has one definition.
+Coverage.choices = {}
+for _, category in ipairs(ns.effectOrder) do
+    local list, shared = {}, {}
+    for _, effect in ipairs(ns.effects[category]) do
+        list[#list + 1] = effect
+        if effect.provides then
+            for _, key in ipairs(effect.provides) do
+                local group = shared[key]
+                if not group then
+                    group = { id = key, name = assert(ns.sharedUtility[key]), recommended = true,
+                        sources = {}, classes = {} }
+                    shared[key] = group
+                    list[#list + 1] = group
+                end
+                group.sources[#group.sources + 1] = effect
+                group.classes[effect.class] = true
+            end
+        end
+    end
+    for _, group in pairs(shared) do table.sort(group.sources, byClass) end
+    table.sort(list, byClass)
+    Coverage.choices[category] = list
+end
+
+function Coverage.Mode(settings)
+    if settings and settings.mode == "all" then return "all" end
+    if settings and settings.mode == "custom" and type(settings.custom) == "table" then return "custom" end
+    return "recommended"
+end
+
+function Coverage.Enabled(effect, settings)
+    local mode = Coverage.Mode(settings)
+    if mode == "all" then return not effect.sources end
+    if mode == "custom" then return settings.custom[effect.id] == true end
+    return effect.recommended == true
+end
+
+-- Edit a snapshot so Cancel never changes saved preferences, even from a preset.
+function Coverage.EditSelection(settings)
+    local selection = {}
+    if settings and type(settings.custom) == "table" then
+        settings = { mode = "custom", custom = settings.custom }
+    end
+    for _, list in pairs(Coverage.choices) do
+        for _, effect in ipairs(list) do
+            if Coverage.Enabled(effect, settings) then selection[effect.id] = true end
+        end
+    end
+    return selection
+end
+
+function Coverage.HasClass(effect, class)
+    if effect.classes then return effect.classes[class] == true end
+    return effect.class == class
+end
+
+local priority = { Missing = 0, ["Set spec"] = 1, Check = 2, Available = 3 }
+local function better(first, second)
+    if not second or (first and priority[first] >= priority[second]) then return first end
+    return second
+end
+
+local function estimateSpell(effect, player, choice)
+    if player.class ~= effect.class or (player.level and player.level < effect.level) then return end
+    if effect.spec then
+        local spec = ns.Spec(player, choice)
+        if not spec then return "Set spec" end
+        if spec[1] ~= effect.spec then return end
+    end
+    return (not player.level or effect.trained or effect.pet or effect.spec or effect.unverified) and "Check" or "Available"
+end
+
+function ns.CoverageEstimate(effect, player, choice, matches)
+    if not effect.sources then return estimateSpell(effect, player, choice) end
+    if not effect.classes[player.class] then return end
+    local best
+    for _, source in ipairs(effect.sources) do
+        local status = estimateSpell(source, player, choice)
+        if status then
+            best = better(best, status)
+            if matches and status ~= "Set spec" then matches[#matches + 1] = source.name end
+        end
+    end
+    return best
+end
+
+-- Roster candidates can switch specs. Assignments use only the spec chosen for this plan.
+function ns.CoverageCandidate(effect, player)
+    local main = ns.CoverageEstimate(effect, player, "main")
+    if main == "Available" or main == "Check" or not (effect.spec or effect.sources) then return main end
+    return better(main, ns.CoverageEstimate(effect, player, "off"))
+end
+
+local function providers(effect, members)
+    local list, groups = {}, {}
+    local status, available, conditional = "Missing", 0, 0
+    for _, member in ipairs(members) do
+        local player = member.player
+        local matches = effect.sources and effect.classes[player.class] and {} or nil
+        local estimate = ns.CoverageEstimate(effect, player, member.choice, matches)
+        if estimate then
+            list[#list + 1] = { id = member.id, name = player.name, group = member.group,
+                estimate = estimate, spells = matches }
+            status = better(status, estimate)
+            if estimate == "Available" then available = available + 1 end
+            if estimate == "Check" then conditional = conditional + 1 end
+            if member.group and estimate ~= "Set spec" then groups[member.group] = true end
+        end
+    end
+    return list, status, groups, available, conditional
+end
+
+function Coverage.Report(effect, members, reserves)
+    local active, status, groups, available, conditional = providers(effect, members)
+    local bench, benchStatus = providers(effect, reserves)
+    return {
+        effect = effect, status = status, providers = active, groups = groups,
+        available = available, conditional = conditional, benchProviders = bench, benchStatus = benchStatus,
+    }
+end

@@ -6,10 +6,7 @@ local function includesText(member, text)
 end
 
 local function canCover(player, effect)
-    local estimate = ns.CoverageEstimate(effect, player, "main")
-    if effect.spec and (not estimate or estimate == "Set spec") then
-        estimate = ns.CoverageEstimate(effect, player, "off")
-    end
+    local estimate = ns.CoverageCandidate(effect, player)
     return estimate == "Available" or estimate == "Check"
 end
 
