@@ -61,7 +61,9 @@ for _, token in ipairs(ns.classOrder) do
         plan.slots[index] = { id = index }
     end
 end
-assert(index == 27 and #ns.classOrder == 9)
+assert(index == 27)
+assert(table.concat(ns.classOrder, " ") == "WARRIOR HUNTER MAGE ROGUE PRIEST WARLOCK PALADIN DRUID SHAMAN",
+    "Class order must match Forever character creation")
 local all = ns.AnalyzePlan(scope, plan, "Buffs")
 assert(all.total == index)
 for _, token in ipairs(ns.classOrder) do assert(all.classes[token] == 3, token) end

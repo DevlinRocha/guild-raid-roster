@@ -10,7 +10,8 @@ ns.roles = {
     UNKNOWN = { name = "Unassigned", color = { 0.64, 0.61, 0.55 } },
 }
 
-ns.classOrder = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+-- Match the class row on the Forever character creation screen.
+ns.classOrder = { "WARRIOR", "HUNTER", "MAGE", "ROGUE", "PRIEST", "WARLOCK", "PALADIN", "DRUID", "SHAMAN" }
 ns.classes = {
     WARRIOR = { name = "Warrior", id = 1, specs = {
         { "arms", "Arms", "MELEE", "Ability_Warrior_SavageBlow" },
