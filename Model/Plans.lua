@@ -100,14 +100,32 @@ function Plans.TeamLabel(plan, team)
     return Plans.TeamName(plan, team) or "Team " .. team
 end
 
-function Plans.RenameTeam(plan, team, name)
+-- The saved order breaks ties between updates in the same second.
+local function markUpdated(scope, plan)
+    if scope.plans[plan.id] ~= plan then return end
+    plan.updatedAt = time()
+    local order = scope.order
+    if order[#order] == plan.id then return end
+    for index, id in ipairs(order) do
+        if id == plan.id then
+            table.remove(order, index)
+            break
+        end
+    end
+    order[#order + 1] = plan.id
+end
+
+function Plans.RenameTeam(scope, plan, team, name)
     if plan.locked then return end
     if not Plans.TeamBounds(plan, team) then return end
     name = Plans.CleanName(name)
+    name = name ~= "" and name or nil
+    if Plans.TeamName(plan, team) == name then return end
     plan.teamNames = plan.teamNames or {}
     local names = plan.teamNames[plan.teamSize] or {}
     plan.teamNames[plan.teamSize] = names
-    names[team] = name ~= "" and name or nil
+    names[team] = name
+    markUpdated(scope, plan)
 end
 
 function Plans.New(database, scope, name, size, teamSize)
@@ -115,14 +133,16 @@ function Plans.New(database, scope, name, size, teamSize)
     local plan = { id = id, name = name, size = size, slots = {}, bench = {}, groupNames = {} }
     plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
     scope.plans[id] = plan
-    scope.order[#scope.order + 1] = id
+    markUpdated(scope, plan)
     scope.active = id
     return plan
 end
 
-function Plans.Edit(plan, name, size, teamSize)
+function Plans.Edit(scope, plan, name, size, teamSize)
     if plan.locked then return end
     if teamSize == nil then teamSize = plan.teamSize end
+    teamSize = isSplitSize(size, teamSize) and teamSize or nil
+    if plan.name == name and plan.size == size and plan.teamSize == teamSize then return end
     for index = size + 1, plan.size do
         local entry = plan.slots[index]
         if entry then
@@ -132,7 +152,8 @@ function Plans.Edit(plan, name, size, teamSize)
     end
     plan.name = name
     plan.size = size
-    plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
+    plan.teamSize = teamSize
+    markUpdated(scope, plan)
 end
 
 function Plans.IsGroup(plan, number)
@@ -144,37 +165,46 @@ function Plans.GroupLabel(plan, number)
     return name or "Group " .. number
 end
 
-function Plans.RenameGroup(plan, number, name)
+function Plans.RenameGroup(scope, plan, number, name)
     if plan.locked then return end
     if not Plans.IsGroup(plan, number) then return end
     name = Plans.CleanName(name)
+    name = name ~= "" and name or nil
+    if (plan.groupNames and plan.groupNames[number]) == name then return end
     plan.groupNames = plan.groupNames or {}
-    plan.groupNames[number] = name ~= "" and name or nil
+    plan.groupNames[number] = name
+    markUpdated(scope, plan)
 end
 
-function Plans.SwapGroups(plan, first, second)
+function Plans.SwapGroups(scope, plan, first, second)
     if plan.locked then return end
     if first == second or not Plans.IsGroup(plan, first) or not Plans.IsGroup(plan, second) then return end
     local source, target = (first - 1) * ns.groupSize, (second - 1) * ns.groupSize
+    local names = plan.groupNames
+    local changed = names and names[first] ~= names[second]
     for seat = 1, ns.groupSize do
         local a, b = source + seat, target + seat
+        if plan.slots[a] ~= plan.slots[b] then changed = true end
         plan.slots[a], plan.slots[b] = plan.slots[b], plan.slots[a]
     end
-    local names = plan.groupNames
     if names then names[first], names[second] = names[second], names[first] end
+    if changed then markUpdated(scope, plan) end
     return true
 end
 
-function Plans.SwapTeams(plan, first, second)
+function Plans.SwapTeams(scope, plan, first, second)
     if plan.locked then return end
     if first == second or not Plans.TeamBounds(plan, first) or not Plans.TeamBounds(plan, second) then return end
 
     local groupsPerTeam = plan.teamSize / ns.groupSize
     local source, target = (first - 1) * groupsPerTeam, (second - 1) * groupsPerTeam
-    for group = 1, groupsPerTeam do Plans.SwapGroups(plan, source + group, target + group) end
+    for group = 1, groupsPerTeam do Plans.SwapGroups(scope, plan, source + group, target + group) end
 
     local names = plan.teamNames and plan.teamNames[plan.teamSize]
-    if names then names[first], names[second] = names[second], names[first] end
+    if names and names[first] ~= names[second] then
+        names[first], names[second] = names[second], names[first]
+        markUpdated(scope, plan)
+    end
     return true
 end
 
@@ -338,6 +368,22 @@ local function formatDate(timestamp, short)
     return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", timestamp)
 end
 
+function Plans.UpdatedDate(plan, short)
+    local stamp = plan.updatedAt
+    if not stamp then return end
+    local day = formatDate(stamp, true)
+    local clock = date("%I:%M %p", stamp):gsub("^0", "")
+    if not short then return day .. " at " .. clock end
+
+    local now = time()
+    if day == formatDate(now, true) then return "Today, " .. clock end
+    -- The second before local midnight is yesterday even across daylight saving changes.
+    local today = date("*t", now)
+    local midnight = time({ year = today.year, month = today.month, day = today.day, hour = 0 })
+    if day == formatDate(midnight - 1, true) then return "Yesterday, " .. clock end
+    return day
+end
+
 function Plans.HistoryDate(record, short)
     return formatDate(record.savedAt, short)
 end
@@ -392,7 +438,7 @@ function Plans.RestoreDeleted(scope, plan)
     else
         plan.name = Plans.RestoredName(scope, plan)
         scope.plans[plan.id] = plan
-        scope.order[#scope.order + 1] = plan.id
+        markUpdated(scope, plan)
     end
     return plan
 end
@@ -464,13 +510,24 @@ function Plans.Find(plan, id)
     end
 end
 
-function Plans.SetOffSpec(plan, player, enabled)
+function Plans.SetSpecs(scope, plan, person, draft)
+    if plan and plan.locked then return end
+    if person.mainSpec == draft.mainSpec and person.mainRole == draft.mainRole
+        and person.offSpec == draft.offSpec and person.offRole == draft.offRole then return end
+    person.mainSpec, person.mainRole = draft.mainSpec, draft.mainRole
+    person.offSpec, person.offRole = draft.offSpec, draft.offRole
+    -- A shared profile edit only counts for the current lineup if the player is on it.
+    if plan and Plans.Find(plan, person.id) then markUpdated(scope, plan) end
+end
+
+function Plans.SetOffSpec(scope, plan, player, enabled)
     if plan.locked then return end
     local _, _, entry = Plans.Find(plan, player.id)
     if not entry or (enabled and not ns.HasOffSpec(player)) then return end
     local useOff = enabled and true or nil
     if entry.useOff == useOff then return end
     entry.useOff = useOff
+    markUpdated(scope, plan)
     return true
 end
 
@@ -493,15 +550,17 @@ local function removeAt(plan, list, index)
     end
 end
 
-function Plans.Remove(plan, id)
+function Plans.Remove(scope, plan, id)
     if plan.locked then return end
     local list, index = Plans.Find(plan, id)
+    if not list then return end
     removeAt(plan, list, index)
+    markUpdated(scope, plan)
 end
 
 -- A new player dropped on an occupied seat sends its occupant to the bench.
 -- An already planned player swaps places, including between a seat and a bench row.
-function Plans.Move(plan, id, to, index)
+function Plans.Move(scope, plan, id, to, index)
     if plan.locked then return end
     if to == "slots" and (not index or index < 1 or index > plan.size or index % 1 ~= 0) then return end
     if to ~= "slots" and to ~= "bench" then return end
@@ -510,11 +569,15 @@ function Plans.Move(plan, id, to, index)
 
     if to == "bench" and not from then
         plan.bench[#plan.bench + 1] = { id = id }
+        markUpdated(scope, plan)
         return true
     end
 
     local target = index and plan[to][index]
-    if to == "bench" and not target then index = #plan.bench + 1 end
+    if to == "bench" and not target then
+        if from == "bench" and source == #plan.bench then return end
+        index = #plan.bench + 1
+    end
     if target then
         if from then
             plan[from][source] = target
@@ -526,6 +589,7 @@ function Plans.Move(plan, id, to, index)
         if from == "bench" and to == "bench" then index = index - 1 end
     end
     plan[to][index] = entry or { id = id }
+    markUpdated(scope, plan)
     return true
 end
 

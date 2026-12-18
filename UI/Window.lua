@@ -359,7 +359,7 @@ end
 function Window:Move(id, list, index)
     local person = self:GetPerson(id)
     if not person or not self:CanEditPlan() then return end
-    if Plans.Move(self.plan, id, list, index) then
+    if Plans.Move(self:PlanScope(), self.plan, id, list, index) then
         if not self.planPeople[id] then
             local saved = Plans.SavePerson(self:PlanScope(), person, self.plan)
             saved.mainSpec, saved.mainRole = person.mainSpec, person.mainRole
@@ -372,7 +372,7 @@ end
 
 function Window:RemoveFromPlan(id)
     if not self:CanEditPlan() or not self.positions[id] then return end
-    Plans.Remove(self.plan, id)
+    Plans.Remove(self:PlanScope(), self.plan, id)
     self:Refresh()
 end
 
@@ -387,7 +387,7 @@ function Window:ToggleOffSpec(id)
     local position = self.positions[id]
     if not player or not position then return end
     local enable = Plans.SpecChoice(player, position.entry) == "main"
-    if Plans.SetOffSpec(self.plan, player, enable) then self:Refresh() end
+    if Plans.SetOffSpec(self:PlanScope(), self.plan, player, enable) then self:Refresh() end
 end
 
 function Window:ShowPlayerTooltip(owner, row, instruction)
@@ -640,7 +640,7 @@ function Window:EndDrag()
     if list == "remove" then
         self:RemoveFromPlan(drag.id)
     elseif list == "teams" then
-        if Plans.SwapTeams(self.plan, drag.team, index) then
+        if Plans.SwapTeams(self:PlanScope(), self.plan, drag.team, index) then
             local previous = self.team
             self.team = swapped(previous, drag.team, index)
             if self.focusGroup then
@@ -649,7 +649,7 @@ function Window:EndDrag()
             self:Refresh()
         end
     elseif list == "groups" then
-        if Plans.SwapGroups(self.plan, drag.group, index) then
+        if Plans.SwapGroups(self:PlanScope(), self.plan, drag.group, index) then
             if self.focusGroup then
                 self.focusGroup = swapped(self.focusGroup, drag.group, index)
                 self.team = Plans.TeamForSlot(self.plan, self.focusGroup * ns.groupSize)

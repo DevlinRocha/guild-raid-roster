@@ -6,6 +6,11 @@ local labels = {
 }
 ns.planTabLabels = labels
 
+local function sizeLabel(plan)
+    local teams = Plans.TeamCount(plan)
+    return teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)
+end
+
 function ns.CreatePlanLibrary(overlay, window, createDialog)
     local width, height = 556, 329
     local panel, done = createDialog(overlay, width, height)
@@ -81,7 +86,12 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         W.TooltipOn(row, function(self)
             if not self.plan then return end
             local tip = W.Tooltip(self, self.plan.name)
-            tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
+            if panel.view == "plans" and self.plan.updatedAt then
+                tip:AddLine(sizeLabel(self.plan), 0.65, 0.69, 0.74)
+                tip:AddLine("Last updated " .. Plans.UpdatedDate(self.plan), 0.92, 0.87, 0.76)
+            else
+                tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
+            end
             if self.lock:IsShown() then
                 tip:AddLine("Locked. Right-click and choose Unlock plan to make changes.", 0.92, 0.87, 0.76, true)
             elseif panel.view == "drafts" or panel.view == "published" then
@@ -121,9 +131,10 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.lock:SetShown(locked)
         row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -12, 0)
         row.name:SetText(plan.name)
-        local teams = Plans.TeamCount(plan)
-        local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)
-        if panel.view == "history" then
+        local detail = sizeLabel(plan)
+        if panel.view == "plans" and plan.updatedAt then
+            detail = Plans.UpdatedDate(plan, true) .. "  ·  " .. detail
+        elseif panel.view == "history" then
             detail = Plans.HistoryDate(plan) .. "  ·  " .. detail
         elseif panel.view == "deleted" then
             detail = labels[plan.deletedFrom] .. "  ·  " .. Plans.DeletedDate(plan, true) .. "  ·  " .. detail
@@ -169,8 +180,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         elseif shared then
             for _, record in ipairs(GuildPlans.List(view)) do add(record.plan) end
         else
-            for _, id in ipairs(scope.order) do
-                if scope.plans[id] then add(scope.plans[id]) end
+            for index = #scope.order, 1, -1 do
+                local plan = scope.plans[scope.order[index]]
+                if plan then add(plan) end
             end
         end
         list:SetItems(matches, reset ~= false, listHeight - 2 * W.listInset)

@@ -114,7 +114,7 @@ local function createPlanDialog(overlay, window)
         if problem then errorText:SetText(problem) return end
         local editingDraft = plan and window.guildDraft
         if plan then
-            Plans.Edit(plan, name, self.capacity, teamSize)
+            Plans.Edit(scope, plan, name, self.capacity, teamSize)
         else
             plan = Plans.New(window.database, scope, name, self.capacity, teamSize)
         end
@@ -369,8 +369,7 @@ local function createPlayerDialog(overlay, window)
         elseif not window.planPeople[person.id] then
             person = Plans.SavePerson(scope, person, window.plan)
         end
-        person.mainSpec, person.mainRole = self.draft.mainSpec, self.draft.mainRole
-        person.offSpec, person.offRole = self.draft.offSpec, self.draft.offRole
+        Plans.SetSpecs(scope, window.plan, person, self.draft)
         overlay:Hide()
         if self.player then
             window:Refresh()
@@ -402,7 +401,7 @@ local function createAssignmentNameDialog(overlay, window, kind, getName, rename
 
     function panel:Submit()
         if window:CanEditPlan() and window.plan == self.plan then
-            rename(self.plan, self.number, input:GetText())
+            rename(window:PlanScope(), self.plan, self.number, input:GetText())
             window:Refresh()
         end
         overlay:Hide()

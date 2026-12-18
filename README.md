@@ -12,6 +12,8 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 6. Right-click a player and choose **Invite** to use WoW’s normal group invite.
 7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
 
+**My Plans** shows the most recently updated plans first. Creating, editing, or restoring a plan moves it to the top and updates the date beside its raid size. Hover over the row for the full local date and time. Opening, locking, or unlocking a plan leaves both its position and date unchanged. Older plans without a recorded date show only their size until you edit or restore them.
+
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. Personal plans duplicated within My Plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
 
 ## Locking a plan
