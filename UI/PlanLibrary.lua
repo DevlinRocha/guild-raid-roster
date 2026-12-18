@@ -1,6 +1,7 @@
 local _, ns = ...
 local W, Plans, GuildPlans = ns.Widgets, ns.Plans, ns.GuildPlans
 local tabs = { "plans", "drafts", "published", "history", "deleted" }
+local showUpdated = { plans = true, drafts = true, published = true }
 local labels = {
     plans = "My Plans", drafts = "Drafts", published = "Published", history = "History", deleted = "Recently Deleted",
 }
@@ -86,9 +87,10 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         W.TooltipOn(row, function(self)
             if not self.plan then return end
             local tip = W.Tooltip(self, self.plan.name)
-            if panel.view == "plans" and self.plan.updatedAt then
+            local updated = showUpdated[panel.view] and Plans.UpdatedDate(self.plan)
+            if updated then
                 tip:AddLine(sizeLabel(self.plan), 0.65, 0.69, 0.74)
-                tip:AddLine("Last updated " .. Plans.UpdatedDate(self.plan), 0.92, 0.87, 0.76)
+                tip:AddLine("Last updated " .. updated, 0.92, 0.87, 0.76)
             else
                 tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
             end
@@ -132,8 +134,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -12, 0)
         row.name:SetText(plan.name)
         local detail = sizeLabel(plan)
-        if panel.view == "plans" and plan.updatedAt then
-            detail = Plans.UpdatedDate(plan, true) .. "  ·  " .. detail
+        local updated = showUpdated[panel.view] and Plans.UpdatedDate(plan, true)
+        if updated then
+            detail = updated .. "  ·  " .. detail
         elseif panel.view == "history" then
             detail = Plans.HistoryDate(plan) .. "  ·  " .. detail
         elseif panel.view == "deleted" then

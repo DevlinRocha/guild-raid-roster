@@ -24,6 +24,7 @@ You can still invite players, export, duplicate, or save a history snapshot. Unl
 
 ## Guild raid plans
 
+- In **Drafts** and **Published**, the date beside the raid size shows when that version was last saved or published. Hover over a row for the full local date and time. Saving a draft leaves the published date unchanged.
 - **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
 - Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
 - Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.

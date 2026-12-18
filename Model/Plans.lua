@@ -369,7 +369,8 @@ local function formatDate(timestamp, short)
 end
 
 function Plans.UpdatedDate(plan, short)
-    local stamp = plan.updatedAt
+    -- Guild snapshots store their version's update time in savedAt.
+    local stamp = plan.updatedAt or plan.savedAt
     if not stamp then return end
     local day = formatDate(stamp, true)
     local clock = date("%I:%M %p", stamp):gsub("^0", "")

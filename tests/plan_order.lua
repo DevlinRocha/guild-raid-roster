@@ -54,11 +54,11 @@ function W.CompactDropdown()
     return dropdown
 end
 local ns = {
-    Widgets = W, GuildPlans = { CanManage = noop }, AnalyzePlan = noop,
+    Widgets = W, AnalyzePlan = noop,
     CreateBoard = widget, CreateSummary = widget, CreateGuildList = widget,
     CreateGuildPermissions = widget, CreateCoverageOptions = widget,
 }
-for _, file in ipairs({ "Data/Classes", "Model/Plans", "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
+for _, file in ipairs({ "Data/Classes", "Model/Plans", "GuildPlans", "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 
@@ -171,3 +171,38 @@ assert(b.updatedAt == now and showRow(1) == "Today, 12:16 PM  ·  10 players")
 library:Open("history")
 assert(showRow(1) == Plans.HistoryDate(saved) .. "  ·  2 × 10" and #tip == 1)
 print("Passed My Plans ordering, dates, tooltips, locks, selection, search, edits, duplication and restoration")
+
+-- Save and publish real guild snapshots without sending any addon messages.
+local function yes() return true end
+C_ChatInfo = { RegisterAddonMessagePrefix = yes, SendAddonMessage = noop }
+C_EncodingUtil = {
+    SerializeCBOR = noop, DeserializeCBOR = noop, EncodeBase64 = function() return "test" end, DecodeBase64 = noop,
+}
+C_Timer = { After = noop }
+UnitGUID = function() return "leader" end
+IsInGuild, IsGuildLeader, GetTime = yes, yes, time
+local guild = ns.GuildPlans
+guild.Start(noop)
+window.guildName = "Guild"
+guild.SetRoster("club:1", scope, { { guid = "leader", fullName = "Leader-Realm", rankIndex = 0 } })
+local draft = assert(guild.SaveDraft(database, scope, a))
+library:Open("drafts")
+assert(showRow(1) == "Today, 12:16 PM  ·  2 × 10")
+assert(tip[2] == "Last updated Jan 02, 2027 at 12:16 PM" and tip[3]:find("Opens read%-only"))
+now = now + 60
+local published = assert(guild.Publish(draft.id))
+now = os.time({ year = 2027, month = 1, day = 3, hour = 9, min = 30 })
+assert(guild.SaveDraft(database, scope, a, published))
+library:Open("published")
+assert(showRow(1) == "Yesterday, 12:17 PM  ·  2 × 10")
+assert(tip[2] == "Last updated Jan 02, 2027 at 12:17 PM" and tip[3]:find("Opens read%-only"))
+library:Open("drafts")
+assert(showRow(1) == "Today, 9:30 AM  ·  2 × 10")
+assert(tip[2] == "Last updated Jan 03, 2027 at 9:30 AM")
+assert(guild.DeleteDraft(draft.id, rows[1]))
+library:Open("deleted")
+assert(showRow(1):find("Drafts") and not table.concat(tip):find("Last updated"))
+now = os.time({ year = 2027, month = 1, day = 4, hour = 9, min = 30 })
+library:Open("published")
+assert(showRow(1) == "Jan 02, 2027  ·  2 × 10" and tip[2] == "Last updated Jan 02, 2027 at 12:17 PM")
+print("Passed separate draft and publication dates, shared tooltips and deleted draft labels")
