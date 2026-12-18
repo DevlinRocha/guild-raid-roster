@@ -169,7 +169,7 @@ function Window:MovePersonalPlan(kind)
     if record then
         self:ViewGuildPlan(kind, record.id)
     else
-        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+        W.ShowError(problem)
     end
 end
 
@@ -178,7 +178,7 @@ function Window:SaveGuildDraft()
     if not work or not self:CanEditPlan() then return end
     local record, problem = GuildPlans.SaveDraft(self.database, work.scope, work.plan, work.base)
     if not record then
-        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+        W.ShowError(problem)
         return
     end
     self.draftWork = self.draftWork or {}
@@ -198,7 +198,7 @@ function Window:PublishGuildPlan()
         return
     end
     if not record then
-        UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+        W.ShowError(problem)
         return
     end
     if self.draftWork then self.draftWork[record.id] = nil end
@@ -402,8 +402,7 @@ function Window:ShowPlayerTooltip(owner, row, instruction)
         elseif owner.isPlanSeat and position and self:CanEditPlan() then
             instruction = "Click for options. Drag to the roster to remove from the plan."
         end
-        local location = position and position.label
-        if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
+        local location = position and (position.team and W.FullGroupLabel(self.plan, position.group) or position.label)
         self.summary:HighlightPlayerCoverage(owner, id)
         local tip = W.PlayerTooltip(owner, person, member, position and position.entry, location, instruction)
         W.ShowTooltip(tip, self.frame, row.isPlanSeat and self.board, row)
@@ -413,7 +412,6 @@ end
 function Window:OpenTeamMenu(owner, team)
     local plan, scope = self.plan, self.scope
     if not Plans.TeamBounds(plan, team) or not canClick(self, owner) then return end
-    W.HideTooltip(owner)
     local function current()
         return self.scope == scope and self.plan == plan and Plans.TeamBounds(plan, team) ~= nil
     end
@@ -433,7 +431,6 @@ end
 function Window:OpenGroupMenu(owner, number)
     local plan = self.plan
     if not self:CanEditPlan() or not canClick(self, owner) then return end
-    W.HideTooltip(owner)
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.GroupLabel(plan, number))
         root:CreateButton("Rename group", function()
@@ -446,7 +443,6 @@ function Window:OpenPlayerMenu(owner, id)
     local player = self:GetPerson(id)
     if not player or not canClick(self, owner) then return end
     if self.history and not self.sharedKind then return end
-    W.HideTooltip(owner)
     self.summary:ClearPlayerCoverage(owner)
     local scope, plan = self.scope, self.plan
     local position = self.positions[id]
@@ -464,7 +460,7 @@ function Window:OpenPlayerMenu(owner, id)
                 if name then
                     C_PartyInfo.InviteUnit(name)
                 elseif reason then
-                    UIErrorsFrame:AddMessage(reason, 1, 0.35, 0.28)
+                    W.ShowError(reason)
                 end
             end
         end)
@@ -502,9 +498,7 @@ function Window:OpenPlayerMenu(owner, id)
             local groups = root:CreateButton("Move to group")
             for number = 1, plan.size / ns.groupSize do
                 local seat = Plans.FirstOpen(plan, number)
-                local label = Plans.GroupLabel(plan, number)
-                local team = Plans.TeamForSlot(plan, (number - 1) * ns.groupSize + 1)
-                if team then label = Plans.TeamLabel(plan, team) .. " · " .. label end
+                local label = W.FullGroupLabel(plan, number)
                 local button = groups:CreateButton(label, function()
                     if current() then self:Move(id, "slots", seat) end
                 end)
@@ -825,7 +819,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
             if record then
                 self:OpenLibraryPlan("drafts", record.plan)
             else
-                UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+                W.ShowError(problem)
             end
         end, { parent = duplicate, permission = "edit" })
     end

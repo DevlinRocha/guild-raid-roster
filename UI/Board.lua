@@ -104,7 +104,6 @@ local function createGroup(panel, window, number)
     W.DropTint(group)
     local header = createCardHeader(group, "Button")
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    header:RegisterForDrag("LeftButton")
     W.Highlight(header)
     group.header = header
     group.selected = W.Fill(header, "BORDER", 0.96, 0.76, 0.34, 0.20)
@@ -117,8 +116,7 @@ local function createGroup(panel, window, number)
             window:ToggleGroup(number, owner)
         end
     end)
-    header:SetScript("OnDragStart", function(self) window:BeginGroupDrag(number, self) end)
-    header:SetScript("OnDragStop", function() window:EndDrag() end)
+    W.RosterDrag(header, window, function(self) window:BeginGroupDrag(number, self) end)
     W.TooltipOn(header, function(self)
         if window.drag or not window.plan then return end
         local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
@@ -167,9 +165,7 @@ local function createTeamHeader(parent, window, number)
     local header = CreateFrame("Button", nil, parent)
     header:SetHeight(teamHeaderHeight)
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    header:RegisterForDrag("LeftButton")
-    header:SetScript("OnDragStart", function(owner) window:BeginTeamDrag(number, owner) end)
-    header:SetScript("OnDragStop", function() window:EndDrag() end)
+    W.RosterDrag(header, window, function(owner) window:BeginTeamDrag(number, owner) end)
     header.back = W.Fill(header, "BACKGROUND", 0.22, 0.24, 0.28, 0.60)
     header.marker = header:CreateTexture(nil, "ARTWORK")
     header.marker:SetPoint("TOPLEFT")
@@ -383,13 +379,11 @@ function ns.CreateBoard(panel, window, boardHeight)
         for _, row in ipairs(benchRows) do updateFilterMarker(row, row:IsVisible()) end
     end
 
-    local reachColors = { Available = W.colors.green, Check = W.colors.gold,
-        ["Set spec"] = W.colors.gold, Missing = W.colors.red }
     local highlightOwner, colorForPlayer, benchColors, groupStatus
     local function applyHighlights()
         for number, group in ipairs(groups) do
             local status = groupStatus and groupStatus[number]
-            local color = reachColors[status]
+            local color = W.ReachColor(status)
             setHoverTint(group.header, color)
             group.count:SetText(status == "Available" and "OK" or status or group.countText or "")
             W.Color(group.count, color or W.colors.muted)

@@ -4,6 +4,7 @@ local function noop() end
 local function widget()
     return setmetatable({
         CreateTexture = widget, GetFontString = widget, GetUnboundedStringWidth = function() return 80 end,
+        SetScript = function(self, event, callback) self[event] = callback end,
         SetText = function(self, text) self.text = text end, GetText = function(self) return self.text end,
         SetShown = function(self, shown) self.shown = shown end, IsShown = function(self) return self.shown end,
     }, { __index = function(_, key) if key:match("^%u") then return noop end end })
@@ -25,12 +26,25 @@ local created = os.time({ year = 2026, month = 12, day = 31, hour = 20, min = 42
 local now = created
 time = function(fields) return fields and os.time(fields) or now end
 date = os.date
-local W = {
-    colors = {}, listInset = 2, scrollbarGutter = 13, TabButton = widget, Text = widget,
-    Inset = widget, ToggleButton = widget, RadioButton = widget, Dropdown = widget, Fill = widget,
-    LockButton = widget, LockIcon = widget, Highlight = noop, StepOnWheel = noop, Line = noop,
-    HideTooltip = noop, ShowTooltip = noop, TooltipOn = function(owner, render) owner.hover = render end,
+local ns = {
+    AnalyzePlan = noop,
+    CreateBoard = widget, CreateSummary = widget, CreateGuildList = widget,
+    CreateGuildPermissions = widget, CreateCoverageOptions = widget,
 }
+assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
+local W = ns.Widgets
+W.Text, W.ToggleButton, W.RadioButton, W.Dropdown, W.LockButton = widget, widget, widget, widget, widget
+W.HideTooltip, W.ShowTooltip = noop, noop
+function W.TooltipOn(owner, render) owner.hover = render end
+
+local tabs = {}
+function W.TabButton(parent, width, height, label, onClick)
+    local button = widget()
+    button.click = onClick
+    function button:SetState(selected, enabled) self.selected = selected and enabled end
+    tabs[label] = button
+    return button
+end
 function W.Button(parent, _, _, label, onClick)
     local button = widget()
     button.click = onClick
@@ -60,11 +74,6 @@ function W.CompactDropdown()
     dropdown.Text = widget()
     return dropdown
 end
-local ns = {
-    Widgets = W, AnalyzePlan = noop,
-    CreateBoard = widget, CreateSummary = widget, CreateGuildList = widget,
-    CreateGuildPermissions = widget, CreateCoverageOptions = widget,
-}
 for _, file in ipairs({ "Data/Classes", "Model/Plans", "GuildPlans", "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
@@ -108,11 +117,22 @@ local saved = Plans.SaveHistory(database, scope, a, time())
 library:Open("history")
 assert(showRow(1) == "Today, 12:05 AM  ·  2 × 10")
 assert(tip[1] == "2 × 10" and tip[2] == "Saved Jan 01, 2027 at 12:05 AM")
+-- Wheel movement starts from the selected tab, even when hovering a different button.
+local first, last = tabs["My Plans"], tabs["Recently Deleted"]
+first:OnMouseWheel(-1)
+assert(library.view == "deleted" and last.selected)
+first:OnMouseWheel(-1)
+assert(library.view == "deleted")
+last:OnMouseWheel(1)
+assert(library.view == "history" and tabs.History.selected)
+first.click()
+first:OnMouseWheel(1)
+assert(library.view == "plans" and first.selected)
 expect(c, b, a)
 assert(not a.updatedAt and not saved.updatedAt)
 window.dialogs.team:Open(a, 1)
 window.dialogs.team.input:SetText("Alpha")
-window.dialogs.team:Submit()
+window.dialogs.team.input:OnEnterPressed()
 expect(a, c, b)
 assert(a.updatedAt == now and showRow(1) == "Today, 12:05 AM  ·  2 × 10")
 now = now + 60
@@ -124,9 +144,12 @@ window.dialogs.plan.input:SetText("Raid B2")
 window.dialogs.plan:SetRaidSize(10)
 window.dialogs.plan:Submit()
 expect(b, a, c)
-search:SetText("raid")
+search:SetText("rAiD")
 library:Refresh()
 assert(#rows == 2 and rows[1] == b and rows[2] == a)
+search:SetText("Raid .")
+library:Refresh()
+assert(#rows == 0, "Search treats punctuation literally")
 window:OpenLibraryPlan("plans", a)
 Plans.RenameTeam(scope, a, 1, " Alpha ")
 Plans.Remove(scope, a, "absent")

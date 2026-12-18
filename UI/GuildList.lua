@@ -1,10 +1,6 @@
 local _, ns = ...
 local W = ns.Widgets
 
-local function includesText(member, text)
-    return member.name:lower():find(text, 1, true) or ns.ClassName(member.class):lower():find(text, 1, true)
-end
-
 local function canCover(player, effect)
     local estimate = ns.CoverageCandidate(effect, player)
     return estimate == "Available" or estimate == "Check"
@@ -65,22 +61,16 @@ function ns.CreateGuildList(panel, window)
     panel.filters = filters
     filters:SetPoint("RIGHT", panel, "TOPRIGHT", -(inset + filterArtOutset), toolbarY)
 
-    local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
-    search:SetHeight(24)
+    local search = W.SearchBox(panel, 70, function() panel:Refresh(true) end)
     search:SetPoint("LEFT", panel, "TOPLEFT", inset, toolbarY)
     search:SetPoint("RIGHT", filters, "LEFT", -(filterArtOutset + controlGap), 0)
-    search:SetAutoFocus(false)
-    search:SetMaxLetters(70)
-    search:SetScript("OnEnterPressed", search.ClearFocus)
 
     local listTop, minRowHeight, footerHeight = 36, 24, 20
     local textInset = W.scrollbarGutter + 4
     local levelWidth, assignmentWidth, textGap = 32, 64, 6
     local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, rowHeight)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
-        local color = W.colors.cream
-        row.coverageTint = W.Fill(row, "BORDER", color[1], color[2], color[3], 0.18)
-        row.coverageTint:Hide()
+        row.coverageTint = W.LinkTint(row)
         rows[#rows + 1] = row
         row.name:SetFontObject("GameFontHighlightSmall")
         row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -2)
@@ -100,8 +90,7 @@ function ns.CreateGuildList(panel, window)
             hovered = owner
             highlightAssignment(owner)
         end)
-        row:HookScript("OnLeave", clearHover)
-        row:HookScript("OnHide", clearHover)
+        W.HookHoverEnd(row, clearHover)
         return row
     end, function(row, member)
         local person = window:GetPerson(member.id) or member
@@ -128,12 +117,13 @@ function ns.CreateGuildList(panel, window)
     function panel:Refresh(reset)
         if reset then self:ClearHover() end
         local members = window.members
-        local text = search:GetText():lower()
+        local contains = search:Matcher()
         local matches = {}
         for _, member in ipairs(members) do
             local person = window:GetPerson(member.id) or member
             local assigned = window.positions[member.id] ~= nil
-            if includesText(member, text) and filters:Matches(member, person, assigned) then
+            if (contains(member.name) or contains(ns.ClassName(member.class)))
+                and filters:Matches(member, person, assigned) then
                 matches[#matches + 1] = member
             end
         end
@@ -149,6 +139,5 @@ function ns.CreateGuildList(panel, window)
         count:SetText(#members > 0 and ("%d shown  ·  %d online"):format(#matches, window.onlineCount) or "")
     end
 
-    search:HookScript("OnTextChanged", function() panel:Refresh(true) end)
     return panel
 end

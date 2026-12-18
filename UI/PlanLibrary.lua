@@ -20,25 +20,10 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     local panel, done = createDialog(overlay, width, height)
     panel.title:SetText("Raid plans")
 
-    local tabLeft, tabTop, tabHeight = 13, 33, 22
-    local buttons, x = {}, tabLeft
-    for _, key in ipairs(tabs) do
-        local tabWidth = key == "deleted" and 122 or 80
-        local button = W.TabButton(panel, tabWidth, tabHeight, labels[key], function() panel:SetView(key) end)
-        button:SetPoint("TOPLEFT", x, -tabTop)
-        x = x + tabWidth
-        W.StepOnWheel(button, function(direction)
-            for selected, option in ipairs(tabs) do
-                if option == panel.view then
-                    local nextTab = tabs[selected + direction]
-                    if nextTab then panel:SetView(nextTab) end
-                    return
-                end
-            end
-        end)
-        buttons[key] = button
-    end
-    W.Line(panel, tabLeft, tabTop + tabHeight - 1, x - tabLeft)
+    local tabTop, tabHeight = 33, 22
+    local refreshTabs = W.TabBar(panel, tabs, {
+        left = 13, top = tabTop, height = tabHeight, width = 80, widths = { deleted = 122 }, labels = labels,
+    }, function(key) panel:SetView(key) end)
 
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
@@ -59,13 +44,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         ("Kept for %d days. Right-click to restore."):format(Plans.deletedDays))
     recoveryHint:SetPoint("RIGHT", done, "LEFT", -12, 0)
 
-    local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
-    search:SetSize(width - 26, 24)
+    local search = W.SearchBox(panel, 72, function() panel:Refresh() end, overlay)
+    search:SetWidth(width - 26)
     search:SetPoint("TOPLEFT", 13, -62)
-    search:SetAutoFocus(false)
-    search:SetMaxLetters(72)
-    search:SetScript("OnEnterPressed", search.ClearFocus)
-    search:SetScript("OnEscapePressed", function() overlay:Hide() end)
 
     local listTop, listBottom = 91, 41
     local listHeight = height - listTop - listBottom
@@ -76,10 +57,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     empty:SetPoint("CENTER")
 
     local list = W.ScrollList(surface, W.listInset, 27, function(parent, rowWidth, rowHeight)
-        local row = CreateFrame("Button", nil, parent)
-        row:SetSize(rowWidth, rowHeight)
+        local row = W.ListButton(parent, rowWidth, rowHeight)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        W.Highlight(row)
         row.selected = W.Fill(row, "BORDER", 0.45, 0.34, 0.18, 0.35)
         row.detail = W.Text(row, nil, W.colors.muted)
         row.detail:SetPoint("RIGHT", -W.scrollbarGutter - 5, 0)
@@ -122,7 +101,6 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             local function current()
                 return panel:IsShown() and self:IsShown() and window.scope == scope and panel.view == view and self.plan == plan
             end
-            W.HideTooltip(self)
             W.Menu(self, function(root)
                 window:PopulatePlanMenu(root, plan, view, "context", current)
             end)
@@ -159,11 +137,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         end
         sync:SetShown(shared and GuildPlans.IsReady())
 
-        local query = search:GetText():lower()
+        local contains = search:Matcher()
         local matches = {}
-        local function contains(text)
-            return text:lower():find(query, 1, true)
-        end
         local function matchesDate(plan)
             if view ~= "history" and view ~= "deleted" then return false end
             local stamp = plan[dateFields[view]]
@@ -202,7 +177,7 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
             empty:SetText("Guild plans are waiting for the guild roster.")
         elseif view == "drafts" and not GuildPlans.Can("view") then
             empty:SetText("Draft access is set by the guild leader.")
-        elseif query ~= "" then
+        elseif search:GetText() ~= "" then
             empty:SetText("No matching raids.")
         elseif view == "deleted" then
             empty:SetText("No recently deleted plans.")
@@ -220,8 +195,8 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
     end
 
     function panel:SetView(view)
-        self.view = view == true and "history" or buttons[view] and view or "plans"
-        for key, button in pairs(buttons) do button:SetState(key == self.view, true) end
+        self.view = view == true and "history" or labels[view] and view or "plans"
+        refreshTabs(self.view, true)
         self:Refresh()
         if self.view == "drafts" or self.view == "published" then GuildPlans.RequestSync() end
     end
@@ -234,6 +209,5 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         search:SetFocus()
     end
 
-    search:HookScript("OnTextChanged", function() panel:Refresh() end)
     return panel
 end

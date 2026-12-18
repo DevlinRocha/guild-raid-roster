@@ -10,6 +10,26 @@ W.colors = {
     faint = { 0.54, 0.58, 0.64 }, green = { 0.55, 0.83, 0.55 }, red = { 0.94, 0.40, 0.37 },
 }
 
+W.coverageColors = {
+    Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold,
+    Missing = W.colors.faint, Partial = W.colors.gold, ["On bench"] = W.colors.muted,
+}
+
+-- Group and team gaps are shown in red, while an overall missing effect stays muted.
+function W.ReachColor(status)
+    return status == "Missing" and W.colors.red or W.coverageColors[status]
+end
+
+function W.FullGroupLabel(plan, group)
+    local label = ns.Plans.GroupLabel(plan, group)
+    local team = ns.Plans.TeamForSlot(plan, group * ns.groupSize)
+    return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
+end
+
+function W.ShowError(message)
+    UIErrorsFrame:AddMessage(message, 1, 0.35, 0.28)
+end
+
 function W.Color(label, color)
     label:SetTextColor(unpack(color))
 end
@@ -19,6 +39,13 @@ function W.Fill(frame, layer, r, g, b, alpha)
     texture:SetColorTexture(r, g, b, alpha or 1)
     texture:SetAllPoints(frame)
     return texture
+end
+
+function W.LinkTint(frame)
+    local color = W.colors.cream
+    local tint = W.Fill(frame, "BORDER", color[1], color[2], color[3], 0.18)
+    tint:Hide()
+    return tint
 end
 
 function W.DropTint(widget, alpha)
@@ -59,6 +86,13 @@ function W.Highlight(parent)
     highlight:SetBlendMode("ADD")
     highlight:SetAlpha(0.45)
     highlight:SetAllPoints(parent)
+end
+
+function W.ListButton(parent, width, height)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(width, height)
+    W.Highlight(button)
+    return button
 end
 
 function W.Button(parent, width, height, label, onClick)
@@ -214,6 +248,57 @@ function W.StepOnWheel(frame, step)
     end)
 end
 
+-- The panel owns the selection. Refresh the buttons after a click, wheel step or external change.
+function W.TabBar(parent, keys, layout, selectTab)
+    local buttons = {}
+    local current
+    local function step(direction)
+        local key = current and keys[current + direction]
+        if key then selectTab(key) end
+    end
+
+    local left = layout.left or 0
+    local x = left
+    for index, key in ipairs(keys) do
+        local width = layout.widths and layout.widths[key] or layout.width
+        local label = layout.labels and layout.labels[key] or key
+        local button = W.TabButton(parent, width, layout.height, label, function() selectTab(key) end)
+        button:SetPoint("TOPLEFT", x, -layout.top)
+        W.StepOnWheel(button, step)
+        buttons[index] = button
+        x = x + width
+    end
+    W.Line(parent, left, layout.top + layout.height - 1, layout.lineWidth or x - left)
+
+    local function refresh(selected, enabled)
+        current = nil
+        for index, key in ipairs(keys) do
+            buttons[index]:SetState(key == selected, enabled)
+            if enabled and key == selected then current = index end
+        end
+    end
+    return refresh, step
+end
+
+function W.SearchBox(parent, maxLetters, onChange, overlay)
+    local search = CreateFrame("EditBox", nil, parent, "SearchBoxNineSliceTemplate")
+    search:SetHeight(24)
+    search:SetAutoFocus(false)
+    search:SetMaxLetters(maxLetters)
+    search:SetScript("OnEnterPressed", search.ClearFocus)
+    if overlay then search:SetScript("OnEscapePressed", function() overlay:Hide() end) end
+    search:HookScript("OnTextChanged", onChange)
+
+    -- Normalize the query once per refresh, even when matching multiple fields per row.
+    function search:Matcher()
+        local query = self:GetText():lower()
+        return function(text)
+            return text and (query == "" or text:lower():find(query, 1, true) ~= nil)
+        end
+    end
+    return search
+end
+
 function W.Input(parent, width, maxLetters)
     local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     input:SetSize(width, 22)
@@ -223,6 +308,7 @@ function W.Input(parent, width, maxLetters)
 end
 
 function W.Menu(owner, populate)
+    W.HideTooltip(owner)
     MenuUtil.CreateContextMenu(owner, function(_, root) populate(root) end)
 end
 
@@ -362,10 +448,14 @@ function W.HideTooltip(frame)
     if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
 end
 
+function W.HookHoverEnd(frame, clear)
+    frame:HookScript("OnLeave", clear)
+    frame:HookScript("OnHide", clear)
+end
+
 function W.TooltipOn(frame, render)
     frame:SetScript("OnEnter", render)
-    frame:SetScript("OnLeave", W.HideTooltip)
-    frame:HookScript("OnHide", W.HideTooltip)
+    W.HookHoverEnd(frame, W.HideTooltip)
 end
 
 function W.PlayerTooltipOn(frame, window, row, instruction)
@@ -375,8 +465,7 @@ function W.PlayerTooltipOn(frame, window, row, instruction)
     function frame:ClearCoverageHover()
         if window.summary then window.summary:ClearPlayerCoverage(self) end
     end
-    frame:HookScript("OnLeave", frame.ClearCoverageHover)
-    frame:HookScript("OnHide", frame.ClearCoverageHover)
+    W.HookHoverEnd(frame, frame.ClearCoverageHover)
 end
 
 function W.PlayerTooltip(row, person, member, entry, location, instruction)
@@ -408,13 +497,16 @@ local function applyCircleMask(row, texture)
     texture:AddMaskTexture(mask)
 end
 
+function W.RosterDrag(frame, window, beginDrag)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", beginDrag)
+    frame:SetScript("OnDragStop", function() window:EndDrag() end)
+end
+
 function W.PlayerRow(parent, width, height, window)
-    local row = CreateFrame("Button", nil, parent)
-    row:SetSize(width, height)
+    local row = W.ListButton(parent, width, height)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row:RegisterForDrag("LeftButton")
     row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
-    W.Highlight(row)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     -- Center the player icon in the 26px gutter.
     row.icon:SetPoint("CENTER", row, "LEFT", 13, 0)
@@ -440,10 +532,9 @@ function W.PlayerRow(parent, width, height, window)
     row.empty = W.Text(row, nil, W.colors.faint)
     row.empty:SetPoint("LEFT", 8, 0)
 
-    row:SetScript("OnDragStart", function(self)
+    W.RosterDrag(row, window, function(self)
         if self.playerId then window:BeginDrag(self.playerId, self) end
     end)
-    row:SetScript("OnDragStop", function() window:EndDrag() end)
     row:SetScript("OnClick", function(self)
         if self.playerId then window:OpenPlayerMenu(self, self.playerId) end
     end)

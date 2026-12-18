@@ -87,13 +87,12 @@ function W.CoverageDropdown(parent, window)
     return button
 end
 
-local function matchesSearch(effect, query)
-    if query == "" or effect.name:lower():find(query, 1, true) then return true end
-    if effect.short and effect.short:lower():find(query, 1, true) then return true end
-    if not effect.sources then return ns.ClassName(effect.class):lower():find(query, 1, true) end
-    if ("shared utility"):find(query, 1, true) then return true end
+local function matchesSearch(effect, contains)
+    if contains(effect.name) or contains(effect.short) then return true end
+    if not effect.sources then return contains(ns.ClassName(effect.class)) end
+    if contains("Shared utility") then return true end
     for _, source in ipairs(effect.sources) do
-        if matchesSearch(source, query) then return true end
+        if matchesSearch(source, contains) then return true end
     end
 end
 
@@ -160,20 +159,19 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
     local width, height = 484, 418
     local panel = createDialog(overlay, width, height, "Save")
     panel.title:SetText("Customize coverage")
-    local tabs = {}
     local hint = W.Text(panel, nil, W.colors.muted, "Gold ranks are pinned. Rank choices only affect tooltips across all plans.")
     hint:SetPoint("TOPLEFT", 16, -36)
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("TOPRIGHT", -16, -62)
-    W.Line(panel, 14, 78, width - 28)
+    local refreshTabs = W.TabBar(panel, ns.effectOrder, {
+        left = 14, top = 57, width = 90, height = 22, lineWidth = width - 28,
+    }, function(category) panel:SetCategory(category) end)
 
-    local search = CreateFrame("EditBox", nil, panel, "SearchBoxNineSliceTemplate")
-    search:SetSize(width - 30, 24)
+    local search = W.SearchBox(panel, 72, function()
+        if panel.selection then panel:Refresh(true) end
+    end, overlay)
+    search:SetWidth(width - 30)
     search:SetPoint("TOPLEFT", 15, -86)
-    search:SetAutoFocus(false)
-    search:SetMaxLetters(72)
-    search:SetScript("OnEnterPressed", search.ClearFocus)
-    search:SetScript("OnEscapePressed", function() overlay:Hide() end)
 
     local surface = W.Inset(panel)
     surface:SetSize(width - 24, height - 161)
@@ -195,9 +193,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
     end
 
     local list = W.ScrollList(surface, W.listInset, 24, function(parent, rowWidth, rowHeight)
-        local row = CreateFrame("Button", nil, parent)
-        row:SetSize(rowWidth, rowHeight)
-        W.Highlight(row)
+        local row = W.ListButton(parent, rowWidth, rowHeight)
         row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
         row.check:SetSize(22, 22)
         row.check:SetPoint("LEFT", 3, 0)
@@ -232,9 +228,9 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
     end)
 
     function panel:Refresh(reset)
-        local rows, query = {}, search:GetText():lower()
+        local rows, contains = {}, search:Matcher()
         for _, effect in ipairs(Coverage.choices[self.category]) do
-            if matchesSearch(effect, query) then rows[#rows + 1] = effect end
+            if matchesSearch(effect, contains) then rows[#rows + 1] = effect end
         end
         list:SetItems(rows, reset, surface:GetHeight() - 2 * W.listInset)
         empty:SetShown(#rows == 0)
@@ -243,22 +239,8 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
 
     function panel:SetCategory(category)
         self.category = category
-        for key, tab in pairs(tabs) do tab:SetState(key == category, true) end
+        refreshTabs(category, true)
         if search:GetText() == "" then self:Refresh(true) else search:SetText("") end
-    end
-
-    for index, category in ipairs(ns.effectOrder) do
-        local tab = W.TabButton(panel, 90, 22, category, function() panel:SetCategory(category) end)
-        tab:SetPoint("TOPLEFT", 14 + (index - 1) * 90, -57)
-        W.StepOnWheel(tab, function(direction)
-            for position, name in ipairs(ns.effectOrder) do
-                if name == panel.category and ns.effectOrder[position + direction] then
-                    panel:SetCategory(ns.effectOrder[position + direction])
-                    return
-                end
-            end
-        end)
-        tabs[category] = tab
     end
 
     local function editTab(action)
@@ -276,7 +258,6 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
     end)
     local clear = W.Button(panel, 86, 24, "Clear tab", function() editTab("clear") end)
     clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
-    search:HookScript("OnTextChanged", function() if panel.selection then panel:Refresh(true) end end)
 
     function panel:Open()
         self.selection = Coverage.EditSelection(window.database.coverage)

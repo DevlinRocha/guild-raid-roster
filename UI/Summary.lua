@@ -2,16 +2,7 @@ local addonName, ns = ...
 local classOutlineTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\ClassHoverOutline.tga"
 local W = ns.Widgets
 
-local statusColors = {
-    Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold,
-    Missing = W.colors.faint, Partial = W.colors.gold, ["On bench"] = W.colors.muted,
-}
-
-local function groupLabel(plan, group)
-    local label = ns.Plans.GroupLabel(plan, group)
-    local team = ns.Plans.TeamForSlot(plan, group * ns.groupSize)
-    return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
-end
+local statusColors = W.coverageColors
 
 local function addProviderLines(tip, title, providers, plan)
     tip:AddLine(" ")
@@ -19,7 +10,7 @@ local function addProviderLines(tip, title, providers, plan)
     for index = 1, math.min(8, #providers) do
         local provider = providers[index]
         local name = provider.name
-        if provider.group then name = name .. " (" .. groupLabel(plan, provider.group) .. ")" end
+        if provider.group then name = name .. " (" .. W.FullGroupLabel(plan, provider.group) .. ")" end
         if provider.spells and #provider.spells > 0 then
             name = name .. "  ·  " .. table.concat(provider.spells, ", ")
         end
@@ -38,8 +29,8 @@ local function showEffect(row, window)
         tip:AddLine(" ")
         tip:AddLine(effect.party and "Coverage by group" or "Providers by team", 0.93, 0.77, 0.44)
         for _, unit in ipairs(report.units) do
-            local label = effect.party and groupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
-            local color = unit.status == "Missing" and W.colors.red or statusColors[unit.status]
+            local label = effect.party and W.FullGroupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
+            local color = W.ReachColor(unit.status)
             tip:AddDoubleLine(label, unit.status, 0.92, 0.87, 0.76, unpack(color))
         end
     elseif window.focusGroup and effect.raidWide then
@@ -58,14 +49,6 @@ local function showEffect(row, window)
         tip:AddLine("Includes matching main or off-specs and incomplete spec profiles.", 0.65, 0.69, 0.74, true)
     end
     W.ShowTooltip(tip, window.frame)
-end
-
-local function createLinkTint(frame)
-    local tint = frame:CreateTexture(nil, "BORDER")
-    local color = W.colors.cream
-    tint:SetColorTexture(color[1], color[2], color[3], 0.18)
-    tint:Hide()
-    return tint
 end
 
 local function createFilterCell(parent, width, height)
@@ -234,8 +217,7 @@ function ns.CreateSummary(panel, window)
             setHover(owner)
             render(owner)
         end)
-        frame:HookScript("OnLeave", clearHover)
-        frame:HookScript("OnHide", clearHover)
+        W.HookHoverEnd(frame, clearHover)
     end
 
     function panel:ClearHover()
@@ -343,42 +325,21 @@ function ns.CreateSummary(panel, window)
     local header = CreateFrame("Frame", nil, coverage)
     header:SetPoint("TOPLEFT", inset, -headerTop)
     header:SetSize(width, headerHeight)
-    W.Line(header, 0, headerHeight - 1, width)
+    local refreshTabs, stepCategory = W.TabBar(header, ns.effectOrder, {
+        top = tabsOffset, width = width / #ns.effectOrder, height = tabHeight,
+    }, function(category) window:SetCoverageCategory(category) end)
+    W.StepOnWheel(coverage, stepCategory)
+    W.StepOnWheel(header, stepCategory)
 
     local dropdown = W.CoverageDropdown(header, window)
     dropdown:SetPoint("TOPLEFT", 3, 0)
     local effectCount = W.Text(header, nil, W.colors.muted)
     effectCount:SetPoint("RIGHT", header, "TOPRIGHT", -1, -10)
 
-    local function stepCategory(direction)
-        for index, category in ipairs(ns.effectOrder) do
-            if category == window.category then
-                local nextCategory = ns.effectOrder[index + direction]
-                if nextCategory then window:SetCoverageCategory(nextCategory) end
-                return
-            end
-        end
-    end
-
-    local tabs = {}
-    local tabWidth = width / #ns.effectOrder
-    W.StepOnWheel(coverage, stepCategory)
-    W.StepOnWheel(header, stepCategory)
-    for index, category in ipairs(ns.effectOrder) do
-        local tab = W.TabButton(header, tabWidth, tabHeight, category, function()
-            window:SetCoverageCategory(category)
-        end)
-        tab:SetPoint("TOPLEFT", (index - 1) * tabWidth, -tabsOffset)
-        W.StepOnWheel(tab, stepCategory)
-        tabs[category] = tab
-    end
-
     local listTop, minRowHeight, bottomInset = headerTop + headerHeight + 4, 19, 4
     local list = W.ScrollList(coverage, listTop, minRowHeight, function(parent, rowWidth, height)
-        local row = CreateFrame("Button", nil, parent)
-        row:SetSize(rowWidth, height)
+        local row = W.ListButton(parent, rowWidth, height)
         row:RegisterForClicks("LeftButtonUp")
-        W.Highlight(row)
         row:SetScript("OnClick", function(owner)
             local report = owner.report
             if report and not window.drag then filters:ToggleCoverage(report.effect) end
@@ -388,8 +349,7 @@ function ns.CreateSummary(panel, window)
         row.name = W.Text(row, nil, W.colors.cream)
         row.name:SetPoint("LEFT", inset - W.listInset + 3, 0)
         row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
-        row.linkTint = createLinkTint(row)
-        row.linkTint:SetAllPoints(row)
+        row.linkTint = W.LinkTint(row)
         coverageRows[#coverageRows + 1] = row
         trackHover(row, function(owner)
             if not owner.report then return end
@@ -408,7 +368,7 @@ function ns.CreateSummary(panel, window)
             local unit = report.effect.party and "groups" or "teams"
             local check = report.checks > 0 and " ?" or ""
             label = ("%d/%d %s%s"):format(report.covered, #report.units, unit, check)
-            color = report.status == "Missing" and W.colors.red or statusColors[report.status]
+            color = W.ReachColor(report.status)
         elseif report.effect.sources then
             if report.available > 0 then
                 label = report.available .. " available"
@@ -453,9 +413,7 @@ function ns.CreateSummary(panel, window)
         self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
         if hovered and hovered.filterRole then highlightRole(hovered.filterRole) end
-        for category, tab in pairs(tabs) do
-            tab:SetState(category == window.category, plan ~= nil)
-        end
+        refreshTabs(window.category, plan ~= nil)
         local count = 0
         for _, report in ipairs(result.effects) do
             if report.status == "Available" then count = count + 1 end

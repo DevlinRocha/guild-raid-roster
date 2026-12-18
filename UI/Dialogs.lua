@@ -25,6 +25,13 @@ local function createDialog(overlay, width, height, actionLabel)
     return panel, cancel
 end
 
+local function nameInput(panel, overlay, width, maxLetters)
+    local input = W.Input(panel, width, maxLetters)
+    input:SetScript("OnEnterPressed", function() panel:Submit() end)
+    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
+    return input
+end
+
 local function errorLabel(panel)
     local label = W.Text(panel, nil, W.colors.red)
     label:SetPoint("BOTTOMLEFT", 18, 40)
@@ -40,7 +47,7 @@ local function createPlanDialog(overlay, window)
     back:SetPoint("BOTTOMLEFT", 12, 11)
 
     fieldLabel(panel, "Plan name", inset, 40)
-    local input = W.Input(panel, width - 2 * inset, Plans.maxNameLength)
+    local input = nameInput(panel, overlay, width - 2 * inset, Plans.maxNameLength)
     input:SetPoint("TOPLEFT", inset, -55)
 
     local sizeLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid size")
@@ -125,8 +132,6 @@ local function createPlanDialog(overlay, window)
         if editingDraft then window:Refresh() else window:SelectPlan(plan.id) end
     end
 
-    input:SetScript("OnEnterPressed", function() panel:Submit() end)
-    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
     return panel
 end
 
@@ -293,10 +298,8 @@ local function createPlayerDialog(overlay, window)
     local panel = createDialog(overlay, width, editHeight, "Save")
     local guestLabel = fieldLabel(panel, "Guest name", inset, 34)
     local classLabel = fieldLabel(panel, "Class", classX, 34)
-    local input = W.Input(panel, layout.width - 5, 48)
+    local input = nameInput(panel, overlay, layout.width - 5, 48)
     input:SetPoint("TOPLEFT", inset + 5, -49)
-    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
-    input:SetScript("OnEnterPressed", function() panel:Submit() end)
     local errorText = errorLabel(panel)
 
     local classChoices = {}
@@ -387,7 +390,7 @@ end
 local function createAssignmentNameDialog(overlay, window, kind, getName, rename)
     local panel = createDialog(overlay, 364, 145, "Save")
     fieldLabel(panel, kind .. " name", 18, 39)
-    local input = W.Input(panel, 328, 32)
+    local input = nameInput(panel, overlay, 328, 32)
     input:SetPoint("TOPLEFT", 18, -54)
     local hint = fieldLabel(panel, nil, 18, 86)
 
@@ -409,9 +412,6 @@ local function createAssignmentNameDialog(overlay, window, kind, getName, rename
         end
         overlay:Hide()
     end
-
-    input:SetScript("OnEnterPressed", function() panel:Submit() end)
-    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
     return panel
 end
 
@@ -487,7 +487,7 @@ local function createDeleteDialog(overlay, window)
         if window.scope ~= scope then overlay:Hide() return end
         if self.kind == "deleted" then
             if not window:HasDeletedPlan(plan) then
-                UIErrorsFrame:AddMessage("This deleted plan is no longer available.", 1, 0.35, 0.28)
+                W.ShowError("This deleted plan is no longer available.")
                 window:Refresh()
             elseif self.operation == "restore" then
                 local kind = plan.deletedFrom
@@ -501,7 +501,7 @@ local function createDeleteDialog(overlay, window)
                     window:OpenLibraryPlan(kind, restored)
                     return
                 end
-                UIErrorsFrame:AddMessage(problem or "This plan could not be restored.", 1, 0.35, 0.28)
+                W.ShowError(problem or "This plan could not be restored.")
             elseif Plans.ForgetDeleted(scope, plan) and window.history == plan then
                 window:SelectPlan(scope.active)
             end
@@ -509,7 +509,7 @@ local function createDeleteDialog(overlay, window)
             local action = self.operation == "unpublish" and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
             local removed, problem = action(plan.id, plan)
             if not removed then
-                UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28)
+                W.ShowError(problem)
             elseif self.operation == "unpublish" then
                 if self.fromLibrary then
                     window.dialogs.library:Open("drafts")
@@ -520,7 +520,7 @@ local function createDeleteDialog(overlay, window)
             end
         elseif self.kind == "drafts" then
             local deleted, problem = ns.GuildPlans.DeleteDraft(plan.id, plan)
-            if not deleted then UIErrorsFrame:AddMessage(problem, 1, 0.35, 0.28) end
+            if not deleted then W.ShowError(problem) end
         elseif self.kind == "history" then
             if Plans.DeleteHistory(scope, plan) and window.history == plan then
                 window:SelectPlan(scope.active)
