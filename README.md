@@ -40,7 +40,9 @@ Personal plans return to **My Plans**. If the name is taken, the restored plan g
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
 
-Click a team header to view its composition and coverage. Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Right-click a team header to rename the team or copy its roster. Full-plan exports and raid history preserve the team boundaries.
+Click a team header on the board or choose a team from the dropdown at the top of the Composition pane. Scroll anywhere in Composition above the Coverage divider to switch teams. Scroll down for the next team or up for the previous one, wrapping at either end. Hover over a class or role while scrolling to highlight matching players on each team. Switching teams keeps the current Coverage tab and scroll position so you can compare the same abilities. Right-click the name in either place to rename the team or copy its roster.
+
+Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Full-plan exports and raid history preserve the team boundaries.
 
 ## Raid history
 

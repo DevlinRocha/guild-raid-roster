@@ -99,6 +99,53 @@ local function createClassCell(parent, class, width)
     return cell
 end
 
+local function createTeamSelector(parent, window)
+    local defaultWidth, textPadding = 94, 28
+    local button = W.CompactDropdown(parent, defaultWidth, "")
+    button:Hide()
+    button.Text:SetJustifyH("CENTER")
+    button:SetupMenu(function(owner, root)
+        local plan = window.plan
+        if window.drag or not window.team then return end
+        local function selected(team) return window.team == team end
+        local function choose(team)
+            if window.plan == plan then window:SetTeam(team, owner) end
+        end
+        for team = 1, ns.Plans.TeamCount(plan) do
+            root:CreateRadio(ns.Plans.TeamLabel(plan, team), selected, choose, team)
+        end
+    end)
+
+    -- The native dropdown opens on mouse-down. Only register the release for team options.
+    button:RegisterForMouse("LeftButtonDown", "LeftButtonUp", "RightButtonUp")
+    button:HookScript("OnMouseDown", W.HideTooltip)
+    button:HookScript("OnMouseUp", function(owner, mouseButton)
+        if mouseButton == "RightButton" then window:OpenTeamMenu(owner, window.team) end
+    end)
+
+    local function showTooltip(owner)
+        if window.drag or owner:IsMenuOpen() or not window.team then return end
+        local tip = W.Tooltip(owner, ns.Plans.TeamLabel(window.plan, window.team))
+        tip:AddLine("Click to choose a team. Scroll anywhere in Composition to switch teams.", 0.92, 0.87, 0.76, true)
+        tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
+        W.ShowTooltip(tip, window.frame)
+    end
+    W.TooltipOn(button, showTooltip)
+
+    function button:Refresh(availableWidth, reset)
+        if (reset or not window.team) and self:IsMenuOpen() then self:CloseMenu() end
+        self:SetShown(window.team ~= nil)
+        if not window.team then return end
+        self:SetText(ns.Plans.TeamLabel(window.plan, window.team))
+        local desired = math.max(defaultWidth, math.ceil(self.Text:GetUnboundedStringWidth()) + textPadding)
+        local width = math.min(desired, availableWidth)
+        self:SetWidth(width)
+        self.Text:SetWidth(width - textPadding)
+        if GameTooltip:IsOwned(self) then showTooltip(self) end
+    end
+    return button
+end
+
 function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
@@ -213,17 +260,33 @@ function ns.CreateSummary(panel, window)
         end
     end
 
-    local title = W.Text(panel, "GameFontNormal", W.colors.gold, "Composition")
+    local coverageTop = 113
+    local composition = CreateFrame("Frame", nil, panel)
+    composition:SetPoint("TOPLEFT")
+    composition:SetSize(panel:GetWidth(), coverageTop)
+    local title = W.Text(composition, "GameFontNormal", W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
-    local unassigned = W.Text(panel, nil, W.colors.muted)
+    local unassigned = W.Text(composition, nil, W.colors.muted)
     unassigned:SetPoint("TOPRIGHT", -inset - 1, -10)
     title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -6, 1)
+    local teamSelector = createTeamSelector(composition, window)
+    teamSelector:SetPoint("TOPLEFT", inset + 3, -5)
+
+    -- Keep wheel input above the Coverage divider, including the gaps between filters.
+    W.StepOnWheel(composition, function(direction)
+        local count = ns.Plans.TeamCount(window.plan)
+        if window.drag or not window.team or count < 2 then return end
+        if teamSelector:IsMenuOpen() then teamSelector:CloseMenu() end
+        window:SetTeam((window.team - 1 + direction) % count + 1, composition)
+    end)
+
     for index = 1, #ns.roleOrder - 1 do
         local role = ns.roleOrder[index]
         local info = ns.roles[role]
         local x = inset - 1 + ((index - 1) % 2) * (width / 2)
         local y = 28 + math.floor((index - 1) / 2) * 18
-        local cell = createFilterCell(panel, width / 2 - 4, 17)
+        local cell = createFilterCell(composition, width / 2 - 4, 17)
+        cell.filterRole = role
         cell:SetPoint("TOPLEFT", x, -y)
         local label = W.Text(cell, nil, info.color, info.name)
         label:SetPoint("TOPLEFT", 3, -2)
@@ -237,10 +300,10 @@ function ns.CreateSummary(panel, window)
         roleCells[role] = cell
     end
 
-    W.Line(panel, inset, 68, width)
+    W.Line(composition, inset, 68, width)
     for index, class in ipairs(ns.classOrder) do
         local cellWidth = width / #ns.classOrder
-        local cell = createClassCell(panel, class, cellWidth)
+        local cell = createClassCell(composition, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
         bindFilter(cell, "classes", class)
         trackHover(cell, function(owner)
@@ -250,7 +313,6 @@ function ns.CreateSummary(panel, window)
         classCells[class] = cell
     end
 
-    local coverageTop = 113
     W.Line(panel, inset, coverageTop, width)
     local coverage = CreateFrame("Frame", nil, panel)
     coverage:SetWidth(panel:GetWidth())
@@ -348,10 +410,12 @@ function ns.CreateSummary(panel, window)
         if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
-        title:SetText(window.team and ns.Plans.TeamLabel(plan, window.team) or "Composition")
+        title:SetShown(window.team == nil)
+        composition:EnableMouseWheel(window.team ~= nil)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
+        teamSelector:Refresh(width - unassigned:GetStringWidth() - 10, reset)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)
@@ -361,6 +425,7 @@ function ns.CreateSummary(panel, window)
         end
         self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
+        if hovered and hovered.filterRole then highlightRole(hovered.filterRole) end
         for category, tab in pairs(tabs) do
             tab:SetState(category == window.category, plan ~= nil)
         end

@@ -317,11 +317,11 @@ end
 
 function Window:SetTeam(team, owner)
     if not canClick(self, owner) or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
-    self:ClearHover()
+    -- A wheel switch can leave the same class or role under the pointer.
     self.team = team
     self:AnalyzeCoverage()
     self.board:RefreshTeamSelection()
-    self.summary:Refresh(true)
+    self.summary:Refresh(false)
 end
 
 function Window:IsOnFocusedTeam(id)
