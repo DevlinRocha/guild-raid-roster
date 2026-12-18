@@ -271,6 +271,7 @@ function W.ClassIcon(texture, class)
 end
 
 function W.PlayerIcon(texture, person, choice)
+    texture:SetSize(20, 20)
     local spec = ns.Spec(person, choice)
     if not spec then return W.ClassIcon(texture, person.class) end
     texture:SetTexture(ns.SpecIcons(person.class)[spec[1]])
@@ -399,11 +400,11 @@ function W.PlayerRow(parent, width, height, window)
     row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
     W.Highlight(row)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetSize(16, 16)
-    row.icon:SetPoint("LEFT", 5, 0)
+    -- Center the player icon in the 26px gutter.
+    row.icon:SetPoint("CENTER", row, "LEFT", 13, 0)
     row.presenceBorder = row:CreateTexture(nil, "OVERLAY")
     row.presenceBorder:SetSize(7, 7)
-    row.presenceBorder:SetPoint("CENTER", row.icon, "BOTTOMRIGHT", -1, 1)
+    row.presenceBorder:SetPoint("CENTER", row.icon, "CENTER", 7, -7)
     row.presenceBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
     applyCircleMask(row, row.presenceBorder)
     row.presenceBorder:Hide()

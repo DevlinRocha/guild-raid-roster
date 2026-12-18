@@ -575,11 +575,13 @@ function Window:StartDrag(owner, source, label, player)
     W.HideTooltip(owner)
     source.owner, source.plan = owner, self.plan
     self.drag = source
+    local icon = self.ghost.icon
     if source.group or source.team then
-        self.ghost.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
-        self.ghost.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        icon:SetSize(17, 17)
+        icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
+        icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     else
-        W.PlayerIcon(self.ghost.icon, player, owner.plannedChoice)
+        W.PlayerIcon(icon, player, owner.plannedChoice)
     end
     self.ghost.text:SetText(label)
     self:UpdateDrag()
@@ -690,7 +692,6 @@ local function createGhost(frame, window)
     ghost:SetFrameStrata("TOOLTIP")
     ghost:SetSize(166, 27)
     ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
-    ghost.icon:SetSize(17, 17)
     ghost.icon:SetPoint("LEFT", 5, 0)
     ghost.text = W.Text(ghost, "GameFontHighlight", W.colors.gold)
     ghost.text:SetPoint("TOPLEFT", 29, -6)
