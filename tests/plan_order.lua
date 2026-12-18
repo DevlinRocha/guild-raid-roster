@@ -8,7 +8,7 @@ local function widget()
         SetShown = function(self, shown) self.shown = shown end, IsShown = function(self) return self.shown end,
     }, { __index = function(_, key) if key:match("^%u") then return noop end end })
 end
-local search, rows, showRow, tip
+local search, rows, showRow, tip, listReset
 function CreateFrame(kind, name, parent, template)
     local frame = widget()
     frame.TitleContainer = widget()
@@ -26,11 +26,18 @@ local now = created
 time = function(fields) return fields and os.time(fields) or now end
 date = os.date
 local W = {
-    colors = {}, listInset = 2, scrollbarGutter = 13, TabButton = widget, Button = widget, Text = widget,
+    colors = {}, listInset = 2, scrollbarGutter = 13, TabButton = widget, Text = widget,
     Inset = widget, ToggleButton = widget, RadioButton = widget, Dropdown = widget, Fill = widget,
     LockButton = widget, LockIcon = widget, Highlight = noop, StepOnWheel = noop, Line = noop,
     HideTooltip = noop, ShowTooltip = noop, TooltipOn = function(owner, render) owner.hover = render end,
 }
+function W.Button(parent, _, _, label, onClick)
+    local button = widget()
+    button.click = onClick
+    parent.buttons = parent.buttons or {}
+    parent.buttons[label] = button
+    return button
+end
 function W.Tooltip()
     tip = { AddLine = function(self, text) self[#self + 1] = text end }
     return tip
@@ -42,7 +49,7 @@ function W.ScrollList(parent, _, height, create, update)
         row:hover()
         return row.detail:GetText()
     end
-    return { SetItems = function(_, items) rows = items end }
+    return { SetItems = function(_, items, reset) rows, listReset = items, reset end }
 end
 function W.Input(panel)
     panel.input = widget()
@@ -92,6 +99,7 @@ expect(c, b, a)
 window:OpenLibraryPlan("plans", a)
 assert(window.plan == a and scope.active == a.id)
 window.dialogs.plan:Open(a)
+assert(not window.dialogs.plan.buttons.Back:IsShown())
 window.dialogs.plan:Submit()
 Plans.RenameGroup(scope, a, 1, " ")
 Plans.RenameTeam(scope, a, 1, "")
@@ -210,6 +218,16 @@ window.guildName = "Guild"
 guild.SetRoster("club:1", scope, { { guid = "leader", fullName = "Leader-Realm", rankIndex = 0 } })
 local draft = assert(guild.SaveDraft(database, scope, a))
 library:Open("drafts")
+searchFor("raid", draft.plan)
+local overlay, planDialog = window.dialogs.overlay, window.dialogs.plan
+local planCount, active = #scope.order, window.plan
+library.buttons["New Plan"].click()
+assert(overlay.active == planDialog and planDialog.buttons.Back:IsShown())
+planDialog.input:SetText("Unsaved plan")
+planDialog.buttons.Back.click()
+assert(overlay.active == library and library.view == "drafts")
+assert(search:GetText() == "raid" and rows[1] == draft.plan and listReset == false)
+assert(#scope.order == planCount and window.plan == active)
 assert(showRow(1) == "Today, 12:16 PM  ·  2 × 10")
 assert(tip[2] == "Last updated Jan 02, 2027 at 12:16 PM" and tip[3]:find("Opens read%-only"))
 now = now + 60

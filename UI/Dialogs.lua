@@ -36,6 +36,8 @@ local function createPlanDialog(overlay, window)
     local sizeTop, countTop, messageTop = 88, 114, 143
     local choiceLeft, choiceHeight = 86, 22
     local panel = createDialog(overlay, width, height, "Save")
+    local back = W.Button(panel, 80, 24, "Back", function() overlay:ReturnToLibrary() end)
+    back:SetPoint("BOTTOMLEFT", 12, 11)
 
     fieldLabel(panel, "Plan name", inset, 40)
     local input = W.Input(panel, width - 2 * inset, Plans.maxNameLength)
@@ -95,6 +97,7 @@ local function createPlanDialog(overlay, window)
         self.plan = plan
         self.title:SetText(plan and "Edit raid plan" or "New raid plan")
         self.action:SetText(plan and "Save" or "Create")
+        back:SetShown(not plan)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
         self.raidCount = math.max(1, Plans.TeamCount(plan))
@@ -473,8 +476,7 @@ local function createDeleteDialog(overlay, window)
 
     function panel:Cancel()
         if self.fromLibrary and window.scope == self.scope then
-            overlay:ShowPanel(window.dialogs.library)
-            window.dialogs.library:Refresh(false)
+            overlay:ReturnToLibrary()
         else
             overlay:Hide()
         end
@@ -591,6 +593,11 @@ function ns.CreateDialogs(window)
         self.active = panel
         self:Show()
         panel:Show()
+    end
+
+    function overlay:ReturnToLibrary()
+        self:ShowPanel(window.dialogs.library)
+        window.dialogs.library:Refresh(false)
     end
 
     return {
