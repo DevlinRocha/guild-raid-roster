@@ -59,7 +59,6 @@ local function updateSeat(row, window, entry, empty)
     local choice = person and Plans.SpecChoice(person, entry)
     local role = person and ns.Role(person, choice)
     row.plannedRole = role
-    row.plannedChoice = choice
     if person then
         local spec = ns.Spec(person, choice)
         detail = spec and spec[2] or "No spec"
@@ -81,7 +80,8 @@ local function updateSeat(row, window, entry, empty)
     row.detail:SetPoint("RIGHT", -detailInset, -6)
     row.role:SetShown(person ~= nil)
     local member = entry and not window.history and window.byId[entry.id] or nil
-    W.UpdatePlayerRow(row, entry and entry.id, person, detail, entry and "Unknown character" or empty, member and member.online)
+    W.UpdatePlayerRow(row, entry and entry.id, person, choice, detail,
+        entry and "Unknown character" or empty, member and member.online)
     row.back:SetAlpha(person and 1 or 0.4)
 end
 

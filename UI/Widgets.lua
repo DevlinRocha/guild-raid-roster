@@ -270,6 +270,13 @@ function W.ClassIcon(texture, class)
     end
 end
 
+function W.PlayerIcon(texture, person, choice)
+    local spec = ns.Spec(person, choice)
+    if not spec then return W.ClassIcon(texture, person.class) end
+    texture:SetTexture(ns.SpecIcons(person.class)[spec[1]])
+    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
+
 function W.Tooltip(frame, title)
     GameTooltip:SetOwner(frame, "ANCHOR_NONE")
     GameTooltip:SetText(title, 1, 0.85, 0.52)
@@ -427,12 +434,13 @@ function W.PlayerRow(parent, width, height, window)
     return row
 end
 
-function W.UpdatePlayerRow(row, id, person, detail, empty, online)
+function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
     if row.playerId ~= id then
         W.HideTooltip(row)
         row:ClearCoverageHover()
     end
     row.playerId = id
+    row.plannedChoice = choice
     row.empty:SetShown(not person)
     row.empty:SetText(empty or "")
     row.name:SetShown(person ~= nil)
@@ -446,7 +454,7 @@ function W.UpdatePlayerRow(row, id, person, detail, empty, online)
         row.presence:SetVertexColor(color[1], color[2], color[3], 1)
     end
     if person then
-        W.ClassIcon(row.icon, person.class)
+        W.PlayerIcon(row.icon, person, choice)
         local color = W.ClassColor(person.class)
         if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.cream) end
         row.name:SetText(person.name)

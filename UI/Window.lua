@@ -546,7 +546,7 @@ function Window:BeginDrag(id, owner)
     local player = self:GetPerson(id)
     if not player then return end
     local position = owner.isPlanSeat and self.positions[id]
-    self:StartDrag(owner, { id = id, assignment = position and position.entry }, player.name, player.class)
+    self:StartDrag(owner, { id = id, assignment = position and position.entry }, player.name, player)
 end
 
 function Window:BeginGroupDrag(number, owner)
@@ -564,7 +564,7 @@ function Window:ClearHover()
     self.summary:ClearHover()
 end
 
-function Window:StartDrag(owner, source, label, class)
+function Window:StartDrag(owner, source, label, player)
     if self.drag or not self.plan then return end
     local hint = self:EditHint()
     if hint then
@@ -579,7 +579,7 @@ function Window:StartDrag(owner, source, label, class)
         self.ghost.icon:SetTexture("Interface\\Icons\\INV_Misc_Book_09")
         self.ghost.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     else
-        W.ClassIcon(self.ghost.icon, class)
+        W.PlayerIcon(self.ghost.icon, player, owner.plannedChoice)
     end
     self.ghost.text:SetText(label)
     self:UpdateDrag()

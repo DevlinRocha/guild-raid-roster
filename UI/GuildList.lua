@@ -107,7 +107,7 @@ function ns.CreateGuildList(panel, window)
         local person = window:GetPerson(member.id) or member
         local position = window.positions[member.id]
         local choice = position and ns.Plans.SpecChoice(person, position.entry) or "main"
-        W.UpdatePlayerRow(row, member.id, person, ns.SpecText(person, choice), nil, member.online)
+        W.UpdatePlayerRow(row, member.id, person, choice, ns.SpecText(person, choice), nil, member.online)
         row.level:SetText(member.level and ("Lv " .. member.level) or "")
         row.assignment:SetText(position and position.label or "")
         local detailInset = textInset + (position and (assignmentWidth + textGap) or 0)

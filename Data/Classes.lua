@@ -65,7 +65,10 @@ function ns.ClassName(token)
         or ns.classes[token] and ns.classes[token].name or "Unknown class"
 end
 
+local specIconsByClass = {}
+
 function ns.SpecIcons(token)
+    if specIconsByClass[token] then return specIconsByClass[token] end
     local class = ns.classes[token]
     local icons = {}
     if not class then return icons end
@@ -81,6 +84,7 @@ function ns.SpecIcons(token)
     for _, spec in ipairs(class.specs) do
         icons[spec[1]] = nativeIcons[spec[2]] or "Interface\\Icons\\" .. spec[4]
     end
+    specIconsByClass[token] = icons
     return icons
 end
 
