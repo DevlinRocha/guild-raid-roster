@@ -370,7 +370,8 @@ function Window:ToggleOffSpec(id)
     if Plans.SetOffSpec(self.plan, player, enable) then self:Refresh() end
 end
 
-function Window:ShowPlayerTooltip(owner, id, instruction)
+function Window:ShowPlayerTooltip(owner, row, instruction)
+    local id = row.playerId
     local person = self:GetPerson(id)
     local position = self.positions[id]
     if person then
@@ -384,7 +385,8 @@ function Window:ShowPlayerTooltip(owner, id, instruction)
         local location = position and position.label
         if position and position.team then location = Plans.TeamLabel(self.plan, position.team) .. " · " .. location end
         self.summary:HighlightPlayerCoverage(owner, id)
-        W.PlayerTooltip(owner, person, member, position and position.entry, location, instruction)
+        local tip = W.PlayerTooltip(owner, person, member, position and position.entry, location, instruction)
+        W.ShowTooltip(tip, self.frame, row.isPlanSeat and self.board, row)
     end
 end
 
@@ -886,14 +888,14 @@ local function createToolbar(frame, window)
             tip:AddLine(mode.hint, 0.92, 0.87, 0.76, true)
         end
         tip:AddLine("Browse raid plans", 0.92, 0.87, 0.76)
-        tip:Show()
+        W.ShowTooltip(tip, window.frame)
     end)
 
     window.planLock = W.LockButton(toolbar, controlHeight, function()
         if window:CanTogglePlanLock() then
             window:SetPlanLocked(window.plan, not window.plan.locked)
         end
-    end)
+    end, window.frame)
     window.planLock:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
 
     window.manage = W.CompactDropdown(toolbar, optionWidth, "Options")
@@ -916,7 +918,7 @@ local function createToolbar(frame, window)
         if not hint then return end
         local tip = W.Tooltip(owner, owner:GetText())
         tip:AddLine(hint, 0.92, 0.87, 0.76, true)
-        tip:Show()
+        W.ShowTooltip(tip, window.frame)
     end)
     window.planAction:SetPoint("RIGHT")
     local actionText = window.planAction:GetFontString()

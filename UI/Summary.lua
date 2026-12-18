@@ -22,10 +22,11 @@ local function addProviderLines(tip, title, providers, plan)
     if #providers > 8 then tip:AddLine(("+ %d more"):format(#providers - 8)) end
 end
 
-local function showEffect(row, settings)
+local function showEffect(row, window)
     local report = row.report
     if not report then return end
     local effect = report.effect
+    local settings = window.database.coverage
     local tip = W.CoverageTooltip(row, effect, settings and settings.ranks)
     if effect.party then
         local groups = {}
@@ -48,7 +49,7 @@ local function showEffect(row, settings)
     if effect.spec then
         tip:AddLine("Includes matching main or off-specs and incomplete spec profiles.", 0.65, 0.69, 0.74, true)
     end
-    tip:Show()
+    W.ShowTooltip(tip, window.frame)
 end
 
 local function createLinkTint(frame)
@@ -72,10 +73,10 @@ local function createFilterCell(parent, width, height)
     return cell
 end
 
-local function showFilterTooltip(owner, label)
-    local tip = W.Tooltip(owner, label, "ANCHOR_LEFT")
+local function showFilterTooltip(owner, label, panel)
+    local tip = W.Tooltip(owner, label)
     tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74)
-    tip:Show()
+    W.ShowTooltip(tip, panel)
 end
 
 local function createClassCell(parent, class, width)
@@ -231,7 +232,7 @@ function ns.CreateSummary(panel, window)
         bindFilter(cell, "roles", role)
         trackHover(cell, function(owner)
             highlightRole(role)
-            showFilterTooltip(owner, info.name)
+            showFilterTooltip(owner, info.name, window.frame)
         end)
         roleCells[role] = cell
     end
@@ -244,7 +245,7 @@ function ns.CreateSummary(panel, window)
         bindFilter(cell, "classes", class)
         trackHover(cell, function(owner)
             highlightClass(owner.class)
-            showFilterTooltip(owner, ns.ClassName(owner.class))
+            showFilterTooltip(owner, ns.ClassName(owner.class), window.frame)
         end)
         classCells[class] = cell
     end
@@ -312,7 +313,7 @@ function ns.CreateSummary(panel, window)
         trackHover(row, function(owner)
             if not owner.report then return end
             highlightEffect(owner.report)
-            showEffect(owner, window.database.coverage)
+            showEffect(owner, window)
         end)
         return row
     end, function(row, report)
@@ -335,7 +336,7 @@ function ns.CreateSummary(panel, window)
             updateLinkedHighlights()
             highlightEffect(report)
         end
-        if GameTooltip:IsOwned(row) then showEffect(row, window.database.coverage) end
+        if GameTooltip:IsOwned(row) then showEffect(row, window) end
     end, stepCategory)
 
     local empty = W.Text(coverage, nil, W.colors.muted, "No raid plan selected.")

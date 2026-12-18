@@ -35,7 +35,7 @@ local function addSpellPreview(tip, effect, preferred, exact)
 end
 
 function W.CoverageTooltip(owner, effect, ranks)
-    local tip = W.Tooltip(owner, effect.name, "ANCHOR_RIGHT")
+    local tip = W.Tooltip(owner, effect.name)
     if effect.sources then
         addSources(tip, effect)
         return tip
@@ -82,7 +82,7 @@ function W.CoverageDropdown(parent, window)
         local tip = W.Tooltip(owner, "Coverage · " .. modes[mode])
         tip:AddLine("Choose which effects to track across all your plans.", 0.92, 0.87, 0.76, true)
         tip:AddLine("Spell tooltips use a reference rank. Players may know a different rank.", 0.65, 0.69, 0.74, true)
-        tip:Show()
+        W.ShowTooltip(tip, window.frame)
     end)
     return button
 end
@@ -189,6 +189,11 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         count:SetText(n .. " selected")
     end
 
+    local function showEffect(row)
+        local tip = W.CoverageTooltip(row, row.effect, panel.ranks)
+        W.ShowTooltip(tip, panel)
+    end
+
     local list = W.ScrollList(surface, W.listInset, 24, function(parent, rowWidth, rowHeight)
         local row = CreateFrame("Button", nil, parent)
         row:SetSize(rowWidth, rowHeight)
@@ -211,7 +216,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
             self.check:SetChecked(panel.selection[id] == true)
             updateCount()
         end)
-        W.TooltipOn(row, function(owner) W.CoverageTooltip(owner, owner.effect, panel.ranks):Show() end)
+        W.TooltipOn(row, showEffect)
         return row
     end, function(row, effect)
         local button = row.rankButton
@@ -223,7 +228,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         row.name:SetText(effect.name)
         updateProviderClasses(row, effect)
         row.check:SetChecked(panel.selection[effect.id] == true)
-        if GameTooltip:IsOwned(row) then W.CoverageTooltip(row, effect, panel.ranks):Show() end
+        if GameTooltip:IsOwned(row) then showEffect(row) end
     end)
 
     function panel:Refresh(reset)

@@ -161,7 +161,7 @@ function W.LockIcon(parent, width, height)
     return icon
 end
 
-function W.LockButton(parent, size, onClick)
+function W.LockButton(parent, size, onClick, tooltipPanel)
     local closedLock = "Interface\\Buttons\\LockButton-Locked-Up"
     local openLock = "Interface\\Buttons\\LockButton-Unlocked-Up"
     local button = CreateFrame("Button", nil, parent)
@@ -184,7 +184,7 @@ function W.LockButton(parent, size, onClick)
         if not owner:IsEnabled() and owner.hint then
             tip:AddLine(owner.hint, 0.92, 0.87, 0.76, true)
         end
-        tip:Show()
+        W.ShowTooltip(tip, tooltipPanel)
     end)
 
     function button:SetLocked(isLocked, canToggle, hint)
@@ -270,10 +270,68 @@ function W.ClassIcon(texture, class)
     end
 end
 
-function W.Tooltip(frame, title, anchor)
-    GameTooltip:SetOwner(frame, anchor or "ANCHOR_RIGHT")
+function W.Tooltip(frame, title)
+    GameTooltip:SetOwner(frame, "ANCHOR_NONE")
     GameTooltip:SetText(title, 1, 0.85, 0.52)
     return GameTooltip
+end
+
+local function horizontalBounds(frame)
+    local scale = frame:GetEffectiveScale()
+    return frame:GetLeft() * scale, frame:GetRight() * scale
+end
+
+-- Measure the completed tooltip. Use physical pixels since each frame can have a different scale.
+-- A seat and its spec button share a row so moving between them never changes sides.
+function W.ShowTooltip(tip, panel, board, row)
+    row = row or tip:GetOwner()
+    tip:ClearAllPoints()
+    tip:SetPoint("TOPLEFT", row, "RIGHT")
+    tip:Show()
+
+    local margin = 4 -- Screen edge only. Tooltips sit flush against the panel or row.
+    local scale, rowScale = tip:GetEffectiveScale(), row:GetEffectiveScale()
+    local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+    local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale()
+    local width, height = tip:GetWidth() * scale, tip:GetHeight() * scale
+    local rowX, rowY = row:GetCenter()
+    local left, right = horizontalBounds(panel)
+    local innerLeft, innerRight = left, right
+    if board then innerLeft, innerRight = horizontalBounds(board) end
+
+    -- Prefer the nearest outer edge. For assignments, allow the tooltip to overlap
+    -- a side pane if it still clears the entire grid. Centered rows open right.
+    local onLeft = rowX * rowScale < (innerLeft + innerRight) / 2 - 1
+    local point, x, top
+    if onLeft then
+        -- DefaultPanelTemplate has unequal background insets. Mirror the right
+        -- edge around the background's center to match its visible spacing.
+        local bgX = panel.Bg and panel.Bg:GetCenter()
+        if bgX then left = 2 * bgX * panel:GetEffectiveScale() - right end
+        if (board and innerLeft or left) >= width + margin then
+            point, x = "TOPRIGHT", math.max(width + margin, left)
+        end
+    elseif screenWidth - innerRight >= width + margin then
+        point, x = "TOPLEFT", math.min(screenWidth - width - margin, right)
+    end
+    if point then
+        local title = tip.GetLeftLine and tip:GetLeftLine(1) or GameTooltipTextLeft1
+        local titleY = title and select(2, title:GetCenter())
+        local inset = titleY and (tip:GetTop() - titleY) or 18
+        top = rowY * rowScale + inset * scale
+    else
+        -- Anchor to the full highlight, including when a child control owns the tooltip.
+        point = "TOPLEFT"
+        x = math.max(margin, math.min(rowX * rowScale - width / 2, screenWidth - width - margin))
+        local rowBottom, rowTop = row:GetBottom() * rowScale, row:GetTop() * rowScale
+        top = rowBottom
+        if rowBottom - height < margin and screenHeight - rowTop > rowBottom then
+            top = rowTop + height
+        end
+    end
+    top = math.min(screenHeight - margin, math.max(top, height + margin))
+    tip:ClearAllPoints()
+    tip:SetPoint(point, UIParent, "BOTTOMLEFT", x / scale, top / scale)
 end
 
 function W.HideTooltip(frame)
@@ -288,7 +346,7 @@ end
 
 function W.PlayerTooltipOn(frame, window, row, instruction)
     W.TooltipOn(frame, function(owner)
-        if row.playerId and not window.drag then window:ShowPlayerTooltip(owner, row.playerId, instruction) end
+        if row.playerId and not window.drag then window:ShowPlayerTooltip(owner, row, instruction) end
     end)
     function frame:ClearCoverageHover()
         if window.summary then window.summary:ClearPlayerCoverage(self) end
@@ -316,7 +374,7 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     tip:AddDoubleLine(choice == "main" and "Main spec (planned)" or "Main spec", ns.SpecText(person, "main"))
     tip:AddDoubleLine(choice == "off" and "Off-spec (planned)" or "Off-spec", ns.SpecText(person, "off"))
     tip:AddLine(instruction or "Click for options", 0.66, 0.62, 0.55, true)
-    tip:Show()
+    return tip
 end
 
 local function applyCircleMask(row, texture)

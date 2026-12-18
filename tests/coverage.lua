@@ -204,13 +204,17 @@ assert(byID[1459].name == "Arcane Intellect" and ns.CoverageCandidate(byID[1459]
 local tip = {}
 function tip:SetSpellByID(id) self.spell = id end
 function tip:AddLine(line) self[#self + 1] = line end
-ns.Widgets = { Tooltip = function(_, title, anchor)
-    assert(anchor == "ANCHOR_RIGHT")
-    tip.spell = nil
-    for i = #tip, 1, -1 do tip[i] = nil end
-    tip[1] = title
-    return tip
-end }
+function tip:SetOwner(owner, anchor)
+    assert(anchor == "ANCHOR_NONE")
+    self.owner = owner
+end
+function tip:SetText(title)
+    self.spell = nil
+    for i = #self, 1, -1 do self[i] = nil end
+    self[1] = title
+end
+GameTooltip = tip
+assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
 assert(loadfile("UI/CoverageOptions.lua"))("GuildRaidRoster", ns)
 C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
 local function hover(effect, ranks)
@@ -320,6 +324,107 @@ assert(hover(shout):find("Client description 11551"))
 assert(hover(byID[1459]):find("could not verify"))
 C_Spell = nil
 assert(hover(kings):find("one blessing"))
+
+-- Measure the finished tooltip, with different scales for the UI, the row and the tooltip.
+do
+    local oldParent, oldCursor = UIParent, GetCursorPosition
+    local left, right, rowX, center = 380, 900, 820, 400
+    UIParent = {
+        GetEffectiveScale = function() return 0.8 end,
+        GetWidth = function() return 1600 end, GetHeight = function() return 900 end,
+    }
+    GetCursorPosition = function() error("Placement must be independent of the cursor") end
+    local row = {
+        GetEffectiveScale = function() return 0.5 end,
+        GetCenter = function() return rowX * 2, center * 2 end,
+        GetBottom = function() return (center - 12) * 2 end,
+        GetTop = function() return (center + 12) * 2 end,
+    }
+    local panel = {
+        GetLeft = function() return left * 2 end, GetRight = function() return right * 2 end,
+        GetEffectiveScale = row.GetEffectiveScale,
+    }
+    local board = {
+        GetLeft = function() return 480 end, GetRight = function() return 820 end,
+        GetEffectiveScale = function() return 1 end,
+    }
+    local title = { GetCenter = function() return 0, 384 end }
+    local box = {
+        GetOwner = function() return row end,
+        GetEffectiveScale = function() return 1.25 end,
+        GetLeftLine = function(_, i) assert(i == 1) return title end,
+        GetTop = function() return 400 end,
+        GetWidth = function(self) return self.width end,
+        GetHeight = function(self) return self.height end,
+        Show = function(self) self.width, self.height = 240, 160 end,
+        ClearAllPoints = function(self) self.anchor = nil end,
+        SetPoint = function(self, ...) self.anchor = { ... } end,
+    }
+    local function check(anchor, x, top, grid, reference)
+        ns.Widgets.ShowTooltip(box, panel, grid, reference)
+        local point = box.anchor
+        assert(point[1] == anchor and point[2] == UIParent and point[3] == "BOTTOMLEFT")
+        assert(point[4] * 1.25 == x and point[5] * 1.25 == top)
+    end
+    check("TOPLEFT", 900, 420) -- Flush against the right edge, title centered at 400px.
+    center = 100
+    check("TOPLEFT", 900, 204) -- Shift up just enough to clear the bottom edge.
+    center = 710
+    check("TOPLEFT", 900, 716)
+    -- Guild rows open left. The grid splits by column, with a stable side for spec toggles.
+    rowX, center = 420, 400
+    check("TOPRIGHT", 380, 420) -- Plain frame without a background.
+    -- At 0.5 scale, the native panel's 6 and 2 unit insets become 3 and 1 pixels.
+    panel.Bg = {
+        GetCenter = function() return (panel:GetLeft() + 6 + panel:GetRight() - 2) / 2 end,
+    }
+    check("TOPRIGHT", 382, 420) -- Both tooltips sit 1px from the background.
+    left = 302
+    check("TOPRIGHT", 304, 420) -- Exact fit with the corrected left edge.
+    left = 301
+    check("TOPLEFT", 270, 388) -- A pixel less forces the row fallback.
+    left = 380
+    rowX = 560
+    check("TOPRIGHT", 382, 420, board)
+    rowX = 740
+    check("TOPLEFT", 900, 420, board)
+    local seat = {
+        GetCenter = function() return 560, 400 end, GetEffectiveScale = board.GetEffectiveScale,
+        GetBottom = function() return 386 end, GetTop = function() return 414 end,
+    }
+    check("TOPRIGHT", 382, 420, board, seat)
+    rowX = 650
+    check("TOPLEFT", 900, 420, board) -- Center column.
+    left, right = 260, 1020
+    check("TOPLEFT", 976, 420, board) -- Still clear of the grid on a narrower screen.
+    rowX = 550
+    check("TOPRIGHT", 304, 420, board)
+
+    right, rowX = 976, 916
+    check("TOPLEFT", 976, 420) -- An exact fit beside the panel takes priority.
+    right = 977
+    check("TOPLEFT", 766, 388) -- Centered directly beneath the 24px row.
+    right, rowX = 1260, 1180
+    check("TOPLEFT", 976, 388) -- Clamped at the right screen edge.
+    center = 100
+    check("TOPLEFT", 976, 312) -- Open above the row when the tooltip cannot fit below.
+    left, rowX = 10, 110
+    check("TOPLEFT", 4, 312)
+    center = 400
+    check("TOPLEFT", 4, 388)
+
+    -- The full seat stays the anchor even when its spec button is hovered.
+    board.GetLeft = function() return 280 end
+    board.GetRight = function() return 870 end
+    check("TOPLEFT", 410, 386, board, seat)
+
+    -- A tall tooltip uses the side with more room if neither side fits.
+    box.Show = function(self) self.width, self.height = 240, 400 end
+    check("TOPLEFT", 4, 504)
+    center = 290
+    check("TOPLEFT", 4, 716)
+    UIParent, GetCursorPosition = oldParent, oldCursor
+end
 
 -- Simulate successive logins on one account, keeping the same version across a build change.
 local originalPrint, messages, calls, build = print, {}, 0, "71427"

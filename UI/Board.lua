@@ -115,7 +115,7 @@ local function createGroup(panel, window, number)
         if group.roleText then tip:AddLine(group.roleText, 0.65, 0.69, 0.74) end
         local hint = window:EditHint()
         if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
-        tip:Show()
+        W.ShowTooltip(tip, window.frame, window.board)
     end)
     group.title = W.Text(header, "GameFontNormal", W.colors.gold)
     group.count = W.Text(header, nil, W.colors.muted)
@@ -192,7 +192,7 @@ local function createTeamHeader(parent, window, number)
         tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
         local hint = window:EditHint()
         if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
-        tip:Show()
+        W.ShowTooltip(tip, window.frame, window.board)
     end)
     return header
 end
