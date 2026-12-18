@@ -46,7 +46,9 @@ local function effect(rankIDs, name, class, level, options)
     return options
 end
 
--- Forever 1.60.1. Use the first trainable rank or the normal talent unlock level.
+-- Forever 1.60.1.71542. Scope follows Spell text and SpellEffect targeting,
+-- including triggered auras and totem pulses. Single-target spells stay unmarked.
+-- Use the first trainable rank or the normal talent unlock level.
 -- A single provider can qualify for mutually exclusive effects.
 local blessing = "Each paladin can maintain one blessing per target."
 local judgement = "Each paladin can maintain one judgement at a time."
@@ -102,7 +104,7 @@ ns.effects = {
         effect({ 6307, 7804, 7805, 11766, 11767 }, "Blood Pact", "WARLOCK", 4,
             { pet = true, party = true, note = "Requires an active Imp with Blood Pact." }),
         effect({ 24604, 24605, 24603, 24597 }, "Furious Howl", "HUNTER", 10,
-            { pet = true, note = "Requires a wolf with Furious Howl." }),
+            { raidWide = true, pet = true, note = "Requires a wolf with Furious Howl." }),
         effect({ 467, 782, 1075, 8914, 9756, 9910 }, "Thorns", "DRUID", 6),
         effect({ 465, 10290, 643, 10291, 1032, 10292, 10293 }, "Devotion Aura", "PALADIN", 1,
             { party = true, note = aura }),
@@ -110,13 +112,13 @@ ns.effects = {
         effect({ 7294, 10298, 10299, 10300, 10301 }, "Retribution Aura", "PALADIN", 16, { party = true, note = aura }),
         effect({ 976, 10957, 10958 }, "Shadow Protection", "PRIEST", 30),
         effect({ 20043, 20190 }, "Aspect of the Wild", "HUNTER", 46, { raidWide = true }),
-        effect({ 19891, 19899, 19900 }, "Fire Resistance Aura", "PALADIN", 36, { note = aura }),
-        effect({ 19888, 19897, 19898 }, "Frost Resistance Aura", "PALADIN", 32, { note = aura }),
+        effect({ 19891, 19899, 19900 }, "Fire Resistance Aura", "PALADIN", 36, { raidWide = true, note = aura }),
+        effect({ 19888, 19897, 19898 }, "Frost Resistance Aura", "PALADIN", 32, { raidWide = true, note = aura }),
         effect({ 19876, 19895, 19896 }, "Shadow Resistance Aura", "PALADIN", 28,
-            { short = "Shadow Resist Aura", note = aura }),
-        effect({ 8184, 10537, 10538 }, "Fire Resistance Totem", "SHAMAN", 28),
-        effect({ 8181, 10478, 10479 }, "Frost Resistance Totem", "SHAMAN", 24, { short = "Frost Resist Totem" }),
-        effect({ 10595, 10600, 10601 }, "Nature Resistance Totem", "SHAMAN", 30, { short = "Nature Resist Totem" }),
+            { raidWide = true, short = "Shadow Resist Aura", note = aura }),
+        effect({ 8184, 10537, 10538 }, "Fire Resistance Totem", "SHAMAN", 28, { raidWide = true }),
+        effect({ 8181, 10478, 10479 }, "Frost Resistance Totem", "SHAMAN", 24, { raidWide = true, short = "Frost Resist Totem" }),
+        effect({ 10595, 10600, 10601 }, "Nature Resistance Totem", "SHAMAN", 30, { raidWide = true, short = "Nature Resist Totem" }),
         effect({ 1008, 8455, 10169, 10170 }, "Amplify Magic", "MAGE", 18),
         effect({ 604, 8450, 8451, 10173, 10174 }, "Dampen Magic", "MAGE", 12),
     },

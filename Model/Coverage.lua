@@ -182,7 +182,7 @@ function ns.CoverageCandidate(effect, player)
 end
 
 local function providers(effect, members)
-    local list, groups = {}, {}
+    local list = {}
     local status, available, conditional = "Missing", 0, 0
     for _, member in ipairs(members) do
         local player = member.player
@@ -194,17 +194,50 @@ local function providers(effect, members)
             status = better(status, estimate)
             if estimate == "Available" then available = available + 1 end
             if estimate == "Check" then conditional = conditional + 1 end
-            if member.group and estimate ~= "Set spec" then groups[member.group] = true end
         end
     end
-    return list, status, groups, available, conditional
+    return list, status, available, conditional
 end
 
-function Coverage.Report(effect, members, reserves)
-    local active, status, groups, available, conditional = providers(effect, members)
+-- Count the best active provider in each planned group or team, including
+-- empty ones in the denominator. Reserves and conditional providers never fill gaps.
+local function measureCoverage(report, view)
+    local effect = report.effect
+    local function unitFor(group)
+        return effect.party and group or math.ceil(group / view.groupsPerTeam)
+    end
+    local best = {}
+    for _, provider in ipairs(report.providers) do
+        local unit = unitFor(provider.group)
+        best[unit] = better(best[unit], provider.estimate)
+    end
+
+    local units, covered, checks = {}, 0, 0
+    local reach = (effect.party or effect.raidWide) and {} or nil
+    local previous
+    for group = view.firstGroup, view.lastGroup do
+        local unit = unitFor(group)
+        local status = best[unit] or "Missing"
+        if reach then reach[group] = status end
+        if unit ~= previous then
+            units[#units + 1] = { number = unit, status = status }
+            if status == "Available" then covered = covered + 1 end
+            if status == "Check" then checks = checks + 1 end
+            previous = unit
+        end
+    end
+    report.units, report.covered, report.checks = units, covered, checks
+    report.groupStatus = reach
+    if covered > 0 and covered < #units then report.status = "Partial" end
+end
+
+function Coverage.Report(effect, members, reserves, view)
+    local active, status, available, conditional = providers(effect, members)
     local bench, benchStatus = providers(effect, reserves)
-    return {
-        effect = effect, status = status, providers = active, groups = groups,
+    local report = {
+        effect = effect, status = status, providers = active,
         available = available, conditional = conditional, benchProviders = bench, benchStatus = benchStatus,
     }
+    if view then measureCoverage(report, view) end
+    return report
 end

@@ -4,8 +4,14 @@ local W = ns.Widgets
 
 local statusColors = {
     Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold,
-    Missing = W.colors.faint, ["On bench"] = W.colors.muted,
+    Missing = W.colors.faint, Partial = W.colors.gold, ["On bench"] = W.colors.muted,
 }
+
+local function groupLabel(plan, group)
+    local label = ns.Plans.GroupLabel(plan, group)
+    local team = ns.Plans.TeamForSlot(plan, group * ns.groupSize)
+    return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
+end
 
 local function addProviderLines(tip, title, providers, plan)
     tip:AddLine(" ")
@@ -13,7 +19,7 @@ local function addProviderLines(tip, title, providers, plan)
     for index = 1, math.min(8, #providers) do
         local provider = providers[index]
         local name = provider.name
-        if provider.group then name = name .. " (" .. ns.Plans.GroupLabel(plan, provider.group) .. ")" end
+        if provider.group then name = name .. " (" .. groupLabel(plan, provider.group) .. ")" end
         if provider.spells and #provider.spells > 0 then
             name = name .. "  ·  " .. table.concat(provider.spells, ", ")
         end
@@ -28,14 +34,16 @@ local function showEffect(row, window)
     local effect = report.effect
     local settings = window.database.coverage
     local tip = W.CoverageTooltip(row, effect, settings and settings.ranks)
-    if effect.party then
-        local groups = {}
-        for index = 1, row.plan.size / ns.groupSize do
-            if report.groups[index] then groups[#groups + 1] = ns.Plans.GroupLabel(row.plan, index) end
+    if report.units and #report.units > 1 then
+        tip:AddLine(" ")
+        tip:AddLine(effect.party and "Coverage by group" or "Providers by team", 0.93, 0.77, 0.44)
+        for _, unit in ipairs(report.units) do
+            local label = effect.party and groupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
+            local color = unit.status == "Missing" and W.colors.red or statusColors[unit.status]
+            tip:AddDoubleLine(label, unit.status, 0.92, 0.87, 0.76, unpack(color))
         end
-        if #groups > 0 then
-            tip:AddLine("Provider groups · " .. table.concat(groups, ", "), 0.93, 0.77, 0.44, true)
-        end
+    elseif window.focusGroup and effect.raidWide then
+        tip:AddLine("Includes providers in other groups of this raid.", 0.93, 0.77, 0.44, true)
     end
     if #report.providers > 0 then
         addProviderLines(tip, "Active group providers", report.providers, row.plan)
@@ -106,11 +114,13 @@ local function createTeamSelector(parent, window)
     button.Text:SetJustifyH("CENTER")
     button:SetupMenu(function(owner, root)
         local plan = window.plan
-        if window.drag or not window.team then return end
+        if window.drag or ns.Plans.TeamCount(plan) < 2 then return end
         local function selected(team) return window.team == team end
         local function choose(team)
             if window.plan == plan then window:SetTeam(team, owner) end
         end
+        root:CreateRadio("All Teams", function() return not window.team end, function() choose(nil) end)
+        root:CreateDivider()
         for team = 1, ns.Plans.TeamCount(plan) do
             root:CreateRadio(ns.Plans.TeamLabel(plan, team), selected, choose, team)
         end
@@ -120,23 +130,30 @@ local function createTeamSelector(parent, window)
     button:RegisterForMouse("LeftButtonDown", "LeftButtonUp", "RightButtonUp")
     button:HookScript("OnMouseDown", W.HideTooltip)
     button:HookScript("OnMouseUp", function(owner, mouseButton)
-        if mouseButton == "RightButton" then window:OpenTeamMenu(owner, window.team) end
+        if mouseButton == "RightButton" and window.team then window:OpenTeamMenu(owner, window.team) end
     end)
 
+    local function selectionLabel()
+        return window.team and ns.Plans.TeamLabel(window.plan, window.team) or "All Teams"
+    end
     local function showTooltip(owner)
-        if window.drag or owner:IsMenuOpen() or not window.team then return end
-        local tip = W.Tooltip(owner, ns.Plans.TeamLabel(window.plan, window.team))
-        tip:AddLine("Click to choose a team. Scroll anywhere in Composition to switch teams.", 0.92, 0.87, 0.76, true)
-        tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
+        if window.drag or owner:IsMenuOpen() then return end
+        local tip = W.Tooltip(owner, selectionLabel())
+        if window.focusGroup then
+            tip:AddLine(ns.Plans.GroupLabel(window.plan, window.focusGroup), 0.93, 0.77, 0.44)
+        end
+        tip:AddLine("Click to choose a view. Scroll in Composition to cycle through individual teams.", 0.92, 0.87, 0.76, true)
+        if window.team then tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74) end
         W.ShowTooltip(tip, window.frame)
     end
     W.TooltipOn(button, showTooltip)
 
-    function button:Refresh(availableWidth, reset)
-        if (reset or not window.team) and self:IsMenuOpen() then self:CloseMenu() end
-        self:SetShown(window.team ~= nil)
-        if not window.team then return end
-        self:SetText(ns.Plans.TeamLabel(window.plan, window.team))
+    function button:Refresh(split, availableWidth, reset)
+        if (reset or not split) and self:IsMenuOpen() then self:CloseMenu() end
+        self:SetShown(split)
+        if not split then return end
+        local prefix = window.focusGroup and ("G%d · "):format(window.focusGroup) or ""
+        self:SetText(prefix .. selectionLabel())
         local desired = math.max(defaultWidth, math.ceil(self.Text:GetUnboundedStringWidth()) + textPadding)
         local width = math.min(desired, availableWidth)
         self:SetWidth(width)
@@ -252,8 +269,8 @@ function ns.CreateSummary(panel, window)
                 benchColors[provider.id] = statusColors[status]
             end
         end
-        window.board:HighlightPlayers(hovered, function(id) return colors[id] end, benchColors)
-        if report.status == "Missing" and window:CanEditPlan() then
+        window.board:HighlightPlayers(hovered, function(id) return colors[id] end, benchColors, report.groupStatus)
+        if (report.status == "Missing" or report.status == "Partial") and window:CanEditPlan() then
             window.guildList:HighlightCoverageCandidates(hovered, report.effect)
         else
             window.guildList:ClearCoverageCandidates(hovered)
@@ -275,9 +292,11 @@ function ns.CreateSummary(panel, window)
     -- Keep wheel input above the Coverage divider, including the gaps between filters.
     W.StepOnWheel(composition, function(direction)
         local count = ns.Plans.TeamCount(window.plan)
-        if window.drag or not window.team or count < 2 then return end
+        if window.drag or count < 2 then return end
         if teamSelector:IsMenuOpen() then teamSelector:CloseMenu() end
-        window:SetTeam((window.team - 1 + direction) % count + 1, composition)
+        -- All Teams is a menu choice, outside the wheel cycle.
+        local current = window.team or (direction > 0 and 0 or 1)
+        window:SetTeam((current - 1 + direction) % count + 1, composition)
     end)
 
     for index = 1, #ns.roleOrder - 1 do
@@ -384,7 +403,13 @@ function ns.CreateSummary(panel, window)
         local onBench = report.benchStatus == "Available" or report.benchStatus == "Check"
         local status = report.status == "Missing" and onBench and "On bench" or report.status
         local label = status
-        if report.effect.sources then
+        local color = statusColors[status]
+        if report.units and #report.units > 1 then
+            local unit = report.effect.party and "groups" or "teams"
+            local check = report.checks > 0 and " ?" or ""
+            label = ("%d/%d %s%s"):format(report.covered, #report.units, unit, check)
+            color = report.status == "Missing" and W.colors.red or statusColors[report.status]
+        elseif report.effect.sources then
             if report.available > 0 then
                 label = report.available .. " available"
             elseif report.conditional > 0 then
@@ -392,7 +417,7 @@ function ns.CreateSummary(panel, window)
             end
         end
         row.status:SetText(label)
-        W.Color(row.status, statusColors[status])
+        W.Color(row.status, color)
         highlightCoverageRow(row)
         if hovered == row then
             updateLinkedHighlights()
@@ -410,12 +435,14 @@ function ns.CreateSummary(panel, window)
         if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
-        title:SetShown(window.team == nil)
-        composition:EnableMouseWheel(window.team ~= nil)
+        local split = ns.Plans.TeamCount(plan) > 1
+        title:SetShown(not split)
+        title:SetText(window.focusGroup and ns.Plans.GroupLabel(plan, window.focusGroup) or "Composition")
+        composition:EnableMouseWheel(split)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
-        teamSelector:Refresh(width - unassigned:GetStringWidth() - 10, reset)
+        teamSelector:Refresh(split, width - unassigned:GetStringWidth() - 10, reset)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)

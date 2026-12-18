@@ -40,7 +40,9 @@ Personal plans return to **My Plans**. If the name is taken, the restored plan g
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
 
-Click a team header on the board or choose a team from the dropdown at the top of the Composition pane. Scroll anywhere in Composition above the Coverage divider to switch teams. Scroll down for the next team or up for the previous one, wrapping at either end. Hover over a class or role while scrolling to highlight matching players on each team. Switching teams keeps the current Coverage tab and scroll position so you can compare the same abilities. Right-click the name in either place to rename the team or copy its roster.
+Click a team header or choose a team from the Composition dropdown. **All Teams** combines assigned players from every raid in the plan. Scroll anywhere above the Coverage divider to cycle through individual teams. From All Teams, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
+
+Click a group header to focus its five slots, even in a single raid. Click it again to see its whole raid. Choosing a team also clears group focus. The highlighted header and the Composition heading show the current group. **Add to** targets the focused group, the selected team, or the first open slot across All Teams. Hovering over a class or role highlights matches in the current selection.
 
 Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Full-plan exports and raid history preserve the team boundaries.
 
@@ -58,7 +60,13 @@ The guild API supplies character names, classes, levels, ranks, and online statu
 
 Tooltips sit flush against the window with their titles aligned to the hovered item. Guild and guest tooltips open to the left, while Composition and Coverage open to the right. Raid groups and bench slots use the nearest side of the grid and can overlap a side pane to keep assignments visible. When a tooltip cannot fit beside the panel, it opens directly below the highlighted item or above it if there’s too little room below. Native menu previews keep their usual placement.
 
-Composition counts the selected raid's assigned players by class and planned role. An unassigned role still counts toward its class. The shared bench is separate.
+Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate.
+
+Party-only effects need a provider in each five-player group. Their status shows how many groups are covered, such as **2/4 groups**. In **All Teams**, other rows count teams with a provider. Individually targeted spells and debuffs also use team counts.
+
+When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group in the same raid. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.
+
+Each planned group or team counts once, including empty ones. A green fraction means every unit has an available provider. Gold indicates partial coverage, a conditional provider or an unset spec. A question mark flags a provider who needs a check. Red means no active provider was found. Hover for the breakdown by name and any bench candidates. Only fully available rows count toward the Coverage total.
 
 Open the **Coverage** dropdown to choose an account-wide view. **Recommended** starts with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. **Customize…** lets you search by class or spell and select individual abilities or shared utility. Searching for **Kick**, for example, also finds **Interrupts**. Shared utility rows show one icon per provider class in Composition order. Hover over a row to see the class names and abilities.
 
@@ -85,6 +93,8 @@ Run `lua tests/coverage.lua` from the addon directory to check the coverage data
 Each ability in `Data/Effects.lua` lists its spell IDs in rank order. Keep the first ID stable for saved selections and eligibility. By default, the tooltip uses the last rank. To display an earlier rank, set `tooltipRank` to its one-based position. A fallback only looks at lower ranks. Remove the override when the upgrade is confirmed available.
 
 The catalog was checked against Blizzard’s enUS DB2 data for Forever 1.60.1.71427. The spell IDs and ranks come from the SpellName, Spell, SpellLevels and SkillLineAbility tables. WoW supplies the live tooltip text and numbers. No external database or generator is needed in game or to edit the catalog.
+
+Scope was rechecked for all 342 tracked ranks against the enUS [Spell](https://wago.tools/db2/Spell?build=1.60.1.71542) and [SpellEffect](https://wago.tools/db2/SpellEffect?build=1.60.1.71542) tables for Forever 1.60.1.71542. Follow a summon or talent to its actual effect. For example, Windfury Totem uses aura 8515 (raid), Mana Spring Totem uses 5677 (party), and Grounding Totem triggers 8178 through 8179. The 16 raid-wide and 16 party-only entries are listed by ID in the coverage tests. These scopes describe who can benefit within range. They do not guarantee uptime, simultaneous use of exclusive effects or that every player will receive a buff.
 
 These level-60 books appear in the client’s item data. Their availability on live realms has not been verified, so the previews use the preceding ranks.
 

@@ -106,13 +106,25 @@ local function createGroup(panel, window, number)
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     header:RegisterForDrag("LeftButton")
     W.Highlight(header)
-    header:SetScript("OnClick", function(self) window:OpenGroupMenu(self, number) end)
+    group.header = header
+    group.selected = W.Fill(header, "BORDER", 0.96, 0.76, 0.34, 0.20)
+    group.selected:Hide()
+    addHoverTint(header)
+    header:SetScript("OnClick", function(owner, button)
+        if button == "RightButton" then
+            window:OpenGroupMenu(owner, number)
+        else
+            window:ToggleGroup(number, owner)
+        end
+    end)
     header:SetScript("OnDragStart", function(self) window:BeginGroupDrag(number, self) end)
     header:SetScript("OnDragStop", function() window:EndDrag() end)
     W.TooltipOn(header, function(self)
         if window.drag or not window.plan then return end
         local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
         if group.roleText then tip:AddLine(group.roleText, 0.65, 0.69, 0.74) end
+        tip:AddLine("Click to focus this group. Click again to view its raid.", 0.92, 0.87, 0.76)
+        if window:CanEditPlan() then tip:AddLine("Right-click to rename. Drag to swap groups.", 0.65, 0.69, 0.74) end
         local hint = window:EditHint()
         if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
         W.ShowTooltip(tip, window.frame, window.board)
@@ -268,7 +280,8 @@ local function drawGroup(group, window, plan, number, layout)
         row:SetWidth(width - 2 * cardInset)
         updateSeat(row, window, entry, "Open slot")
     end
-    group.count:SetText(filled .. "/" .. ns.groupSize)
+    group.countText = filled .. "/" .. ns.groupSize
+    group.count:SetText(group.countText)
     group.roleText = ("%d tank  ·  %d healer"):format(roles.TANK or 0, roles.HEALER or 0)
     group.roles:SetText(group.roleText)
     group.roles:SetShown(not compact)
@@ -370,9 +383,16 @@ function ns.CreateBoard(panel, window, boardHeight)
         for _, row in ipairs(benchRows) do updateFilterMarker(row, row:IsVisible()) end
     end
 
-    local highlightOwner, colorForPlayer, benchColors
+    local reachColors = { Available = W.colors.green, Check = W.colors.gold,
+        ["Set spec"] = W.colors.gold, Missing = W.colors.red }
+    local highlightOwner, colorForPlayer, benchColors, groupStatus
     local function applyHighlights()
-        for _, group in ipairs(groups) do
+        for number, group in ipairs(groups) do
+            local status = groupStatus and groupStatus[number]
+            local color = reachColors[status]
+            setHoverTint(group.header, color)
+            group.count:SetText(status == "Available" and "OK" or status or group.countText or "")
+            W.Color(group.count, color or W.colors.muted)
             for _, row in ipairs(group.rows) do
                 local color = colorForPlayer and group:IsShown() and row.playerId
                     and colorForPlayer(row.playerId, row.plannedRole)
@@ -396,8 +416,8 @@ function ns.CreateBoard(panel, window, boardHeight)
         setHoverTint(benchHeader, offPageColor)
     end
 
-    function panel:HighlightPlayers(owner, getColor, reserveColors)
-        highlightOwner, colorForPlayer, benchColors = owner, getColor, reserveColors
+    function panel:HighlightPlayers(owner, getColor, reserveColors, reach)
+        highlightOwner, colorForPlayer, benchColors, groupStatus = owner, getColor, reserveColors, reach
         applyHighlights()
     end
 
@@ -406,6 +426,9 @@ function ns.CreateBoard(panel, window, boardHeight)
     end
 
     function panel:RefreshTeamSelection()
+        for number, group in ipairs(groups) do
+            group.selected:SetShown(number == window.focusGroup)
+        end
         for number, header in ipairs(teams) do
             local selected = number == window.team
             if selected then

@@ -135,8 +135,8 @@ function Plans.Edit(plan, name, size, teamSize)
     plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
 end
 
-local function isGroup(plan, number)
-    return type(number) == "number" and number % 1 == 0 and number >= 1 and number <= plan.size / ns.groupSize
+function Plans.IsGroup(plan, number)
+    return plan and type(number) == "number" and number % 1 == 0 and number >= 1 and number <= plan.size / ns.groupSize
 end
 
 function Plans.GroupLabel(plan, number)
@@ -146,7 +146,7 @@ end
 
 function Plans.RenameGroup(plan, number, name)
     if plan.locked then return end
-    if not isGroup(plan, number) then return end
+    if not Plans.IsGroup(plan, number) then return end
     name = Plans.CleanName(name)
     plan.groupNames = plan.groupNames or {}
     plan.groupNames[number] = name ~= "" and name or nil
@@ -154,7 +154,7 @@ end
 
 function Plans.SwapGroups(plan, first, second)
     if plan.locked then return end
-    if first == second or not isGroup(plan, first) or not isGroup(plan, second) then return end
+    if first == second or not Plans.IsGroup(plan, first) or not Plans.IsGroup(plan, second) then return end
     local source, target = (first - 1) * ns.groupSize, (second - 1) * ns.groupSize
     for seat = 1, ns.groupSize do
         local a, b = source + seat, target + seat

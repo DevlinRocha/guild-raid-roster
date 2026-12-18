@@ -110,6 +110,76 @@ for _, category in ipairs(ns.effectOrder) do
     end
 end
 assert(count == 107)
+
+-- Scope audit for Forever 1.60.1.71542. Use spell IDs so localized names can change.
+do
+    local raid = { 6673, 8512, 8227, 8075, 8835, 1299346, 24907, 17007, 24604, 20043,
+        19891, 19888, 19876, 8184, 8181, 10595 }
+    local party = { 1326159, 16190, 5675, 5394, 8071, 15107, 6307, 465, 19746, 7294,
+        8143, 8166, 8170, 8177, 740, 15286 }
+    local expected = {}
+    for _, id in ipairs(raid) do expected[id] = "raidWide" end
+    for _, id in ipairs(party) do expected[id] = "party" end
+    for id, effect in pairs(seen) do
+        assert(not (effect.party and effect.raidWide), effect.name)
+        assert((effect.raidWide and "raidWide" or effect.party and "party" or nil) == expected[id], effect.name)
+        expected[id] = nil
+    end
+    assert(not next(expected))
+end
+
+-- Two shamans in one group, one unknown-level shaman in another, and one on the bench.
+do
+    local guild = { people = {
+        a = { class = "SHAMAN", level = 60, mainSpec = "restoration" },
+        b = { class = "SHAMAN", level = 60, mainSpec = "enhancement" },
+        c = { class = "SHAMAN" },
+        d = { class = "SHAMAN", level = 60 },
+        mage = { class = "MAGE", level = 60, mainSpec = "frost" },
+    } }
+    local split = { size = 20, teamSize = 10, slots = {
+        [1] = { id = "a" }, [2] = { id = "b" }, [6] = { id = "mage" },
+    }, bench = { { id = "d" } } }
+    local function buffs(team, group)
+        return ns.AnalyzePlan(guild, split, "Buffs", team, { mode = "all" }, group)
+    end
+    local allTeams = buffs()
+    assert(allTeams.total == 3 and allTeams.classes.SHAMAN == 2 and allTeams.classes.MAGE == 1)
+    local wind, spring = report(allTeams, seen[8512]), report(allTeams, seen[5675])
+    assert(wind.status == "Partial" and wind.covered == 1 and #wind.units == 2 and wind.available == 2)
+    assert(wind.groupStatus[2] == "Available" and wind.groupStatus[3] == "Missing")
+    assert(spring.status == "Partial" and spring.covered == 1 and #spring.units == 4)
+    assert(spring.groupStatus[2] == "Missing" and spring.benchStatus == "Available")
+    assert(report(allTeams, seen[1459]).groupStatus == nil)
+    local one = buffs(1)
+    assert(report(one, seen[8512]).status == "Available" and #report(one, seen[5675]).units == 2)
+    local casters = buffs(1, 2)
+    assert(casters.total == 1 and casters.roles.RANGED == 1 and not casters.classes.SHAMAN)
+    assert(report(casters, seen[8512]).status == "Available" and report(casters, seen[5675]).status == "Missing")
+    assert(report(casters, seen[8512]).groupStatus[1] == nil)
+    assert(report(buffs(nil, 3), seen[8512]).status == "Missing")
+    assert(report(buffs(2), seen[8512]).benchStatus == "Available")
+    assert(report(buffs(1), seen[16190]).checks == 1 and report(buffs(1), seen[16190]).covered == 0)
+    local interrupts = report(ns.AnalyzePlan(guild, split, "Utility"), seen.interrupt)
+    assert(interrupts.covered == 1 and #interrupts.units == 2 and interrupts.available == 3)
+
+    split.slots[11] = { id = "c" }
+    wind = report(buffs(), seen[8512])
+    assert(wind.covered == 1 and wind.checks == 1 and wind.units[2].status == "Check")
+    assert(report(buffs(2), seen[16190]).units[1].status == "Set spec")
+    guild.people.c.level = 60
+    wind = report(buffs(), seen[8512])
+    assert(wind.covered == 2 and wind.status == "Available" and wind.checks == 0)
+    split.teamSize = nil
+    assert(report(buffs(nil, 4), seen[8512]).status == "Available")
+    assert(report(buffs(nil, 4), seen[5675]).status == "Missing")
+    split.size = 40
+    assert(#report(buffs(), seen[5675]).units == 8)
+    split.teamSize = 10
+    assert(#report(buffs(), seen[8512]).units == 4 and report(buffs(), seen[8512]).covered == 2)
+end
+print("Passed Forever effect scopes, team and group counts, inherited coverage and conditional providers")
+
 local sourceCounts = { curse = 2, disease = 5, interrupt = 8, magic = 3, purge = 3, poison = 5 }
 for key, size in pairs(sourceCounts) do
     local group = assert(seen[key], key)

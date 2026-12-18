@@ -236,7 +236,8 @@ function Window:FindPlayerName(name)
 end
 
 function Window:AnalyzeCoverage()
-    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team, self.database.coverage)
+    self.analysis = ns.AnalyzePlan(self:PlanScope(), self.plan, self.category, self.team,
+        self.database.coverage, self.focusGroup)
 end
 
 function Window:SetCoverageMode(mode, selection, ranks)
@@ -266,9 +267,15 @@ function Window:Refresh(reset)
     self.plan = self.history or (self.guildDraft and self.guildDraft.plan) or (scope and scope.plans[scope.active])
     self.planPeople = Plans.People(scope, self.plan)
     if self.plan ~= previous and self.drag then self:CancelDrag() end
-    if self.plan ~= previous or not Plans.TeamBounds(self.plan, self.team) then
+    -- Preserve an explicit All Teams selection across ordinary roster updates.
+    local teamSize = self.plan and self.plan.teamSize
+    if self.plan ~= previous or self.focusTeamSize ~= teamSize
+        or (self.team and not Plans.TeamBounds(self.plan, self.team)) then
         self.team = Plans.TeamCount(self.plan) > 0 and 1 or nil
+        self.focusGroup = nil
     end
+    self.focusTeamSize = teamSize
+    if not Plans.IsGroup(self.plan, self.focusGroup) then self.focusGroup = nil end
     local assignedCount = 0
     self.positions = {}
     if self.plan then
@@ -315,17 +322,30 @@ local function canClick(window, owner)
     return not window.drag and (not owner or window.dragReleasedOwner ~= owner or GetTime() - window.dragReleasedAt >= 0.15)
 end
 
+local function focusLineup(window, team, group)
+    if window.team == team and window.focusGroup == group then return end
+    window.team, window.focusGroup = team, group
+    window:AnalyzeCoverage()
+    window.board:RefreshTeamSelection()
+    window.summary:Refresh(false)
+end
+
 function Window:SetTeam(team, owner)
-    if not canClick(self, owner) or self.team == team or not Plans.TeamBounds(self.plan, team) then return end
-    -- A wheel switch can leave the same class or role under the pointer.
-    self.team = team
-    self:AnalyzeCoverage()
-    self.board:RefreshTeamSelection()
-    self.summary:Refresh(false)
+    if not canClick(self, owner) or Plans.TeamCount(self.plan) < 2 then return end
+    if team ~= nil and not Plans.TeamBounds(self.plan, team) then return end
+    focusLineup(self, team, nil)
+end
+
+function Window:ToggleGroup(number, owner)
+    if not canClick(self, owner) or not Plans.IsGroup(self.plan, number) then return end
+    local team = Plans.TeamForSlot(self.plan, number * ns.groupSize)
+    local group = self.focusGroup ~= number and number or nil
+    focusLineup(self, team, group)
 end
 
 function Window:IsOnFocusedTeam(id)
     local position = self.positions[id]
+    if self.focusGroup then return position and position.group == self.focusGroup end
     return not self.team or (position and position.team == self.team)
 end
 
@@ -357,7 +377,7 @@ function Window:RemoveFromPlan(id)
 end
 
 function Window:AddToFirstOpen(id)
-    local index = self.plan and Plans.FirstOpen(self.plan, nil, self.team)
+    local index = self.plan and Plans.FirstOpen(self.plan, self.focusGroup, self.team)
     self:Move(id, index and "slots" or "bench", index)
 end
 
@@ -477,12 +497,13 @@ function Window:OpenPlayerMenu(owner, id)
         root:CreateDivider()
         if plan then
             if not position or position.list == "bench" then
-                local team = self.team
-                local label = team and ("Add to " .. Plans.TeamLabel(plan, team)) or "Add to first open slot"
+                local team, group = self.team, self.focusGroup
+                local destination = group and Plans.GroupLabel(plan, group) or team and Plans.TeamLabel(plan, team)
+                local label = destination and ("Add to " .. destination) or "Add to first open slot"
                 local add = root:CreateButton(label, function()
-                    if current() and self.team == team then self:AddToFirstOpen(id) end
+                    if current() and self.team == team and self.focusGroup == group then self:AddToFirstOpen(id) end
                 end)
-                add:SetEnabled(Plans.FirstOpen(plan, nil, team) ~= nil)
+                add:SetEnabled(Plans.FirstOpen(plan, group, team) ~= nil)
             end
             local groups = root:CreateButton("Move to group")
             for number = 1, plan.size / ns.groupSize do
@@ -602,6 +623,12 @@ function Window:CancelDrag()
     self.ghost:Hide()
 end
 
+local function swapped(value, first, second)
+    if value == first then return second end
+    if value == second then return first end
+    return value
+end
+
 function Window:EndDrag()
     local drag = self.drag
     if not drag then return end
@@ -614,15 +641,21 @@ function Window:EndDrag()
         self:RemoveFromPlan(drag.id)
     elseif list == "teams" then
         if Plans.SwapTeams(self.plan, drag.team, index) then
-            if self.team == drag.team then
-                self.team = index
-            elseif self.team == index then
-                self.team = drag.team
+            local previous = self.team
+            self.team = swapped(previous, drag.team, index)
+            if self.focusGroup then
+                self.focusGroup = self.focusGroup + (self.team - previous) * self.plan.teamSize / ns.groupSize
             end
             self:Refresh()
         end
     elseif list == "groups" then
-        if Plans.SwapGroups(self.plan, drag.group, index) then self:Refresh() end
+        if Plans.SwapGroups(self.plan, drag.group, index) then
+            if self.focusGroup then
+                self.focusGroup = swapped(self.focusGroup, drag.group, index)
+                self.team = Plans.TeamForSlot(self.plan, self.focusGroup * ns.groupSize)
+            end
+            self:Refresh()
+        end
     else
         self:Move(drag.id, list, index)
     end
