@@ -63,7 +63,7 @@ Ctrl+J opens the planner if the shortcut is free when the addon first checks you
 
 The guild API supplies character names, classes, levels, ranks, and online status. Record main and off-spec manually. A spec suggests a default role, and you can override it for hybrid or unusual builds. Open an assigned player's tooltip to see both saved specs and the one planned for that raid.
 
-Tooltips sit flush against the window with their titles aligned to the hovered item. Guild and guest tooltips open to the left, while Composition and Coverage open to the right. Raid groups and bench slots use the nearest side of the grid and can overlap a side pane to keep assignments visible. When a tooltip cannot fit beside the panel, it opens directly below the highlighted item or above it if there’s too little room below. Native menu previews keep their usual placement.
+Tooltips sit flush against the window with their titles aligned to the hovered item. Guild and guest tooltips open to the left, while Composition and Coverage open to the right. Raid groups and bench slots use the nearest side of the grid and can overlap a side pane to keep assignments visible. When a tooltip cannot fit beside the panel, it opens directly below the highlighted item or above it if there’s too little room below. In context menus and dropdowns, explanations for disabled actions and spell previews line up with the hovered menu item.
 
 Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate.
 

@@ -468,10 +468,7 @@ function Window:OpenPlayerMenu(owner, id)
                 end
             end
         end)
-        if inviteReason then
-            invite:SetEnabled(false)
-            invite:SetTooltip(function(tooltip) tooltip:AddLine(inviteReason, 1, 0.82, 0.47, true) end)
-        end
+        if inviteReason then W.DisableMenuItem(invite, inviteReason) end
         local whisper = root:CreateButton(WHISPER or "Whisper", function()
             if not current() then return end
             local person = self.byId[id] or self:GetPerson(id)
@@ -489,10 +486,7 @@ function Window:OpenPlayerMenu(owner, id)
         local armory = root:CreateButton("Copy Armory link", function()
             if current() and link then self.dialogs.copyArmory:Open(link) end
         end)
-        if not link then
-            armory:SetEnabled(false)
-            armory:SetTooltip(function(tooltip) tooltip:AddLine("No Armory link is available.", 1, 0.82, 0.47, true) end)
-        end
+        if not link then W.DisableMenuItem(armory, "No Armory link is available.") end
         if plan and not self:CanEditPlan() then return end
         root:CreateDivider()
         if plan then
@@ -740,9 +734,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         local problem = options.changesPlan and plan.locked and "Unlock this plan before making changes."
             or permission and guildActionProblem(permission)
         if problem then
-            local item = parent:CreateButton(text, function() end)
-            item:SetEnabled(false)
-            item:SetTooltip(function(tooltip) tooltip:AddLine(problem, 1, 0.82, 0.47, true) end)
+            W.DisableMenuItem(parent:CreateButton(text, function() end), problem)
             return
         end
 

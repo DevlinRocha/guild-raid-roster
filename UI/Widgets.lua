@@ -226,6 +226,22 @@ function W.Menu(owner, populate)
     MenuUtil.CreateContextMenu(owner, function(_, root) populate(root) end)
 end
 
+-- The native menu hides its own tooltip on leave. Only override how it opens.
+function W.MenuTooltipOn(item, render)
+    item:SetOnEnter(function(row, description)
+        local tip = description:GetTooltipFrame()
+        tip:SetOwner(row, "ANCHOR_NONE")
+        tip:SetWindow(row:GetWindow())
+        render(tip)
+        W.ShowTooltip(tip, row:GetParent())
+    end)
+end
+
+function W.DisableMenuItem(item, reason)
+    item:SetEnabled(false)
+    W.MenuTooltipOn(item, function(tip) tip:AddLine(reason, 1, 0.82, 0.47, true) end)
+end
+
 function W.Dropdown(parent, width, label, populate)
     local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     button:SetSize(width, 23)

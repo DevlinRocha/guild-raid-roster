@@ -147,7 +147,7 @@ local function createRankDropdown(row, panel)
             local rank = value == 0 and effect.tooltipRank or value
             local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
             local item = root:CreateRadio(label, selected, choose, value)
-            item:SetTooltip(function(tip) addSpellPreview(tip, effect, rank, true) end)
+            W.MenuTooltipOn(item, function(tip) addSpellPreview(tip, effect, rank, true) end)
         end
         addRank(0)
         root:CreateDivider()
