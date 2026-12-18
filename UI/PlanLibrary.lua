@@ -1,7 +1,10 @@
 local _, ns = ...
 local W, Plans, GuildPlans = ns.Widgets, ns.Plans, ns.GuildPlans
 local tabs = { "plans", "drafts", "published", "history", "deleted" }
-local showUpdated = { plans = true, drafts = true, published = true }
+local dateFields = {
+    plans = "updatedAt", drafts = "savedAt", published = "savedAt", history = "savedAt", deleted = "deletedAt",
+}
+local dateLabels = { history = "Saved", deleted = "Deleted" }
 local labels = {
     plans = "My Plans", drafts = "Drafts", published = "Published", history = "History", deleted = "Recently Deleted",
 }
@@ -85,25 +88,25 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.lock = W.LockIcon(row, 15, 18)
         row.lock:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
         W.TooltipOn(row, function(self)
-            if not self.plan then return end
-            local tip = W.Tooltip(self, self.plan.name)
-            local updated = showUpdated[panel.view] and Plans.UpdatedDate(self.plan)
-            if updated then
-                tip:AddLine(sizeLabel(self.plan), 0.65, 0.69, 0.74)
-                tip:AddLine("Last updated " .. updated, 0.92, 0.87, 0.76)
-            else
-                tip:AddLine(self.detail:GetText(), 0.65, 0.69, 0.74)
+            local plan, view = self.plan, panel.view
+            if not plan then return end
+            local tip = W.Tooltip(self, plan.name)
+            local detail = sizeLabel(plan)
+            if view == "deleted" then detail = labels[plan.deletedFrom] .. "  ·  " .. detail end
+            tip:AddLine(detail, 0.65, 0.69, 0.74)
+            if view == "deleted" and plan.deletedFrom == "history" then
+                tip:AddLine("Saved " .. Plans.LibraryDate(plan.savedAt), 0.92, 0.87, 0.76)
+            end
+            local timestamp = Plans.LibraryDate(plan[dateFields[view]])
+            if timestamp then
+                tip:AddLine((dateLabels[view] or "Last updated") .. " " .. timestamp, 0.92, 0.87, 0.76)
             end
             if self.lock:IsShown() then
                 tip:AddLine("Locked. Right-click and choose Unlock plan to make changes.", 0.92, 0.87, 0.76, true)
-            elseif panel.view == "drafts" or panel.view == "published" then
-                tip:AddLine("Opens read-only. " .. window:GuildPlanMode(self.plan).hint, 0.92, 0.87, 0.76, true)
-            elseif self.plan.deletedAt then
-                if self.plan.deletedFrom == "history" then
-                    tip:AddLine("Saved " .. Plans.HistoryDate(self.plan), 0.92, 0.87, 0.76)
-                end
-                tip:AddLine("Deleted " .. Plans.DeletedDate(self.plan), 0.92, 0.87, 0.76)
-                tip:AddLine("Removed permanently on " .. Plans.ExpiresDate(self.plan), 0.92, 0.87, 0.76)
+            elseif view == "drafts" or view == "published" then
+                tip:AddLine("Opens read-only. " .. window:GuildPlanMode(plan).hint, 0.92, 0.87, 0.76, true)
+            elseif view == "deleted" then
+                tip:AddLine("Removed permanently on " .. Plans.ExpiresDate(plan), 0.92, 0.87, 0.76)
                 tip:AddLine("Click to preview. Right-click for options.", 0.65, 0.69, 0.74)
             end
             W.ShowTooltip(tip, panel)
@@ -134,14 +137,9 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
         row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -12, 0)
         row.name:SetText(plan.name)
         local detail = sizeLabel(plan)
-        local updated = showUpdated[panel.view] and Plans.UpdatedDate(plan, true)
-        if updated then
-            detail = updated .. "  ·  " .. detail
-        elseif panel.view == "history" then
-            detail = Plans.HistoryDate(plan) .. "  ·  " .. detail
-        elseif panel.view == "deleted" then
-            detail = labels[plan.deletedFrom] .. "  ·  " .. Plans.DeletedDate(plan, true) .. "  ·  " .. detail
-        end
+        local timestamp = Plans.LibraryDate(plan[dateFields[panel.view]], true)
+        if timestamp then detail = timestamp .. "  ·  " .. detail end
+        if panel.view == "deleted" then detail = labels[plan.deletedFrom] .. "  ·  " .. detail end
         row.detail:SetText(detail)
     end)
 
@@ -163,11 +161,19 @@ function ns.CreatePlanLibrary(overlay, window, createDialog)
 
         local query = search:GetText():lower()
         local matches = {}
+        local function contains(text)
+            return text:lower():find(query, 1, true)
+        end
+        local function matchesDate(plan)
+            if view ~= "history" and view ~= "deleted" then return false end
+            local stamp = plan[dateFields[view]]
+            if not stamp then return false end
+            -- Search the visible label as well as the original calendar date and 24-hour time.
+            local absolute = view == "history" and Plans.HistoryDate(plan) or Plans.DeletedDate(plan)
+            return contains(absolute) or contains(Plans.LibraryDate(stamp, true))
+        end
         local function add(plan)
-            if plan.name:lower():find(query, 1, true)
-                or (view == "history" and Plans.HistoryDate(plan):lower():find(query, 1, true))
-                or (view == "deleted" and (labels[plan.deletedFrom]:lower():find(query, 1, true)
-                    or Plans.DeletedDate(plan):lower():find(query, 1, true))) then
+            if contains(plan.name) or (view == "deleted" and contains(labels[plan.deletedFrom])) or matchesDate(plan) then
                 matches[#matches + 1] = plan
             end
         end

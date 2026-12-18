@@ -368,9 +368,7 @@ local function formatDate(timestamp, short)
     return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", timestamp)
 end
 
-function Plans.UpdatedDate(plan, short)
-    -- Guild snapshots store their version's update time in savedAt.
-    local stamp = plan.updatedAt or plan.savedAt
+function Plans.LibraryDate(stamp, short)
     if not stamp then return end
     local day = formatDate(stamp, true)
     local clock = date("%I:%M %p", stamp):gsub("^0", "")
@@ -394,7 +392,7 @@ function Plans.DeletedDate(plan, short)
 end
 
 function Plans.ExpiresDate(plan)
-    return formatDate(plan.deletedAt + retention, true)
+    return Plans.LibraryDate(plan.deletedAt + retention)
 end
 
 function Plans.KeepDeleted(scope, kind, plan)

@@ -37,6 +37,8 @@ You can still invite players, export, duplicate, or save a history snapshot. Unl
 
 **Raid plans → Recently Deleted** keeps plans and history entries you delete on this account for 30 days, grouped by guild. Click a row to preview the lineup. Right-click it or use **Options** while previewing to restore it or delete it permanently.
 
+**History** shows when you saved a snapshot. **Recently Deleted** shows when you deleted it. Both tabs show **Today** or **Yesterday** with the local time, then the calendar date for older entries. Search by either label or date. Hover over a deleted snapshot to see when you saved it, when you deleted it, and when it expires.
+
 Personal plans return to **My Plans**. If the name is taken, the restored plan gets a copy suffix. History entries keep their original save date. Restoring a guild draft requires **Edit drafts**, and restoring a published plan requires **Publish**. A deleted draft rejoins its original published plan when that version is unchanged and no newer work exists. Otherwise, it returns as a separate draft. Restoring a publication creates a separate published plan to protect any ongoing revisions. Moving, publishing, and unpublishing plans do not add entries to Recently Deleted.
 
 ## Split teams
