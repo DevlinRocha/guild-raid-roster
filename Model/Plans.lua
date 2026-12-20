@@ -252,6 +252,27 @@ function Plans.People(scope, plan)
     return plan and (plan.lockedPeople or plan.people) or scope and scope.people
 end
 
+-- Only store explicit answers for the selected build. Missing keys mean assumed.
+-- Copy by spell ID so drafts, locked plans and guild snapshots never share edits.
+local function copyTalents(target, source, choice)
+    local field = choice .. "Talents"
+    local values = source[field]
+    if type(values) ~= "table" then return end
+    local copy = {}
+    for _, effect in ipairs(ns.Coverage.Talents(target, choice)) do
+        local value = values[effect.id]
+        if type(value) == "boolean" then copy[effect.id] = value end
+    end
+    if next(copy) then return copy end
+end
+
+function Plans.CopySpecs(target, source)
+    target.mainSpec, target.mainRole = source.mainSpec, source.mainRole
+    target.offSpec, target.offRole = source.offSpec, source.offRole
+    target.mainTalents = copyTalents(target, source, "main")
+    target.offTalents = copyTalents(target, source, "off")
+end
+
 local function copyPeople(plan, people)
     local profiles = {}
     local function savePlayer(entry)
@@ -261,8 +282,8 @@ local function copyPeople(plan, people)
         profiles[id] = {
             id = id, name = person.name, fullName = person.fullName, guid = person.guid,
             class = person.class, level = person.level, guest = person.guest,
-            mainSpec = person.mainSpec, mainRole = person.mainRole, offSpec = person.offSpec, offRole = person.offRole,
         }
+        Plans.CopySpecs(profiles[id], person)
     end
     for _, entry in pairs(plan.slots) do savePlayer(entry) end
     for _, entry in ipairs(plan.bench) do savePlayer(entry) end
@@ -336,6 +357,8 @@ function Plans.ValidateSnapshot(source)
             if validText(player[key], 192) then person[key] = player[key] end
         end
         if validIndex(player.level, 200) then person.level = player.level end
+        person.mainTalents = copyTalents(person, player, "main")
+        person.offTalents = copyTalents(person, player, "off")
         snapshot.people[id] = person
         return { id = id, useOff = entry.useOff == true or nil }
     end
@@ -487,12 +510,26 @@ function Plans.SavePerson(scope, member, plan)
     return person
 end
 
-function Plans.NewGuest(database, scope, name, class, plan)
+Plans.maxGuestLevel = 60
+
+-- Older guests have no saved level. Apply the default without rewriting snapshots.
+function Plans.PlayerLevel(player)
+    if player.level then return player.level end
+    if player.guest then return Plans.maxGuestLevel end
+end
+
+function Plans.ValidGuestLevel(level)
+    return validIndex(level, Plans.maxGuestLevel)
+end
+
+function Plans.NewGuest(database, scope, name, class, plan, level)
     if plan and plan.locked then return end
+    if level == nil then level = Plans.maxGuestLevel end
+    if not Plans.ValidGuestLevel(level) then return end
     local people = Plans.People(scope, plan)
     local id
     repeat id = "guest:" .. nextId(database) until not people[id]
-    local guest = Plans.SavePerson(scope, { id = id, name = name, class = class }, plan)
+    local guest = Plans.SavePerson(scope, { id = id, name = name, class = class, level = level }, plan)
     guest.guest = true
     return guest
 end
@@ -511,12 +548,26 @@ function Plans.Find(plan, id)
     end
 end
 
+local function sameSpec(person, draft, choice)
+    local spec, role, talents = choice .. "Spec", choice .. "Role", choice .. "Talents"
+    if person[spec] ~= draft[spec] or person[role] ~= draft[role] then return false end
+    local saved, edited = person[talents] or {}, draft[talents] or {}
+    for _, effect in ipairs(ns.Coverage.Talents(person, choice)) do
+        if saved[effect.id] ~= edited[effect.id] then return false end
+    end
+    return true
+end
+
 function Plans.SetSpecs(scope, plan, person, draft)
     if plan and plan.locked then return end
-    if person.mainSpec == draft.mainSpec and person.mainRole == draft.mainRole
-        and person.offSpec == draft.offSpec and person.offRole == draft.offRole then return end
-    person.mainSpec, person.mainRole = draft.mainSpec, draft.mainRole
-    person.offSpec, person.offRole = draft.offSpec, draft.offRole
+    local editLevel = person.guest and draft.level ~= nil and person.level ~= draft.level
+    if editLevel then
+        if not Plans.ValidGuestLevel(draft.level) then return end
+        person.level = draft.level
+    elseif sameSpec(person, draft, "main") and sameSpec(person, draft, "off") then
+        return
+    end
+    Plans.CopySpecs(person, draft)
     -- A shared profile edit only counts for the current lineup if the player is on it.
     if plan and Plans.Find(plan, person.id) then markUpdated(scope, plan) end
 end

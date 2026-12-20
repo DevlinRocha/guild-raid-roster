@@ -65,6 +65,16 @@ Ctrl+J opens the planner if the shortcut is free when the addon first checks you
 
 The guild API supplies character names, classes, levels, ranks, and online status. Record main and off-spec manually. A spec suggests a default role, and you can override it for hybrid or unusual builds. Open an assigned player's tooltip to see both saved specs and the one planned for that raid.
 
+Guests without a recorded level count as level 60, including guests in older plans. Their character tooltip marks the default. To set a different level, click the guest's name and choose **Edit level and specs**. Enter a whole number from 1 to 60 or leave the field blank to use 60.
+
+Choose **Edit main and off-spec** for guild members or **Edit level and specs** for guests to see **Coverage Talents** below the roles for each applicable spec. Each side saves its own choices, even when both builds use the same spec. Switching between **Main** and **Off** on the board changes which choices count for that raid.
+
+- **Assumed** is the default, including for existing players. The talent counts when the planned spec matches and the player meets the level requirement.
+- **Taken** confirms the talent for that build.
+- **Not taken** excludes the talent for that build.
+
+The editor lists all tracked talents for the selected spec, including spells hidden by the current Coverage view. Save to keep the choices for the selected builds. Changing a spec and saving clears the previous build's choices. Talent choices travel with player profiles in guild plans and history.
+
 Tooltips sit flush against the window with their titles aligned to the hovered item. Guild and guest tooltips open to the left, while Composition and Coverage open to the right. Raid groups and bench slots use the nearest side of the grid and can overlap a side pane to keep assignments visible. When a tooltip cannot fit beside the panel, it opens directly below the highlighted item or above it if there’s too little room below. In context menus and dropdowns, explanations for disabled actions and spell previews line up with the hovered menu item.
 
 Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate.
@@ -79,7 +89,12 @@ Party-only effects need a provider in each five-player group. Their status shows
 
 When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group in the same raid. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.
 
-Each planned group or team counts once, including empty ones. A green fraction means every unit has an available provider. Gold indicates partial coverage, a conditional provider or an unset spec. A question mark flags a provider who needs a check. Red means no active provider was found. Hover for the breakdown by name and any bench candidates. Only fully available rows count toward the Coverage total.
+Each planned group or team counts once, including empty ones. A confirmed provider takes priority over assumptions on the same team. Hover to see each team's or group's status, provider names and bench candidates. Only fully confirmed rows count toward the **available** total.
+
+- **Green** means every team or group has confirmed coverage.
+- **Orange** means at least one team or group relies on an assumed talent or needs a check. Orange takes priority over gold for partial counts. An orange **4/4 teams** includes at least one assumed talent.
+- **Gold** indicates partial coverage with no outstanding checks or a missing spec.
+- **Red** on a fraction means no active provider was found.
 
 The coverage dropdown shows the active view beside the availability count. Each raid plan remembers your last choice and loads it when you return. Fresh plans start on **Recommended**, with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. Your saved views appear alphabetically under **Custom views**.
 
@@ -101,15 +116,16 @@ The list follows the class order in Composition and sorts abilities alphabetical
 
 Hover an individual ability in **Coverage** or the editor to see its in-game spell tooltip and raid-planning notes. Shared utility rows show a compact list of classes and abilities. The addon looks up names and normal learned levels by spell ID at load time. Spell tooltips use your selected rank or the catalog default. If the client cannot resolve it, the preview falls back one rank at a time. The tooltip identifies any fallback. If no rank resolves, the planning notes and providers remain visible. Coverage eligibility and saved choices still use the first rank. Talent unlocks, pet requirements, stacking guidance, group definitions, and the recommended selection are maintained by the addon.
 
-- **Available** means an assigned player meets the known class and level requirements.
-- **Check** means the level or spell could not be verified, or the ability depends on a talent, pet, or additional training.
+- **Available** means an assigned player meets the known requirements. Coverage assumes players have learned routine trainer spells once they reach the required level. Every character meets a level 1 requirement, even if their level is unknown.
+- **Assumed** means coverage depends on an unconfirmed talent. It counts toward the team or group fraction.
+- **Check** means a requirement is unresolved. Hover the row and read **What to verify** for unknown player levels, spell IDs the client could not verify, pet requirements or additional training. These providers do not increase the covered count.
 - **Set spec** means a potential provider has no planned spec recorded.
 - **On bench** means there is a potential reserve. Hover to check any conditions.
 - **Missing** means the planner found no eligible active provider. The tooltip also lists reserves with incomplete profiles.
 
 The fallback catalog uses normal talent progression, Forever 1.60.1 spell levels, [Blizzard's class overview](https://news.blizzard.com/en-us/article/24303313/world-of-warcraft-forever-deep-dive-panel-recap), and [Forever development notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696). The planner cannot inspect other guild members’ learned spells, Legacy unlocks, active pets, or current cooldowns. A paladin can qualify for several blessings but maintain only one per target.
 
-Run `lua tests/coverage.lua` and `lua tests/coverage_views.lua` from the addon directory to check the coverage data, composition calculations, and saved view controls without launching WoW.
+Run `lua tests/coverage.lua`, `lua tests/coverage_views.lua` and `lua tests/plan_order.lua` from the addon directory to check coverage, composition, saved views and the spec editor without launching WoW.
 
 ## Maintaining coverage
 

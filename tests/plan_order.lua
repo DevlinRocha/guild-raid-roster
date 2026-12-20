@@ -12,6 +12,7 @@ end
 local search, rows, showRow, tip, listReset
 function CreateFrame(kind, name, parent, template)
     local frame = widget()
+    frame.parent = parent
     frame.TitleContainer = widget()
     frame.TitleContainer.TitleText = widget()
     frame.TitleContainer.GetFrameLevel = function() return 1 end
@@ -33,7 +34,27 @@ local ns = {
 }
 assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
 local W = ns.Widgets
-W.Text, W.ToggleButton, W.RadioButton, W.Dropdown, W.LockButton = widget, widget, widget, widget, widget
+W.Text, W.Dropdown, W.LockButton = widget, widget, widget
+local toggles, talentRows = {}, {}
+function W.ToggleButton(parent, _, _, label, click)
+    local button = widget()
+    button.parent, button.text, button.click = parent, label, click
+    toggles[#toggles + 1] = button
+    return button
+end
+function W.RadioButton(row, _, _, label, click)
+    local button = widget()
+    if label == "Assumed" then
+        talentRows[#talentRows + 1] = row
+        row.options = {}
+        function row:Show() self.shown = true end
+        function row:Hide() self.shown = false end
+    end
+    if row.options then row.options[label] = button end
+    button.click = click
+    function button:SetChecked(value) self.checked = value end
+    return button
+end
 W.HideTooltip, W.ShowTooltip = noop, noop
 function W.TooltipOn(owner, render) owner.hover = render end
 
@@ -65,8 +86,9 @@ function W.ScrollList(parent, _, height, create, update)
     end
     return { SetItems = function(_, items, reset) rows, listReset = items, reset end }
 end
-function W.Input(panel)
+function W.Input(panel, width, maxLetters)
     panel.input = widget()
+    if maxLetters == 3 then panel.levelInput = panel.input end
     return panel.input
 end
 function W.CompactDropdown()
@@ -327,3 +349,131 @@ assert(restored.id ~= shared and coverage.planModes[restored.id] == "Private che
 window:ViewGuildPlan("drafts", duplicate.id)
 assert(coverage.mode == "all")
 print("Passed private coverage choices across guild moves, edits, publication, duplication and restoration")
+
+-- Exercise the real spec editor callbacks, including reuse of hidden rows.
+do
+    local plan = Plans.New(database, scope, "Talents", 10)
+    window:SelectPlan(plan.id)
+    local druid = Plans.SavePerson(scope, { id = "druid", name = "Bear", class = "DRUID", level = 60 })
+    window:Move(druid.id, "slots", 1)
+    local editor = window.dialogs.player
+    editor:Open(druid)
+    local function spec(label, index)
+        for _, button in ipairs(toggles) do
+            if button.text == label then
+                index = index - 1
+                if index == 0 then button:click() return button.parent end
+            end
+        end
+        error("Missing spec " .. label)
+    end
+    local function talent(card, id)
+        for _, row in ipairs(talentRows) do
+            if row.parent == card and row.shown and row.effect.id == id then return row.options end
+        end
+    end
+    local main, off = spec("Feral Combat", 1), spec("Feral Combat", 2)
+    local pack, other = talent(main, 17007), talent(off, 17007)
+    assert(pack.Assumed.checked and other.Assumed.checked and talent(main, 1238122))
+    pack.Taken:click()
+    other["Not taken"]:click()
+    assert(pack.Taken.checked and not pack.Assumed.checked and other["Not taken"].checked)
+    spec("Restoration", 2)
+    assert(not talent(off, 17007) and talent(main, 17007).Taken.checked)
+    spec("Feral Combat", 2)
+    assert(talent(off, 17007)["Not taken"].checked)
+    editor:Submit()
+    assert(druid.mainTalents[17007] and druid.offTalents[17007] == false)
+    window:ToggleOffSpec(druid.id)
+    local history = Plans.SaveHistory(database, scope, plan, now)
+    local saved = history.people.druid
+    assert(saved.mainTalents[17007] and saved.offTalents[17007] == false and history.slots[1].useOff)
+    local received = Plans.ValidateSnapshot(history)
+    assert(received.people.druid.mainTalents[17007] and received.people.druid.offTalents[17007] == false)
+    received.people.druid.mainTalents = { [17007] = "true", [24907] = true, [1238122] = false }
+    received.people.druid.offTalents = true
+    local clean = Plans.ValidateSnapshot(received).people.druid
+    assert(not clean.offTalents and not clean.mainTalents[17007] and not clean.mainTalents[24907])
+    assert(clean.mainTalents[1238122] == false)
+    editor:Open(druid)
+    pack.Assumed:click()
+    editor.buttons.Cancel.click()
+    editor:Open(druid)
+    assert(pack.Taken.checked and druid.mainTalents[17007])
+    now = now + 60
+    editor:Submit()
+    assert(plan.updatedAt < now, "An unchanged edit must not reorder the plan")
+    editor:Open(druid)
+    pack.Assumed:click()
+    editor:Submit()
+    assert(plan.updatedAt == now and not druid.mainTalents and saved.mainTalents[17007])
+    assert(Plans.SetLocked(scope, plan, true))
+    druid.offTalents[17007] = true
+    assert(plan.lockedPeople.druid.offTalents[17007] == false and saved.offTalents[17007] == false)
+    Plans.SetLocked(scope, plan, false)
+    editor:Open(druid)
+    spec("No spec", 2)
+    editor:Submit()
+    assert(not druid.offSpec and not druid.offTalents)
+end
+print("Passed talent controls, cancellation, spec changes, history, snapshot validation and locks")
+
+-- Guests can set a level when joining or later. Guild members use the guild roster.
+do
+    local plan = Plans.New(database, scope, "Guest levels", 10)
+    window:SelectPlan(plan.id)
+    local editor = window.dialogs.player
+    local level = editor.levelInput
+    editor:Open()
+    assert(level:IsShown() and level:GetText() == "60")
+    editor.input:SetText("Grove")
+    editor.draft.class, editor.draft.mainSpec = "DRUID", "balance"
+    editor:RefreshFields()
+    for _, invalid in ipairs({ "0", "61", "1.5", "abc" }) do
+        level:SetText(invalid)
+        editor:Submit()
+        assert(not plan.bench[1] and overlay.active == editor)
+    end
+    level:SetText("39")
+    level:OnEnterPressed()
+    local guest = scope.people[plan.bench[1].id]
+    assert(guest.guest and guest.level == 39 and guest.mainSpec == "balance")
+    editor:Open(guest)
+    assert(level:IsShown() and level:GetText() == "39" and not editor.input:IsShown())
+    level:SetText("40")
+    editor.buttons.Cancel.click()
+    assert(guest.level == 39)
+    now = now + 30
+    editor:Open(guest)
+    level:SetText("40")
+    editor:Submit()
+    assert(plan.updatedAt == now and guest.level == 40 and guest.mainSpec == "balance")
+    local record = Plans.ValidateSnapshot(Plans.Snapshot(scope, plan))
+    assert(record.people[guest.id].level == 40 and record.people[guest.id].guest)
+    now = now + 30
+    editor:Open(guest)
+    editor:Submit()
+    assert(plan.updatedAt < now)
+    editor:Open(guest)
+    level:SetText("")
+    editor:Submit()
+    assert(guest.level == 60)
+    guest.level = nil
+    editor:Open(guest)
+    assert(level:GetText() == "60" and not guest.level)
+    editor:Submit()
+    assert(guest.level == 60)
+    editor:Open()
+    editor.input:SetText("Shade")
+    editor.draft.class = "ROGUE"
+    editor:Submit()
+    assert(scope.people[plan.bench[2].id].level == 60)
+    assert(Plans.NewGuest(database, scope, "Default", "MAGE", plan).level == 60)
+    local member = Plans.SavePerson(scope, { id = "member", name = "Member", class = "MAGE", level = 50 })
+    editor:Open(member)
+    assert(not level:IsShown())
+    editor.draft.level = 1
+    editor:Submit()
+    assert(member.level == 50)
+end
+print("Passed guest level defaults, validation, edits, cancellation and snapshot persistence")

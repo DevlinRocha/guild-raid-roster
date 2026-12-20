@@ -364,8 +364,7 @@ function Window:Move(id, list, index)
     if Plans.Move(self:PlanScope(), self.plan, id, list, index) then
         if not self.planPeople[id] then
             local saved = Plans.SavePerson(self:PlanScope(), person, self.plan)
-            saved.mainSpec, saved.mainRole = person.mainSpec, person.mainRole
-            saved.offSpec, saved.offRole = person.offSpec, person.offRole
+            Plans.CopySpecs(saved, person)
         end
         if list == "bench" and not index then self.board:RevealBenchEnd() end
         self:Refresh()
@@ -513,7 +512,7 @@ function Window:OpenPlayerMenu(owner, id)
             end
             root:CreateDivider()
         end
-        root:CreateButton("Edit main and off-spec", function()
+        root:CreateButton(player.guest and "Edit level and specs" or "Edit main and off-spec", function()
             if current() and (not plan or self:CanEditPlan()) then self.dialogs.player:Open(player) end
         end)
         if position then

@@ -14,10 +14,18 @@ end
 
 -- Build shared rows from the spells themselves so each provider has one definition.
 Coverage.choices = {}
+local talents, noTalents = {}, {}
 for _, category in ipairs(ns.effectOrder) do
     local list, shared = {}, {}
     for _, effect in ipairs(ns.effects[category]) do
         list[#list + 1] = effect
+        if effect.spec then
+            local class = talents[effect.class] or {}
+            talents[effect.class] = class
+            local spells = class[effect.spec] or {}
+            class[effect.spec] = spells
+            spells[#spells + 1] = effect
+        end
         if effect.provides then
             for _, key in ipairs(effect.provides) do
                 local group = shared[key]
@@ -35,6 +43,12 @@ for _, category in ipairs(ns.effectOrder) do
     for _, group in pairs(shared) do table.sort(group.sources, byClass) end
     table.sort(list, byClass)
     Coverage.choices[category] = list
+end
+
+-- Include all tracked talents, even when a view hides the individual spell.
+function Coverage.Talents(player, choice)
+    local class = talents[player.class]
+    return class and class[player[choice .. "Spec"]] or noTalents
 end
 
 -- Developer opt-in only. Check the complete catalog, including ranks above a preview cap.
@@ -215,31 +229,57 @@ function Coverage.HasClass(effect, class)
     return effect.class == class
 end
 
-local priority = { Missing = 0, ["Set spec"] = 1, Check = 2, Available = 3 }
+local priority = { Missing = 0, ["Set spec"] = 1, Check = 2, Assumed = 3, Available = 4 }
+function Coverage.IsProvider(status)
+    return status == "Available" or status == "Assumed" or status == "Check"
+end
+
 local function better(first, second)
     if not second or (first and priority[first] >= priority[second]) then return first end
     return second
 end
 
-local function estimateSpell(effect, player, choice)
-    if player.class ~= effect.class or (player.level and player.level < effect.level) then return end
+local function estimateSpell(effect, player, choice, provider)
+    if player.class ~= effect.class then return end
+    local level = ns.Plans.PlayerLevel(player)
+    if level and level < effect.level then return end
+    local taken
     if effect.spec then
         local spec = ns.Spec(player, choice)
         if not spec then return "Set spec" end
         if spec[1] ~= effect.spec then return end
+        local choices = player[choice .. "Talents"]
+        if choices then taken = choices[effect.id] end
+        if taken == false then return end
     end
-    return (not player.level or effect.trained or effect.pet or effect.spec or effect.unverified) and "Check" or "Available"
+    -- Every character qualifies at level 1. Routine trainer spells follow the same
+    -- rule at every rank, while special learning requirements still need a check.
+    local unknownLevel = not level and effect.level > 1
+    if unknownLevel or effect.trained or effect.pet or effect.unverified then
+        -- Keep the exact spells behind a shared row, including multiple eligible sources.
+        if provider then
+            provider.checkSpells = provider.checkSpells or {}
+            provider.checkSpells[#provider.checkSpells + 1] = effect
+            provider.unknownLevel = unknownLevel
+        end
+        return "Check"
+    end
+    if effect.spec and taken ~= true then return "Assumed" end
+    return "Available"
 end
 
-function ns.CoverageEstimate(effect, player, choice, matches)
-    if not effect.sources then return estimateSpell(effect, player, choice) end
+function ns.CoverageEstimate(effect, player, choice, provider)
+    if not effect.sources then return estimateSpell(effect, player, choice, provider) end
     if not effect.classes[player.class] then return end
     local best
     for _, source in ipairs(effect.sources) do
-        local status = estimateSpell(source, player, choice)
+        local status = estimateSpell(source, player, choice, provider)
         if status then
             best = better(best, status)
-            if matches and status ~= "Set spec" then matches[#matches + 1] = source.name end
+            if provider and status ~= "Set spec" then
+                provider.spells = provider.spells or {}
+                provider.spells[#provider.spells + 1] = source.name
+            end
         end
     end
     return best
@@ -247,31 +287,44 @@ end
 
 -- Roster candidates can switch specs. Assignments use only the spec chosen for this plan.
 function ns.CoverageCandidate(effect, player)
-    local main = ns.CoverageEstimate(effect, player, "main")
-    if main == "Available" or main == "Check" or not (effect.spec or effect.sources) then return main end
-    return better(main, ns.CoverageEstimate(effect, player, "off"))
+    if effect.sources then
+        local best
+        for _, source in ipairs(effect.sources) do
+            best = better(best, ns.CoverageCandidate(source, player))
+            if best == "Available" then break end
+        end
+        return best
+    end
+    local main = estimateSpell(effect, player, "main")
+    if main == "Available" or not effect.spec then return main end
+    local best = better(main, estimateSpell(effect, player, "off"))
+    -- A blank second spec must not undo an explicit exclusion on a matching build.
+    if best == "Set spec" and (player.mainSpec == effect.spec or player.offSpec == effect.spec) then return end
+    return best
 end
 
 local function providers(effect, members)
     local list = {}
-    local status, available, conditional = "Missing", 0, 0
+    local status, available, assumed, conditional = "Missing", 0, 0, 0
     for _, member in ipairs(members) do
         local player = member.player
-        local matches = effect.sources and effect.classes[player.class] and {} or nil
-        local estimate = ns.CoverageEstimate(effect, player, member.choice, matches)
+        local provider = Coverage.HasClass(effect, player.class) and {}
+        local estimate = provider and ns.CoverageEstimate(effect, player, member.choice, provider)
         if estimate then
-            list[#list + 1] = { id = member.id, name = player.name, group = member.group,
-                estimate = estimate, spells = matches }
+            provider.id, provider.name, provider.group = member.id, player.name or tostring(member.id), member.group
+            provider.estimate = estimate
+            list[#list + 1] = provider
             status = better(status, estimate)
             if estimate == "Available" then available = available + 1 end
+            if estimate == "Assumed" then assumed = assumed + 1 end
             if estimate == "Check" then conditional = conditional + 1 end
         end
     end
-    return list, status, available, conditional
+    return list, status, available, assumed, conditional
 end
 
 -- Count the best active provider in each planned group or team, including
--- empty ones in the denominator. Reserves and conditional providers never fill gaps.
+-- empty ones in the denominator. Only a qualifying talent can be assumed.
 local function measureCoverage(report, view)
     local effect = report.effect
     local function unitFor(group)
@@ -292,22 +345,27 @@ local function measureCoverage(report, view)
         if reach then reach[group] = status end
         if unit ~= previous then
             units[#units + 1] = { number = unit, status = status }
-            if status == "Available" then covered = covered + 1 end
-            if status == "Check" then checks = checks + 1 end
+            if status == "Available" or status == "Assumed" then covered = covered + 1 end
+            if status == "Check" or status == "Assumed" then checks = checks + 1 end
             previous = unit
         end
     end
     report.units, report.covered, report.checks = units, covered, checks
     report.groupStatus = reach
-    if covered > 0 and covered < #units then report.status = "Partial" end
+    if covered > 0 and covered < #units then
+        report.status = "Partial"
+    elseif covered == #units and checks > 0 then
+        report.status = "Assumed"
+    end
 end
 
 function Coverage.Report(effect, members, reserves, view)
-    local active, status, available, conditional = providers(effect, members)
+    local active, status, available, assumed, conditional = providers(effect, members)
     local bench, benchStatus = providers(effect, reserves)
     local report = {
         effect = effect, status = status, providers = active,
-        available = available, conditional = conditional, benchProviders = bench, benchStatus = benchStatus,
+        available = available, assumed = assumed, conditional = conditional,
+        benchProviders = bench, benchStatus = benchStatus,
     }
     if view then measureCoverage(report, view) end
     return report

@@ -4,6 +4,42 @@ local W = ns.Widgets
 
 local statusColors = W.coverageColors
 
+-- Group identical requirements once, even if many players or reserves need the same check.
+local function checkDetails(report)
+    local lines, checks = {}, {}
+    local function collect(providers)
+        for _, provider in ipairs(providers) do
+            if provider.estimate == "Check" then
+                for _, spell in ipairs(provider.checkSpells) do
+                    local names = checks[spell] or {}
+                    checks[spell] = names
+                    if provider.unknownLevel then
+                        names[#names + 1] = provider.name
+                    end
+                end
+            end
+        end
+    end
+    collect(report.providers)
+    collect(report.benchProviders)
+    for _, spell in ipairs(report.effect.sources or { report.effect }) do
+        local names = checks[spell]
+        if names and #names > 0 then
+            local who = table.concat(names, ", ", 1, math.min(3, #names))
+            if #names > 3 then who = who .. (" and %d more"):format(#names - 3) end
+            lines[#lines + 1] = ("Level unknown for %s. %s requires level %d or higher."):format(who, spell.name, spell.level)
+        end
+        if names and spell.unverified then
+            lines[#lines + 1] = ("The game client could not verify %s (spell ID %d)."):format(spell.name, spell.id)
+        end
+        if names and (spell.pet or spell.trained) then
+            local note = spell.note or (spell.pet and "Check the active pet." or "Check spell training.")
+            lines[#lines + 1] = report.effect.sources and spell.name .. " · " .. note or note
+        end
+    end
+    return lines
+end
+
 local function addProviderLines(tip, title, providers, plan)
     tip:AddLine(" ")
     tip:AddLine(title, 0.93, 0.77, 0.44)
@@ -24,7 +60,13 @@ local function showEffect(row, window)
     if not report then return end
     local effect = report.effect
     local settings = window.database.coverage
-    local tip = W.CoverageTooltip(row, effect, settings and settings.ranks)
+    local details = checkDetails(report)
+    local tip = W.CoverageTooltip(row, effect, settings and settings.ranks, #details > 0)
+    if #details > 0 then
+        tip:AddLine(" ")
+        tip:AddLine("What to verify", unpack(statusColors.Check))
+        for _, line in ipairs(details) do tip:AddLine(line, 0.92, 0.87, 0.76, true) end
+    end
     if report.units and #report.units > 1 then
         tip:AddLine(" ")
         tip:AddLine(effect.party and "Coverage by group" or "Providers by team", 0.93, 0.77, 0.44)
@@ -43,6 +85,9 @@ local function showEffect(row, window)
     end
     if #report.benchProviders > 0 then
         addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
+    end
+    if report.assumed > 0 then
+        tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)
     end
     tip:AddLine("Click to filter the roster by eligible providers.", 0.65, 0.69, 0.74, true)
     if effect.spec then
@@ -303,7 +348,7 @@ function ns.CreateSummary(panel, window)
             elseif player then
                 estimate = ns.CoverageCandidate(effect, player)
             end
-            linked = estimate == "Available" or estimate == "Check"
+            linked = ns.Coverage.IsProvider(estimate)
         end
         row.linkTint:SetShown(linked == true)
     end
@@ -498,18 +543,19 @@ function ns.CreateSummary(panel, window)
     end, function(row, report)
         row.report, row.plan = report, window.plan
         row.name:SetText(report.effect.short or report.effect.name)
-        local onBench = report.benchStatus == "Available" or report.benchStatus == "Check"
+        local onBench = ns.Coverage.IsProvider(report.benchStatus)
         local status = report.status == "Missing" and onBench and "On bench" or report.status
         local label = status
         local color = statusColors[status]
         if report.units and #report.units > 1 then
             local unit = report.effect.party and "groups" or "teams"
-            local check = report.checks > 0 and " ?" or ""
-            label = ("%d/%d %s%s"):format(report.covered, #report.units, unit, check)
-            color = W.ReachColor(report.status)
+            label = ("%d/%d %s"):format(report.covered, #report.units, unit)
+            color = report.checks > 0 and W.colors.orange or W.ReachColor(report.status)
         elseif report.effect.sources then
             if report.available > 0 then
                 label = report.available .. " available"
+            elseif report.assumed > 0 then
+                label = report.assumed .. " assumed"
             elseif report.conditional > 0 then
                 label = report.conditional .. " to check"
             end

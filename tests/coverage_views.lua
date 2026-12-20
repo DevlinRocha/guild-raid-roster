@@ -26,6 +26,7 @@ local function widget()
         GetStringWidth = function(self) return self:GetUnboundedStringWidth() end,
         GetText = function(self) return self.text or "" end,
         SetText = function(self, text) self.text = text end,
+        SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
         SetScript = function(self, event, callback) self[event] = callback end,
         HookScript = function(self, event, callback)
             local previous = rawget(self, event)
@@ -40,7 +41,7 @@ local function widget()
     }, { __index = function(_, key) if key:match("^%u") then return noop end end })
 end
 
-local input, rows
+local input, rows, coverageRows
 function CreateFrame(_, name, parent, template)
     local frame = widget()
     frame.parent = parent
@@ -87,7 +88,14 @@ function W.ScrollList(parent, top, height, create, update)
     return { SetItems = function(_, items, _, viewport)
         if items[1] and items[1].effect then
             assert(top == 54 and math.floor(viewport / height) >= 17, "Keep the compact coverage header")
-            return -- Only keep the editor's rows.
+            if coverageRows then
+                for _, report in ipairs(items) do
+                    local row = create(parent, 200, height)
+                    update(row, report)
+                    coverageRows[report.effect.id] = row
+                end
+            end
+            return
         end
         rows = {}
         for _, effect in ipairs(items) do
@@ -671,3 +679,112 @@ assert(math.abs(window.frame.width * window.frame.scale - (1024 - 22)) < 0.001)
 assert(not teams.parent.scale and not dropdown.parent.scale)
 UIParent.GetWidth = screenWidth
 print("Passed shared dropdown and status sizing with wide and narrow fonts")
+
+-- Check the rendered count and color, including a mix of confirmed and assumed teams.
+do
+    coverageRows = {}
+    local split = ns.Plans.New(db, scope, "Four teams", 40, 10)
+    for team = 1, 4 do
+        local id = "bear" .. team
+        scope.people[id] = { id = id, name = id, class = "DRUID", level = 60, mainSpec = "feral",
+            offSpec = "feral", offTalents = { [17007] = false } }
+        split.slots[1 + (team - 1) * 10] = { id = id }
+    end
+    window:SelectPlan(split.id)
+    local function expect(label, color)
+        local status = coverageRows[17007].status
+        assert(status:GetText() == label, status:GetText())
+        for i = 1, 3 do assert(status.color[i] == color[i]) end
+    end
+    expect("Assumed", W.colors.orange)
+    window:SetTeam(nil)
+    expect("4/4 teams", W.colors.orange)
+    local before = tonumber(available:GetText():match("^%d+"))
+    for team = 1, 4 do
+        scope.people["bear" .. team].mainTalents = { [17007] = true }
+        window:Refresh()
+        if team < 4 then expect("4/4 teams", W.colors.orange) end
+    end
+    expect("4/4 teams", W.colors.green)
+    assert(tonumber(available:GetText():match("^%d+")) == before + 1)
+    window:ToggleOffSpec("bear1")
+    expect("3/4 teams", W.colors.gold)
+    scope.people.bear2.mainTalents = nil
+    window:Refresh()
+    expect("3/4 teams", W.colors.orange)
+    scope.people.bear2.level = nil
+    window:Refresh()
+    expect("2/4 teams", W.colors.orange)
+    for team = 2, 4 do window:ToggleOffSpec("bear" .. team) end
+    expect("0/4 teams", W.colors.red)
+    window:SetTeam(1)
+    expect("Missing", W.colors.faint)
+    window:ToggleOffSpec("bear1")
+    expect("Available", W.colors.green)
+end
+print("Passed Coverage row labels, orange uncertainty, confirmed totals and planned spec toggles")
+
+-- Exercise the rendered tooltip, including guests, shared utility and reserves.
+do
+    local plan = ns.Plans.New(db, scope, "Checks", 10)
+    local guest = ns.Plans.NewGuest(db, scope, "Grove", "DRUID", plan)
+    guest.level, guest.mainSpec = nil, "balance" -- Guest from an older plan.
+    plan.slots[1] = { id = guest.id }
+    window:SelectPlan(plan.id)
+    local lines = {}
+    function GameTooltip:AddLine(text) lines[#lines + 1] = text end
+    function window.guildList:HighlightCoverageCandidates() end
+    local function hover(id, text, color)
+        local row = coverageRows[id]
+        assert(row.status:GetText() == text, row.status:GetText())
+        for i = 1, 3 do assert(row.status.color[i] == color[i]) end
+        lines = {}
+        row:OnEnter()
+        row:OnLeave()
+        return table.concat(lines, "\n")
+    end
+    assert(not hover(1126, "Available", W.colors.green):find("What to verify"))
+    assert(not hover(24907, "Assumed", W.colors.orange):find("Level unknown"))
+    lines = {}
+    W.PlayerTooltip({}, guest)
+    assert(lines[1] == "Level 60 Druid" and lines[2]:find("Default level"))
+    assert(not guest.level, "Reading an old guest must not change the saved profile")
+    local snapshot = ns.Plans.ValidateSnapshot(ns.Plans.Snapshot(scope, plan))
+    assert(ns.Plans.PlayerLevel(snapshot.people[guest.id]) == 60 and not snapshot.people[guest.id].level)
+    guest.level = 39
+    window:Refresh()
+    hover(24907, "Missing", W.colors.faint)
+    guest.level, guest.guest = nil, nil
+    window:Refresh()
+    assert(not hover(1126, "Available", W.colors.green):find("What to verify"))
+    local reason = hover(24907, "Check", W.colors.orange)
+    assert(reason:find("Level unknown for Grove") and reason:find("requires level 40 or higher"))
+    local mark = coverageRows[1126].report.effect
+    mark.unverified = true
+    window:Refresh()
+    local unverified = hover(1126, "Check", W.colors.orange)
+    assert(unverified:find("spell ID 1126") and not unverified:find("Level unknown"))
+    mark.unverified = nil
+    guest.guest = true
+
+    local lock = ns.Plans.NewGuest(db, scope, "Fel", "WARLOCK", plan)
+    plan.slots[2] = { id = lock.id }
+    guest.mainSpec = "feral"
+    window:SetCoverageCategory("Utility")
+    assert(hover("interrupt", "1 assumed", W.colors.orange):find("Assumed talents"))
+    guest.mainTalents = { [1238122] = false }
+    window:Refresh()
+    local text = hover("interrupt", "1 to check", W.colors.orange)
+    assert(text:find("Felhunter with Spell Lock") and not text:find("Level unknown"))
+    settings.mode = "all"
+    local hunter = ns.Plans.NewGuest(db, scope, "Scout", "HUNTER", plan)
+    plan.bench[1] = { id = hunter.id }
+    window:Refresh()
+    assert(hover(19801, "On bench", W.colors.muted):find("hunter has learned it"))
+    local spell = hover(19244, "Check", W.colors.orange)
+    local _, repeats = spell:gsub("Requires an active Felhunter", "")
+    assert(repeats == 1)
+    window:SetCoverageCategory("Buffs")
+    assert(hover(6307, "0/2 groups", W.colors.orange):find("active Imp with Blood Pact"))
+end
+print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")

@@ -34,7 +34,7 @@ local function addSpellPreview(tip, effect, preferred, exact)
     end
 end
 
-function W.CoverageTooltip(owner, effect, ranks)
+function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
     local tip = W.Tooltip(owner, effect.name)
     if effect.sources then
         addSources(tip, effect)
@@ -43,7 +43,9 @@ function W.CoverageTooltip(owner, effect, ranks)
 
     -- Native spell tooltips include rank, current wording and deferred data loading.
     if effect.unverified then
-        tip:AddLine("The client could not verify this spell. Check its availability.", 1, 0.82, 0, true)
+        if not hasCheckDetails then
+            tip:AddLine("The client could not verify this spell. Check its availability.", 1, 0.82, 0, true)
+        end
     elseif C_Spell then
         addSpellPreview(tip, effect, Coverage.PinnedRank(effect, ranks) or effect.tooltipRank)
     end
@@ -56,7 +58,9 @@ function W.CoverageTooltip(owner, effect, ranks)
     local scope = effect.raidWide and "  ·  Raid-wide" or effect.party and "  ·  Party only" or ""
     local level = #effect.rankIDs > 1 and ("Coverage from level " .. effect.level) or ("Level " .. effect.level .. "+")
     tip:AddLine(requirement .. "  ·  " .. level .. scope, 0.87, 0.83, 0.73, true)
-    if effect.note then tip:AddLine(effect.note, 0.82, 0.77, 0.68, true) end
+    if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
+        tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
+    end
     return tip
 end
 

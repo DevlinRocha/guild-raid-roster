@@ -8,10 +8,11 @@ W.scrollbarGutter = 13
 W.colors = {
     gold = { 1, 0.82, 0 }, cream = { 0.91, 0.92, 0.94 }, muted = { 0.65, 0.69, 0.74 },
     faint = { 0.54, 0.58, 0.64 }, green = { 0.55, 0.83, 0.55 }, red = { 0.94, 0.40, 0.37 },
+    orange = { 1, 0.55, 0.15 },
 }
 
 W.coverageColors = {
-    Available = W.colors.green, Check = W.colors.gold, ["Set spec"] = W.colors.gold,
+    Available = W.colors.green, Assumed = W.colors.orange, Check = W.colors.orange, ["Set spec"] = W.colors.gold,
     Missing = W.colors.faint, Partial = W.colors.gold, ["On bench"] = W.colors.muted,
 }
 
@@ -549,13 +550,14 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local tip = W.Tooltip(row, person.name)
     if color then tip:SetText(person.name, color.r, color.g, color.b) end
     local detail = ns.ClassName(person.class)
-    if person.level then detail = "Level " .. person.level .. " " .. detail end
+    local level = ns.Plans.PlayerLevel(person)
+    if level then detail = "Level " .. level .. " " .. detail end
     if member and member.rank then detail = detail .. " · " .. member.rank end
     tip:AddLine(detail, 0.92, 0.87, 0.76, true)
     if member then
         tip:AddLine(member.online and "Online" or "Offline", 0.66, 0.62, 0.55)
     elseif person.guest then
-        tip:AddLine("Guest", 0.66, 0.62, 0.55)
+        tip:AddLine(person.level and "Guest" or "Guest · Default level", 0.66, 0.62, 0.55)
     end
     if location then tip:AddLine(location, 0.93, 0.77, 0.44) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)

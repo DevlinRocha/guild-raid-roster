@@ -13,12 +13,16 @@ for _, category in ipairs(ns.effectOrder) do
         count = count + 1
         assert(ns.classes[effect.class] and effect.level >= 1 and effect.level <= 60, name)
         local player = { class = effect.class, level = effect.level, mainSpec = effect.spec }
-        local expected = (effect.spec or effect.trained or effect.pet) and "Check" or "Available"
+        local expected = effect.spec and "Assumed" or (effect.trained or effect.pet) and "Check" or "Available"
         assert(ns.CoverageEstimate(effect, player, "main") == expected, name)
         player.level = effect.level - 1
         assert(not ns.CoverageCandidate(effect, player), name)
         player.level = nil
-        assert(ns.CoverageEstimate(effect, player, "main") == "Check", name)
+        local unknown = effect.level == 1 and expected or "Check"
+        assert(ns.CoverageEstimate(effect, player, "main") == unknown, name)
+        player.guest = true
+        assert(ns.CoverageEstimate(effect, player, "main") == expected, name)
+        assert(not player.level, "Default levels must not overwrite the roster")
         player.class = "OTHER"
         assert(not ns.CoverageCandidate(effect, player), name)
     end
@@ -33,6 +37,23 @@ local function expect(name, category, class, level, spec)
 end
 
 local kings = expect("Blessing of Kings", "Buffs", "PALADIN", 20)
+do
+    -- The same routine training assumption applies to all five level 1 buffs.
+    for _, name in ipairs({ "Mark of the Wild", "Power Word: Fortitude", "Arcane Intellect",
+        "Battle Shout", "Devotion Aura" }) do
+        local spell = catalog[name].effect
+        assert(spell.level == 1 and ns.CoverageCandidate(spell, { class = spell.class }) == "Available", name)
+        assert(ns.CoverageCandidate(spell, { class = spell.class, level = 1 }) == "Available", name)
+    end
+    local member = { class = "PALADIN" }
+    local special = { class = "PALADIN", level = 1, trained = true }
+    assert(ns.CoverageCandidate(special, member) == "Check")
+    assert(ns.CoverageCandidate(kings, member) == "Check")
+    member.guest = true
+    assert(ns.CoverageCandidate(kings, member) == "Available" and not member.level)
+    member.level = 19
+    assert(not ns.CoverageCandidate(kings, member))
+end
 expect("Divine Spirit", "Buffs", "PRIEST", 30)
 expect("Leader of the Pack", "Buffs", "DRUID", 30, "feral")
 local trueshot = expect("Trueshot Aura", "Buffs", "HUNTER", 25, "marksmanship")
@@ -46,7 +67,7 @@ assert(ns.CoverageCandidate(trueshot, hunter) == "Set spec")
 hunter.offSpec = "beast_mastery"
 assert(not ns.CoverageCandidate(trueshot, hunter))
 hunter.offSpec = "marksmanship"
-assert(ns.CoverageCandidate(trueshot, hunter) == "Check")
+assert(ns.CoverageCandidate(trueshot, hunter) == "Assumed")
 assert(not ns.CoverageEstimate(trueshot, hunter, "main"))
 
 -- Exercise every displayed class and spec in one raid.
@@ -89,7 +110,7 @@ local first = ns.AnalyzePlan(scope, plan, "Buffs", 1)
 local second = ns.AnalyzePlan(scope, plan, "Buffs", 2)
 assert(first.total == 2 and first.roles.RANGED == 1 and first.roles.UNKNOWN == 1)
 assert(not first.classes.PALADIN and second.total == 1 and second.roles.TANK == 1)
-assert(report(first, trueshot).status == "Check" and report(second, trueshot).status == "Missing")
+assert(report(first, trueshot).status == "Assumed" and report(second, trueshot).status == "Missing")
 assert(report(first, kings).status == "Missing" and report(first, kings).benchStatus == "Available")
 assert(report(second, kings).status == "Available" and #report(second, kings).providers == 1)
 -- The selection and its order are independent of the current lineup.
@@ -159,7 +180,11 @@ do
     assert(report(casters, seen[8512]).groupStatus[1] == nil)
     assert(report(buffs(nil, 3), seen[8512]).status == "Missing")
     assert(report(buffs(2), seen[8512]).benchStatus == "Available")
-    assert(report(buffs(1), seen[16190]).checks == 1 and report(buffs(1), seen[16190]).covered == 0)
+    local tide = report(buffs(1), seen[16190])
+    assert(tide.checks == 1 and tide.covered == 1 and tide.status == "Partial")
+    assert(tide.groupStatus[1] == "Assumed" and tide.groupStatus[2] == "Missing")
+    guild.people.a.mainTalents = { [16190] = true }
+    assert(report(buffs(1), seen[16190]).checks == 0 and report(buffs(1, 1), seen[16190]).status == "Available")
     local interrupts = report(ns.AnalyzePlan(guild, split, "Utility"), seen.interrupt)
     assert(interrupts.covered == 1 and #interrupts.units == 2 and interrupts.available == 3)
 
@@ -179,6 +204,90 @@ do
     assert(#report(buffs(), seen[8512]).units == 4 and report(buffs(), seen[8512]).covered == 2)
 end
 print("Passed Forever effect scopes, team and group counts, inherited coverage and conditional providers")
+
+-- Every class/spec pair must expose exactly its own talents in either build,
+-- including utility spells that normally only appear inside a shared row.
+do
+    local n, tracked = 0, {}
+    for _, token in ipairs(ns.classOrder) do
+        for _, spec in ipairs(ns.classes[token].specs) do
+            n = n + 1
+            local player = { class = token, mainSpec = spec[1], offSpec = spec[1], level = 60 }
+            for _, choice in ipairs({ "main", "off" }) do
+                local other = choice == "main" and "off" or "main"
+                local field = choice .. "Talents"
+                for _, spell in ipairs(ns.Coverage.Talents(player, choice)) do
+                    assert(spell.class == token and spell.spec == spec[1])
+                    tracked[spell] = (tracked[spell] or 0) + 1
+                    assert(ns.CoverageEstimate(spell, player, choice) == "Assumed")
+                    player[field] = { [spell.id] = false }
+                    assert(not ns.CoverageEstimate(spell, player, choice))
+                    assert(ns.CoverageEstimate(spell, player, other) == "Assumed")
+                    player[field][spell.id] = true
+                    assert(ns.CoverageEstimate(spell, player, choice) == "Available")
+                    assert(ns.CoverageCandidate(spell, player) == "Available")
+                    player.level = spell.level - 1
+                    assert(not ns.CoverageCandidate(spell, player))
+                    player.level = nil
+                    assert(ns.CoverageEstimate(spell, player, choice) == "Check")
+                    player.level, player[field] = 60, nil
+                end
+            end
+        end
+    end
+    assert(n == 27)
+    local total = 0
+    for _, spell in pairs(seen) do
+        if spell.spec then
+            assert(tracked[spell] == 2, spell.name)
+            total = total + 1
+        end
+    end
+    assert(total == 11)
+end
+
+do
+    local people = {}
+    local split = { size = 40, teamSize = 10, slots = {}, bench = {} }
+    for i = 1, 5 do
+        people[i] = { class = "DRUID", mainSpec = "feral", level = 60, mainTalents = {} }
+        if i <= 4 then split.slots[1 + (i - 1) * 10] = { id = i } end
+    end
+    local function pack(team, group)
+        return report(ns.AnalyzePlan({ people = people }, split, "Buffs", team, nil, group), seen[17007])
+    end
+    local row = pack()
+    assert(row.status == "Assumed" and row.covered == 4 and row.checks == 4)
+    assert(row.assumed == 4 and row.available == 0 and pack(1, 2).status == "Assumed")
+    people[5].mainTalents[17007] = true
+    split.slots[6] = { id = 5 }
+    row = pack()
+    assert(row.status == "Assumed" and row.covered == 4 and row.checks == 3)
+    assert(row.units[1].status == "Available" and pack(1, 1).checks == 0)
+    for i = 2, 4 do people[i].mainTalents[17007] = true end
+    assert(pack().status == "Available" and pack().checks == 0)
+    people[5].mainTalents[17007] = false
+    assert(not ns.CoverageCandidate(seen[17007], people[5]))
+    people[2].mainTalents[17007] = false
+    row = pack()
+    assert(row.status == "Partial" and row.covered == 3 and row.checks == 1)
+    assert(row.units[1].status == "Assumed" and row.units[2].status == "Missing")
+    people[1].mainTalents[17007] = true
+    assert(pack().status == "Partial" and pack().checks == 0)
+    people[1].level = nil
+    assert(pack().covered == 2 and pack().checks == 1 and pack(1).status == "Check")
+    people[1].mainSpec = nil
+    assert(pack(1).status == "Set spec" and pack().checks == 0)
+    split.bench[1] = { id = 6 }
+    people[6] = { class = "DRUID", mainSpec = "feral", level = 60 }
+    assert(pack(2).benchStatus == "Assumed" and pack(2).status == "Missing")
+    local kicks = report(ns.AnalyzePlan({ people = people }, split, "Utility", 2), seen.interrupt)
+    assert(kicks.status == "Assumed" and kicks.assumed == 1 and kicks.providers[1].spells[1] == "Feral Charge")
+    people[2].mainTalents[1238122] = false
+    assert(not ns.CoverageCandidate(seen.interrupt, people[2]))
+    assert(report(ns.AnalyzePlan({ people = people }, split, "Utility", 2), seen.interrupt).status == "Missing")
+end
+print("Passed all coverage talents, independent spec choices, shared utility and four-team assumptions")
 
 local sourceCounts = { curse = 2, disease = 5, interrupt = 8, magic = 3, purge = 3, poison = 5 }
 for key, size in pairs(sourceCounts) do

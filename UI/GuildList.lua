@@ -1,11 +1,6 @@
 local _, ns = ...
 local W = ns.Widgets
 
-local function canCover(player, effect)
-    local estimate = ns.CoverageCandidate(effect, player)
-    return estimate == "Available" or estimate == "Check"
-end
-
 function ns.CreateGuildList(panel, window)
     local inset = 8
     local rows = {}
@@ -15,7 +10,7 @@ function ns.CreateGuildList(panel, window)
     local function updateCoverageTint(row)
         local id = row.playerId
         local player = coverageEffect and id and not window.positions[id] and window:GetPerson(id)
-        row.coverageTint:SetShown(player and canCover(player, coverageEffect) or false)
+        row.coverageTint:SetShown(player and ns.Coverage.IsProvider(ns.CoverageCandidate(coverageEffect, player)) or false)
     end
 
     function panel:HighlightCoverageCandidates(owner, effect)

@@ -220,12 +220,65 @@ local function createIconChoice(parent, width, label, onClick)
     return button
 end
 
+local talentOptions = {
+    { label = "Assumed", hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
+    { label = "Taken", value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
+    { label = "Not taken", value = false, hint = "Exclude this talent when the player uses this spec." },
+}
+local talentHeader, talentPitch = 24, 42
+
+local function createTalentRow(panel, card, key, layout, index)
+    local row = CreateFrame("Frame", nil, card)
+    local width = layout.width - 2 * choicePadding
+    row:SetSize(width, talentPitch)
+    row:SetPoint("TOPLEFT", choicePadding, -(layout.height + talentHeader + (index - 1) * talentPitch))
+    local level = W.Text(row, nil, W.colors.muted)
+    level:SetPoint("TOPRIGHT")
+    local name = W.Text(row)
+    name:SetPoint("TOPLEFT")
+    name:SetPoint("RIGHT", level, "LEFT", -4, 0)
+
+    local buttons = {}
+    local field = key .. "Talents"
+    local function selectTalent(button)
+        local draft = panel.draft
+        draft[field] = draft[field] or {}
+        draft[field][row.effect.id] = button.option.value
+        row:Refresh(row.effect, draft[field])
+    end
+    local function showOption(button)
+        local tip = W.Tooltip(button, row.effect.name .. " · " .. button.option.label)
+        tip:AddLine(button.option.hint, 0.92, 0.87, 0.76, true)
+        W.ShowTooltip(tip, panel)
+    end
+    local buttonWidth = width / #talentOptions
+    for i, option in ipairs(talentOptions) do
+        local button = W.RadioButton(row, buttonWidth, 22, option.label, selectTalent)
+        button.option = option
+        button:SetPoint("TOPLEFT", (i - 1) * buttonWidth, -13)
+        W.TooltipOn(button, showOption)
+        buttons[i] = button
+    end
+
+    function row:Refresh(effect, values)
+        self.effect = effect
+        name:SetText(effect.name)
+        level:SetText("Level " .. effect.level .. "+")
+        local value = values and values[effect.id]
+        for _, button in ipairs(buttons) do button:SetChecked(value == button.option.value) end
+        self:Show()
+    end
+    return row
+end
+
 local function createSpecSection(panel, key, title, layout)
     local card = W.Inset(panel)
     card:SetSize(layout.width, layout.height)
     local titleLabel = W.Text(card, "GameFontNormal", W.colors.gold, title)
     titleLabel:SetPoint("TOPLEFT", choicePadding, -9)
     fieldLabel(card, "Role", choicePadding, layout.roleLabelTop)
+    local talentLabel = fieldLabel(card, "Coverage Talents", choicePadding, layout.height + 3)
+    local talentRows = {}
 
     local section = { card = card, specs = {}, roles = {} }
     local function selectSpec(button)
@@ -284,6 +337,15 @@ local function createSpecSection(panel, key, title, layout)
         local auto = self.roles[false]
         auto:SetText(autoRoleLabel(spec and spec[3]))
         setRoleIcon(auto.icon, spec and spec[3])
+
+        local effects = ns.Coverage.Talents(draft, key)
+        talentLabel:SetShown(#effects > 0)
+        for i, effect in ipairs(effects) do
+            talentRows[i] = talentRows[i] or createTalentRow(panel, card, key, layout, i)
+            talentRows[i]:Refresh(effect, draft[key .. "Talents"])
+        end
+        for i = #effects + 1, #talentRows do talentRows[i]:Hide() end
+        return #effects
     end
 
     return section
@@ -296,10 +358,22 @@ local function createPlayerDialog(overlay, window)
     local width = 2 * (inset + layout.width) + gap
     local editHeight = top + layout.height + footer
     local panel = createDialog(overlay, width, editHeight, "Save")
-    local guestLabel = fieldLabel(panel, "Guest name", inset, 34)
+    local levelWidth = 48
+    local nameX = inset + levelWidth + gap
+    local levelLabel = fieldLabel(panel, "Level", inset, 34)
+    local level = nameInput(panel, overlay, levelWidth - 5, 3)
+    level:SetPoint("TOPLEFT", inset + 5, -49)
+    level:SetNumeric(true)
+    level:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    local levelHint = fieldLabel(panel, ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel), nameX, 54)
+    local guestLabel = fieldLabel(panel, "Guest name", nameX, 34)
     local classLabel = fieldLabel(panel, "Class", classX, 34)
-    local input = nameInput(panel, overlay, layout.width - 5, 48)
-    input:SetPoint("TOPLEFT", inset + 5, -49)
+    local input = nameInput(panel, overlay, layout.width - levelWidth - gap - 5, 48)
+    input:SetPoint("TOPLEFT", nameX + 5, -49)
+    input:SetScript("OnTabPressed", function() level:SetFocus() end)
+    level:SetScript("OnTabPressed", function()
+        if panel.player then level:ClearFocus() else input:SetFocus() end
+    end)
     local errorText = errorLabel(panel)
 
     local classChoices = {}
@@ -323,8 +397,11 @@ local function createPlayerDialog(overlay, window)
     off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
 
     function panel:RefreshSelections()
-        main:Refresh(self.draft)
-        off:Refresh(self.draft)
+        local count = math.max(main:Refresh(self.draft), off:Refresh(self.draft))
+        local extra = count > 0 and talentHeader + count * talentPitch or 0
+        main.card:SetHeight(layout.height + extra)
+        off.card:SetHeight(layout.height + extra)
+        self:SetHeight(editHeight + (self.isGuest and guestSpace or 0) + extra)
     end
 
     function panel:RefreshFields()
@@ -342,16 +419,18 @@ local function createPlayerDialog(overlay, window)
         if window.plan and not window:CanEditPlan() then return end
         self.plan, self.scope = window.plan, window.scope
         self.player = player
-        self.draft = player and {
-            class = player.class, mainSpec = player.mainSpec, mainRole = player.mainRole,
-            offSpec = player.offSpec, offRole = player.offRole,
-        } or {}
+        self.isGuest = not player or player.guest == true
+        self.draft = { class = player and player.class }
+        if player then Plans.CopySpecs(self.draft, player) end
         self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or "Add a guest")
         self.action:SetText(player and "Save" or "Add guest")
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
-        self:SetHeight(editHeight + (player and 0 or guestSpace))
+        levelLabel:SetShown(self.isGuest)
+        level:SetShown(self.isGuest)
+        levelHint:SetShown(self.isGuest and player ~= nil)
+        if self.isGuest then level:SetText(tostring(player and Plans.PlayerLevel(player) or Plans.maxGuestLevel)) end
         main.card:ClearAllPoints()
-        main.card:SetPoint("TOPLEFT", inset, -(top + (player and 0 or guestSpace)))
+        main.card:SetPoint("TOPLEFT", inset, -(top + (self.isGuest and guestSpace or 0)))
         input:SetText("")
         errorText:SetText("")
         self:RefreshFields()
@@ -365,13 +444,24 @@ local function createPlayerDialog(overlay, window)
         if not window.plan and not self.player then return end
         local scope = window:PlanScope()
         local person = self.player
+        if self.isGuest then
+            local text = level:GetText()
+            local value = text == "" and Plans.maxGuestLevel or tonumber(text)
+            if not Plans.ValidGuestLevel(value) then
+                errorText:SetText(("Enter a level from 1 to %d."):format(Plans.maxGuestLevel))
+                level:SetFocus()
+                level:HighlightText()
+                return
+            end
+            self.draft.level = value
+        end
         if not person then
             local name = Plans.CleanName(input:GetText())
             if name == "" then errorText:SetText("Enter a character name.") return end
             if not self.draft.class then errorText:SetText("Choose a class.") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
-            person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan)
+            person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan, self.draft.level)
         elseif not window.planPeople[person.id] then
             person = Plans.SavePerson(scope, person, window.plan)
         end
