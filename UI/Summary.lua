@@ -73,25 +73,62 @@ local function addSpecLine(tip, row, role)
     end
     local color = role and W.ClassColor(row.class)
     local text = W.SpecIconText(row.class, row.spec) .. " " .. label
-    tip:AddDoubleLine(text, tostring(#row.names), color and color.r or 0.92,
+    tip:AddDoubleLine(text, tostring(#row.players), color and color.r or 0.92,
         color and color.g or 0.87, color and color.b or 0.76, unpack(W.colors.cream))
 end
 
-local function addNameLines(tip, names, twoColumns)
-    -- Read down the left column first, with the extra name on the left for odd counts.
-    local leftCount = twoColumns and math.ceil(#names / 2) or #names
-    local r, g, b = 0.78, 0.81, 0.86
-    for i = 1, leftCount do
-        local left, right = "     " .. names[i], names[i + leftCount]
-        if right then
-            tip:AddDoubleLine(left, right, r, g, b, r, g, b)
-        else
-            tip:AddLine(left, r, g, b, true)
+local function setPlayerLocations(rows, window)
+    if window.focusGroup then return end
+    for _, row in ipairs(rows) do
+        for _, player in ipairs(row.players) do
+            local group = "Group " .. player.group
+            player.location = window.team and group or W.FullGroupLabel(window.plan, player.group, group)
         end
     end
 end
 
-local function showFilterTooltip(owner, window)
+-- In two columns each half of AddDoubleLine holds a complete name and location.
+-- Measure in the tooltip font so the locations line up even with proportional text.
+local function playerColumns(rows, measure)
+    local function width(text)
+        measure:SetText(text)
+        return measure:GetUnboundedStringWidth()
+    end
+    local space = math.max(1, (width("A        A") - width("AA")) / 8)
+    local widest = { 0, 0 }
+    for _, row in ipairs(rows) do
+        local split = math.ceil(#row.players / 2)
+        for i, player in ipairs(row.players) do
+            local column = i <= split and 1 or 2
+            player.width = width(player.name .. (player.location or ""))
+            widest[column] = math.max(widest[column], player.width)
+        end
+    end
+    return function(player, column)
+        if not player.location then return player.name end
+        local padding = 3 + math.floor((widest[column] - player.width) / space + 0.5)
+        return player.name .. string.rep(" ", padding) .. "|cffa6b0bd" .. player.location .. "|r"
+    end
+end
+
+local function addNameLines(tip, players, columnText)
+    -- Read down the left column first, with the extra name on the left for odd counts.
+    local leftCount = columnText and math.ceil(#players / 2) or #players
+    local r, g, b = 0.78, 0.81, 0.86
+    for i = 1, leftCount do
+        local left, right = players[i], players[i + leftCount]
+        local name = "     " .. (columnText and columnText(left, 1) or left.name)
+        if right then
+            tip:AddDoubleLine(name, columnText(right, 2), r, g, b, r, g, b)
+        elseif left.location and not columnText then
+            tip:AddDoubleLine(name, left.location, r, g, b, unpack(W.colors.muted))
+        else
+            tip:AddLine(name, r, g, b, true)
+        end
+    end
+end
+
+local function showFilterTooltip(owner, window, measure)
     local class, role = owner.class, owner.filterRole
     local label = class and ns.ClassName(class) or ns.roles[role].name
     local totals = class and window.analysis.classes or window.analysis.roles
@@ -99,12 +136,13 @@ local function showFilterTooltip(owner, window)
     local title = ("%s · %d"):format(label, total)
     local rows = ns.CompositionRows(window.analysis, class, role)
     local showNames = total > 0 and IsShiftKeyDown()
+    if showNames then setPlayerLocations(rows, window) end
 
-    local function render(twoColumns)
+    local function render(columnText)
         local tip = W.Tooltip(owner, title)
         for _, row in ipairs(rows) do
             addSpecLine(tip, row, role)
-            if showNames then addNameLines(tip, row.names, twoColumns) end
+            if showNames then addNameLines(tip, row.players, columnText) end
         end
         if total > 0 then
             tip:AddLine(" ")
@@ -114,8 +152,8 @@ local function showFilterTooltip(owner, window)
         return W.ShowTooltip(tip, window.frame)
     end
 
-    local fits = render(false)
-    if showNames and not fits then render(true) end
+    local fits = render()
+    if showNames and not fits then render(playerColumns(rows, measure)) end
 end
 
 local function createClassCell(parent, class, width)
@@ -206,6 +244,8 @@ function ns.CreateSummary(panel, window)
         return row, count
     end
 
+    local playerMeasure = W.Text(panel, "GameTooltipText")
+    playerMeasure:Hide()
     local filters = window.guildList.filters
     local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered, hoveredPlayerId
@@ -274,7 +314,7 @@ function ns.CreateSummary(panel, window)
 
     local function refreshFilterTooltip()
         if hovered and (hovered.class or hovered.filterRole) and GameTooltip:IsOwned(hovered) then
-            showFilterTooltip(hovered, window)
+            showFilterTooltip(hovered, window, playerMeasure)
         end
     end
 
@@ -285,7 +325,7 @@ function ns.CreateSummary(panel, window)
         trackHover(cell, function(owner)
             highlight(value)
             owner:RegisterEvent("MODIFIER_STATE_CHANGED")
-            showFilterTooltip(owner, window)
+            showFilterTooltip(owner, window, playerMeasure)
         end)
         cell:SetScript("OnEvent", function(_, _, key)
             if key == "LSHIFT" or key == "RSHIFT" then refreshFilterTooltip() end

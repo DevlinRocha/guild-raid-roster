@@ -71,7 +71,7 @@ Composition counts assigned players by class and planned role. Players without a
 
 Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses its raid board icon. Missing specs appear as **Unassigned** with the class icon. Click the class or role to toggle its guild roster filter.
 
-Hold **Shift** to see player names listed alphabetically under each spec, one per line. If the tooltip is too tall for the screen, read down the left column and then the right. Release **Shift** to return to counts.
+Hold **Shift** to see players under each spec in raid board order, first by team, then by group number, then alphabetically within each group. Locations show **Group 3** for a single raid or selected team and **Dusk · Group 3** in **All Teams**. Focusing a group hides the locations. If the list needs two columns, read down the left column first, then the right. Release **Shift** to return to counts.
 
 Party-only effects need a provider in each five-player group. Their status shows how many groups are covered, such as **2/4 groups**. In **All Teams**, other rows count teams with a provider. Individually targeted spells and debuffs also use team counts.
 

@@ -66,18 +66,24 @@ function ns.CompositionRows(analysis, class, role)
             -- Spec definitions are class-specific, even for shared names like Protection.
             -- Use the class token for players without a spec.
             local key = ns.Spec(player, member.choice) or (ns.classes[player.class] and player.class or "UNKNOWN")
-            local names = groups[key] or {}
-            groups[key] = names
-            names[#names + 1] = player.name or tostring(member.id)
+            local players = groups[key] or {}
+            groups[key] = players
+            players[#players + 1] = { name = player.name or tostring(member.id), group = member.group }
         end
+    end
+
+    -- Group numbers run across the entire board in team order, regardless of team names.
+    local function byGroupThenName(a, b)
+        if a.group ~= b.group then return a.group < b.group end
+        return a.name:lower() < b.name:lower()
     end
 
     local rows = {}
     local function add(token, spec)
-        local names = groups[spec or token]
-        if names then
-            table.sort(names)
-            rows[#rows + 1] = { class = token, spec = spec, names = names }
+        local players = groups[spec or token]
+        if players then
+            table.sort(players, byGroupThenName)
+            rows[#rows + 1] = { class = token, spec = spec, players = players }
         end
     end
     for _, token in ipairs(ns.classOrder) do

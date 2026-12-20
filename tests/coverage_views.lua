@@ -243,9 +243,14 @@ do
         assert(icon and text == label and row[2] == tostring(count), label)
         for i, name in ipairs({ ... }) do
             local line = lines[index + i]
-            assert(line[1]:match("^%s+(.+)$") == name and type(line[2]) == "number", "Single name under " .. label)
+            assert(line[1]:match("^%s+(.+)$") == name, "Single name under " .. label)
         end
         return icon
+    end
+    local function expectLocation(index, label)
+        local line = lines[index]
+        assert(line[2] == label, "Location for " .. line[1] .. " should be " .. label)
+        assert(line[6] == W.colors.muted[1] and line[7] == W.colors.muted[2] and line[8] == W.colors.muted[3])
     end
     local function assign(seat, name, class, spec, role)
         scope.people[name] = { name = name, class = class, mainSpec = spec, mainRole = role }
@@ -255,7 +260,7 @@ do
     assign(1, "Zinn", "HUNTER", "survival")
     scope.people.Zinn.offSpec, first.slots[1].useOff = "marksmanship", true
     assign(2, "Fenn", "HUNTER", "beast_mastery")
-    assign(3, "Arlen", "HUNTER", "marksmanship")
+    assign(3, "arlen", "HUNTER", "marksmanship")
     assign(4, "Bram", "WARRIOR", "protection")
     assign(5, "Sola", "PALADIN", "protection")
     assign(6, "Vale", "HUNTER")
@@ -280,13 +285,25 @@ do
     shift = true
     hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
     expect(1, "Beast Mastery", 1, "Fenn")
-    expect(3, "Marksmanship", 2, "Arlen", "Zinn")
+    expect(3, "Marksmanship", 2, "arlen", "Zinn")
     expect(6, "Unassigned", 1, "Vale")
+    expectLocation(2, "Group 1")
+    expectLocation(7, "Group 2")
     window:ToggleGroup(1)
     assert(GameTooltip:GetText() == "Hunter · 3" and lines[6][1] == " ")
+    expect(3, "Marksmanship", 2, "arlen", "Zinn")
+    assert(type(lines[4][2]) == "number", "Focused groups only show names")
+    first.groupNames[3] = "Casters"
+    window:SetTeam(2)
+    expect(1, "Survival", 1, "Ivy")
+    expectLocation(2, "Group 3")
     window:SetTeam(nil)
     assert(GameTooltip:GetText() == "Hunter · 5")
     expect(6, "Survival", 1, "Ivy")
+    expectLocation(4, "Thursday 漢字 progression · Group 1")
+    expectLocation(7, "Team 2 · Group 3")
+    assert(W.FullGroupLabel(first, 3) == "Team 2 · Casters")
+    first.groupNames[3] = nil
     hunter:OnLeave()
     assert(not GameTooltip.owner and not hunter.MODIFIER_STATE_CHANGED)
 
@@ -297,6 +314,13 @@ do
     assert(expect(3, "Warrior · Unassigned spec", 1, "Rune") == "Interface\\Icons\\ClassIcon_WARRIOR")
     expect(5, "Protection Paladin", 1, "Sola")
     expect(7, "Feral Combat Druid", 1, "Oak")
+    expectLocation(2, "Thursday 漢字 progression · Group 1")
+    expectLocation(8, "Thursday 漢字 progression · Group 2")
+    window:ToggleGroup(2)
+    expect(1, "Warrior · Unassigned spec", 1, "Rune")
+    assert(type(lines[2][2]) == "number")
+    window:ToggleGroup(2)
+    expectLocation(4, "Group 2")
     shift = false
     tank:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
     expect(2, "Warrior · Unassigned spec", 1)
@@ -311,28 +335,56 @@ do
 
     -- A 40-player list fits exactly between the four-pixel screen margins.
     first.size = 40
-    for i = 1, 40 do assign(i, ("Shot%02d"):format(i), "HUNTER", "marksmanship") end
+    -- Reverse seat order to catch any locations detached from sorted names.
+    for i = 1, 40 do assign(i, ("Shot%02d"):format(41 - i), "HUNTER", "marksmanship") end
     window:SetTeam(nil)
     window:Refresh()
     shift = true
     hunter:OnEnter()
     local availableHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() - 8
     assert(GameTooltip:GetHeight() == availableHeight)
-    expect(1, "Marksmanship", 40, "Shot01", "Shot02")
-    assert(lines[41][1]:match("Shot40$"))
+    -- Group 1 contains Shot40 through Shot36 in reverse seat order.
+    -- Teams stay in board order even though "Team 2" sorts before "Thursday".
+    local order = {
+        36, 37, 38, 39, 40, 31, 32, 33, 34, 35,
+        26, 27, 28, 29, 30, 21, 22, 23, 24, 25,
+        16, 17, 18, 19, 20, 11, 12, 13, 14, 15,
+        6, 7, 8, 9, 10, 1, 2, 3, 4, 5,
+    }
+    local teamNames = { "Thursday 漢字 progression", "Team 2", "Team 3", "Team 4" }
+    local function shotLocation(number)
+        local group = math.ceil((41 - number) / 5)
+        local label = "Group " .. group
+        if not first.teamSize then return label end
+        return teamNames[math.ceil(group / 2)] .. " · " .. label
+    end
+    expect(1, "Marksmanship", 40)
+    for i, number in ipairs(order) do
+        assert(lines[i + 1][1]:match("%S+$") == ("Shot%02d"):format(number))
+        expectLocation(i + 1, shotLocation(number))
+    end
 
-    -- A slightly larger tooltip needs columns. Every name appears exactly once.
+    -- The two columns must preserve the same order and locations.
     GameTooltip:SetScale(1.01)
     window.summary:Refresh()
     assert(#lines == 23 and GameTooltip:GetHeight() * GameTooltip:GetEffectiveScale() < availableHeight)
+    local function expectColumn(index, column, number)
+        local text = lines[index][column]
+        local name, label = text:match("^%s*(Shot%d+)%s+|cffa6b0bd(.+)|r$")
+        assert(name == ("Shot%02d"):format(number) and label == shotLocation(number), text)
+        return textWidth((text:gsub("|cffa6b0bd", ""):gsub("|r", "")))
+    end
+    local widths = {}
     for i = 1, 20 do
-        local line = lines[i + 1]
-        assert(line[1]:match("%S+$") == ("Shot%02d"):format(i) and line[2] == ("Shot%02d"):format(i + 20))
-        assert(line[3] == line[6] and line[4] == line[7] and line[5] == line[8])
+        for column = 1, 2 do
+            local width = expectColumn(i + 1, column, order[column == 1 and i or i + 20])
+            widths[column] = widths[column] or width
+            assert(math.abs(width - widths[column]) <= advance, "Locations should line up within a space")
+        end
     end
     GameTooltip:SetScale(0.9)
     window.summary:Refresh()
-    assert(#lines == 43 and lines[41][1]:match("Shot40$"))
+    assert(#lines == 43 and lines[41][1]:match("Shot05$"))
     hunter:OnLeave()
 
     -- Split odd counts within each spec, keeping the extra name on the left.
@@ -341,20 +393,36 @@ do
     GameTooltip:SetScale(1)
     cells.RANGED:OnEnter()
     expect(1, "Beast Mastery Hunter", 3)
-    assert(lines[2][1]:match("Shot01$") and lines[2][2] == "Shot03")
-    assert(lines[3][1]:match("Shot02$") and type(lines[3][2]) == "number")
+    expectColumn(2, 1, 1)
+    expectColumn(2, 2, 3)
+    expectColumn(3, 1, 2)
+    assert(type(lines[3][2]) == "number")
     expect(4, "Marksmanship Hunter", 37)
-    assert(lines[5][1]:match("Shot04$") and lines[5][2] == "Shot23")
-    assert(lines[23][1]:match("Shot22$") and type(lines[23][2]) == "number")
+    expectColumn(5, 1, 36)
+    expectColumn(5, 2, 25)
+    expectColumn(23, 1, 24)
+    assert(type(lines[23][2]) == "number")
+
+    -- A single raid keeps group numbers in either layout, with no team prefix.
+    first.teamSize = nil
+    window:Refresh()
+    expectColumn(5, 1, 36)
+    expectColumn(5, 2, 25)
+    GameTooltip:SetScale(0.9)
+    window.summary:Refresh()
+    expectLocation(2, "Group 8")
+    expectLocation(6, "Group 1")
+    expectLocation(42, "Group 8")
     cells.RANGED:OnLeave()
 
+    first.teamSize = 10
     first.size, first.slots, first.bench, scope.people = 20, {}, {}, {}
     W.ShowTooltip, UIParent.GetEffectiveScale = noop, nil
     CLASS_ICON_TCOORDS, C_SpecializationInfo = nil, nil
     GameTooltip, IsShiftKeyDown, RAID_CLASS_COLORS = originalTip, nil, nil
     window:SetTeam(1)
     window:Refresh()
-    print("Passed composition icons, counts, Shift names, role overrides, group focus and scaled column layout")
+    print("Passed composition icons, counts, role overrides, group focus and Shift locations in both layouts")
 end
 
 assert(menu().active == "Recommended" and not menu()["Edit view..."])
