@@ -20,8 +20,8 @@ function W.ReachColor(status)
     return status == "Missing" and W.colors.red or W.coverageColors[status]
 end
 
-function W.FullGroupLabel(plan, group, label)
-    label = label or ns.Plans.GroupLabel(plan, group)
+function W.FullGroupLabel(plan, group)
+    local label = ns.Plans.GroupLabel(plan, group)
     local team = ns.Plans.TeamForSlot(plan, group * ns.groupSize)
     return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
 end

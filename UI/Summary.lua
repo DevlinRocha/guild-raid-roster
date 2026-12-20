@@ -79,12 +79,42 @@ end
 
 local function setPlayerLocations(rows, window)
     if window.focusGroup then return end
+    local label = window.team and ns.Plans.GroupLabel or W.FullGroupLabel
     for _, row in ipairs(rows) do
         for _, player in ipairs(row.players) do
-            local group = "Group " .. player.group
-            player.location = window.team and group or W.FullGroupLabel(window.plan, player.group, group)
+            player.location = label(window.plan, player.group)
         end
     end
+end
+
+-- Groups are contiguous in board order. Pick the shortest intact layout,
+-- preferring a longer left column on ties. A single group stays on the left.
+local function groupBoundary(players)
+    local count = #players
+    local split, height = count, count
+    for i = 1, count - 1 do
+        local lines = math.max(i, count - i)
+        if players[i].group ~= players[i + 1].group and lines <= height then
+            split, height = i, lines
+        end
+    end
+    return split
+end
+
+-- Each spec has one column break. Move just one break at a time, choosing
+-- the largest line saving so we split as few groups as possible.
+local function shortenColumns(rows)
+    local best, saved = nil, 0
+    for _, row in ipairs(rows) do
+        local count = #row.players
+        local gain = math.max(row.split, count - row.split) - math.ceil(count / 2)
+        if gain > saved or (best and gain == saved and count > #best.players) then
+            best, saved = row, gain
+        end
+    end
+    if not best then return false end
+    best.split = math.ceil(#best.players / 2)
+    return true
 end
 
 -- In two columns each half of AddDoubleLine holds a complete name and location.
@@ -97,10 +127,9 @@ local function playerColumns(rows, measure)
     local space = math.max(1, (width("A        A") - width("AA")) / 8)
     local widest = { 0, 0 }
     for _, row in ipairs(rows) do
-        local split = math.ceil(#row.players / 2)
         for i, player in ipairs(row.players) do
-            local column = i <= split and 1 or 2
-            player.width = width(player.name .. (player.location or ""))
+            local column = i <= row.split and 1 or 2
+            player.width = player.width or width(player.name .. (player.location or ""))
             widest[column] = math.max(widest[column], player.width)
         end
     end
@@ -111,13 +140,15 @@ local function playerColumns(rows, measure)
     end
 end
 
-local function addNameLines(tip, players, columnText)
-    -- Read down the left column first, with the extra name on the left for odd counts.
-    local leftCount = columnText and math.ceil(#players / 2) or #players
+local function addNameLines(tip, row, columnText)
+    local players = row.players
+    local leftCount = row.split or #players
     local r, g, b = 0.78, 0.81, 0.86
-    for i = 1, leftCount do
-        local left, right = players[i], players[i + leftCount]
-        local name = "     " .. (columnText and columnText(left, 1) or left.name)
+    for i = 1, math.max(leftCount, #players - leftCount) do
+        local left = i <= leftCount and players[i]
+        local right = players[i + leftCount]
+        local name = " "
+        if left then name = "     " .. (columnText and columnText(left, 1) or left.name) end
         if right then
             tip:AddDoubleLine(name, columnText(right, 2), r, g, b, r, g, b)
         elseif left.location and not columnText then
@@ -142,7 +173,7 @@ local function showFilterTooltip(owner, window, measure)
         local tip = W.Tooltip(owner, title)
         for _, row in ipairs(rows) do
             addSpecLine(tip, row, role)
-            if showNames then addNameLines(tip, row.players, columnText) end
+            if showNames then addNameLines(tip, row, columnText) end
         end
         if total > 0 then
             tip:AddLine(" ")
@@ -153,7 +184,12 @@ local function showFilterTooltip(owner, window, measure)
     end
 
     local fits = render()
-    if showNames and not fits then render(playerColumns(rows, measure)) end
+    if fits or not showNames then return end
+
+    for _, row in ipairs(rows) do row.split = groupBoundary(row.players) end
+    while not render(playerColumns(rows, measure)) do
+        if not shortenColumns(rows) then break end
+    end
 end
 
 local function createClassCell(parent, class, width)
