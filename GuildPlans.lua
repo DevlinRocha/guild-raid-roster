@@ -363,7 +363,9 @@ function GuildPlans.MovePersonal(database, scope, plan, kind)
         return nil, "This personal plan is no longer available."
     end
     local snapshot = ns.Plans.Snapshot(scope, plan)
-    return storePlan(kind, planId(database), snapshot, nil, plan)
+    local record, problem = storePlan(kind, planId(database), snapshot, nil, plan)
+    if record then ns.Coverage.CopyPlanView(database.coverage, plan, record.plan) end
+    return record, problem
 end
 
 function GuildPlans.SaveDraft(database, scope, plan, base)
@@ -384,7 +386,9 @@ function GuildPlans.DuplicateDraft(database, scope, plan)
     end
     local copy = ns.Plans.Snapshot(scope, plan)
     copy.name = ns.Plans.CopyName(plan.name, plans)
-    return storePlan("drafts", planId(database), copy)
+    local record, problem = storePlan("drafts", planId(database), copy)
+    if record then ns.Coverage.CopyPlanView(database.coverage, plan, record.plan) end
+    return record, problem
 end
 
 function GuildPlans.DeleteDraft(id, plan)
@@ -483,6 +487,7 @@ function GuildPlans.RestoreDeleted(database, scope, plan, base)
     -- A separate publication never retires a draft that someone else is working on.
     local record, problem = storePlan(kind, planId(database, base), ns.Plans.Snapshot(scope, plan), base)
     if not record then return nil, problem end
+    ns.Coverage.CopyPlanView(database.coverage, plan, record.plan)
     ns.Plans.ForgetDeleted(scope, plan)
     return record.plan
 end

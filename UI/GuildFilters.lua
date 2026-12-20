@@ -82,11 +82,11 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     local button = W.CompactDropdown(parent, width, "Filter")
 
     local clear
-    local function changed()
+    local function changed(refreshing)
         local count = activeCount(filters)
         button:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
         if clear then clear:SetEnabled(count > 0) end
-        onChange()
+        if not refreshing then onChange() end
     end
 
     function button:IsSelected(group, value)
@@ -113,14 +113,14 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         changed()
     end
 
-    function button:ClearHiddenCoverage(settings)
+    function button:ClearHiddenCoverage(settings, refreshing)
         local removed
         for class, value in pairs(filters.classes) do
             if type(value) == "table" and not ns.Coverage.Enabled(value, settings) then
                 filters.classes[class], removed = nil, true
             end
         end
-        if removed then changed() end
+        if removed then changed(refreshing) end
     end
 
     local function classLabel(class)

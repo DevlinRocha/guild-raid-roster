@@ -74,12 +74,14 @@ function W.CompactDropdown()
     dropdown.Text = widget()
     return dropdown
 end
-for _, file in ipairs({ "Data/Classes", "Model/Plans", "GuildPlans", "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
+for _, file in ipairs({ "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "GuildPlans",
+    "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 
 local Plans = ns.Plans
 local database = Plans.Initialize()
+database.coverage = ns.Coverage.Initialize()
 local scope = Plans.GetScope(database, "personal")
 local a = Plans.New(database, scope, "Raid A", 20, 10)
 local b = Plans.New(database, scope, "Raid B", 20)
@@ -280,3 +282,48 @@ print("Passed History and Recently Deleted dates, search, expiry and restoration
 library:Open("published")
 assert(showRow(1) == "Jan 02, 2027  ·  2 × 10" and tip[2] == "Last updated Jan 02, 2027 at 12:17 PM")
 print("Passed separate draft and publication dates, shared tooltips and deleted draft labels")
+
+-- View choices remain private through guild moves, editing and publication.
+local coverage = database.coverage
+window.guildList.filters = widget()
+window:SelectPlan(copy.id)
+assert(not ns.Coverage.SaveView(coverage, nil, "Private checklist", { [6673] = true }))
+window:ApplyCoverage()
+local function verifyPrivate(value)
+    if type(value) == "table" then
+        for key, item in pairs(value) do
+            assert(key ~= "coverage" and key ~= "planModes" and key ~= "Private checklist")
+            verifyPrivate(item)
+        end
+    else
+        assert(value ~= "Private checklist")
+    end
+end
+local sent = 0
+C_EncodingUtil.SerializeCBOR = function(payload)
+    verifyPrivate(payload)
+    sent = sent + 1
+end
+window:MovePersonalPlan("drafts")
+local shared = window.sharedId
+assert(shared and coverage.mode == "Private checklist" and coverage.planModes[shared] == coverage.mode)
+window:EditGuildDraft(shared)
+assert(window.guildDraft and coverage.mode == "Private checklist")
+window:PublishGuildPlan()
+assert(window.sharedKind == "published" and window.sharedId == shared and sent == 2)
+local duplicate = assert(guild.DuplicateDraft(database, scope, window.plan))
+window:ViewGuildPlan("drafts", duplicate.id)
+assert(coverage.mode == "Private checklist")
+coverage.mode = "all"
+window:ApplyCoverage()
+assert(sent == 3)
+ns.Coverage.Initialize(coverage, database.scopes)
+window:ViewGuildPlan("published", shared)
+assert(coverage.mode == "Private checklist")
+local removed = window.plan
+assert(guild.DeletePublished(shared, removed))
+local restored = assert(guild.RestoreDeleted(database, scope, removed))
+assert(restored.id ~= shared and coverage.planModes[restored.id] == "Private checklist")
+window:ViewGuildPlan("drafts", duplicate.id)
+assert(coverage.mode == "all")
+print("Passed private coverage choices across guild moves, edits, publication, duplication and restoration")

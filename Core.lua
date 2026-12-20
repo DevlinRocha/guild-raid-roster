@@ -74,6 +74,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         GuildRaidRosterDB = ns.Plans.Initialize(GuildRaidRosterDB or RaidRosterDB)
         RaidRosterDB = nil
         database = GuildRaidRosterDB
+        database.coverage = ns.Coverage.Initialize(database.coverage, database.scopes)
         SLASH_GUILDRAIDROSTER1 = "/grr"
         SLASH_GUILDRAIDROSTER2 = "/guildraidroster"
         SLASH_GUILDRAIDROSTER3 = "/rr"

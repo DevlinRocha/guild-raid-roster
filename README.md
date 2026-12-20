@@ -47,6 +47,8 @@ Set **Raid size** and **Raid count** when creating a plan or in **Options → Ed
 
 Click a team header or choose a team from the Composition dropdown. **All Teams** combines assigned players from every raid in the plan. Scroll anywhere above the Coverage divider to cycle through individual teams. From All Teams, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
 
+The Composition and Coverage dropdowns share a fixed width and leave room for both counts, even when no players are unassigned. Names that don’t fit end in an ellipsis, including “Recommended” with wider fonts. Hover over either dropdown or open its menu to read the full name.
+
 Click a group header to focus its five slots, even in a single raid. Click it again to see its whole raid. Choosing a team also clears group focus. The highlighted header and the Composition heading show the current group. **Add to** targets the focused group, the selected team, or the first open slot across All Teams. Hovering over a class or role highlights matches in the current selection.
 
 Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Full-plan exports and raid history preserve the team boundaries.
@@ -73,15 +75,25 @@ When you focus a single group, the status shows availability for that group. Rai
 
 Each planned group or team counts once, including empty ones. A green fraction means every unit has an available provider. Gold indicates partial coverage, a conditional provider or an unset spec. A question mark flags a provider who needs a check. Red means no active provider was found. Hover for the breakdown by name and any bench candidates. Only fully available rows count toward the Coverage total.
 
-Open the **Coverage** dropdown to choose an account-wide view. **Recommended** starts with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. **Customize…** lets you search by class or spell and select individual abilities or shared utility. Searching for **Kick**, for example, also finds **Interrupts**. Shared utility rows show one icon per provider class in Composition order. Hover over a row to see the class names and abilities.
+The coverage dropdown shows the active view beside the availability count. Each raid plan remembers your last choice and loads it when you return. Fresh plans start on **Recommended**, with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. Your saved views appear alphabetically under **Custom views**.
 
-The **Reset** menu applies to the current tab, including rows hidden by search. **Reset selections** restores the recommended checkboxes, **Reset ranks** removes pinned ranks, and **Reset everything** does both. **Clear tab** unchecks all rows and keeps pinned ranks. **Save** activates the **Custom** view when you change which rows are checked. **Cancel** discards all edits. Switching presets preserves your saved custom selection.
+To make a raid-specific checklist, select a starting view and choose **New view…**. Give it a name such as **Molten Core**, adjust the effects on each tab, and click **Save**. This activates the new view for the current plan and leaves the original intact. You can use the same view for any number of plans.
 
-In **Customize…**, open a spell’s rank dropdown and hover over any rank to preview its in-game tooltip. Off-white ranks follow **Default** and update with the catalog. Choosing a specific rank turns its label gold and pins it, even if it matches today’s default. Select **Default** to remove the pin. Saving rank changes alone keeps the active view. Your choices apply to tooltips across all plans and presets on this account and never affect who counts as a provider.
+**Edit view…** renames the view or changes its effects for every plan using it. **Cancel** discards your edits. **Delete view…** asks for confirmation and switches affected plans to **Recommended**.
+
+Your choices stay private, even for guild plans. A draft and its published version use the same selection. Copies and history entries start with the source plan’s view and remember later choices independently. Changing a view leaves the plan’s modification date and position in the library untouched.
+
+When upgrading, existing plans keep the view you were using. An older single **Custom** selection is available as a view named **Custom**.
+
+In the editor, search by class or spell and select individual abilities or shared utility. Searching for **Kick**, for example, also finds **Interrupts**. Shared utility rows show one icon per provider class in Composition order. Hover over a row to see the class names and abilities.
+
+The **Reset** menu applies to the current tab, including rows hidden by search. **Reset selections** restores the recommended checkboxes, **Reset ranks** removes pinned ranks, and **Reset everything** does both. **Clear tab** unchecks all rows and keeps pinned ranks.
+
+To adjust tooltip ranks, choose **Edit ranks…** on a built-in view or **Edit view…** on a custom view. Open a spell’s rank dropdown and hover over any rank to preview its in-game tooltip. Off-white ranks follow **Default** and update with the catalog. Choosing a specific rank turns its label gold and pins it, even if it matches today’s default. Select **Default** to remove the pin. Your choices apply to tooltips across all plans and views on this account and never affect who counts as a provider.
 
 The list follows the class order in Composition and sorts abilities alphabetically within each class. Shared utility appears together at the top. Each shared row counts players once, even if a player has multiple eligible spells. Conditional providers and the bench are separate from the available count. Hover a shared row to see sources and provider names. Click any row to filter the roster by eligible classes, level, and main or off-spec, including incomplete spec profiles. The raid itself uses the planned spec. Scroll over the tabs to change categories or over a long list to scroll.
 
-Hover an individual ability in **Coverage** or **Customize…** to see its in-game spell tooltip and raid-planning notes. Shared utility rows show a compact list of classes and abilities. The addon looks up names and normal learned levels by spell ID at load time. Spell tooltips use your selected rank or the catalog default. If the client cannot resolve it, the preview falls back one rank at a time. The tooltip identifies any fallback. If no rank resolves, the planning notes and providers remain visible. Coverage eligibility and saved choices still use the first rank. Talent unlocks, pet requirements, stacking guidance, group definitions, and the recommended selection are maintained by the addon.
+Hover an individual ability in **Coverage** or the editor to see its in-game spell tooltip and raid-planning notes. Shared utility rows show a compact list of classes and abilities. The addon looks up names and normal learned levels by spell ID at load time. Spell tooltips use your selected rank or the catalog default. If the client cannot resolve it, the preview falls back one rank at a time. The tooltip identifies any fallback. If no rank resolves, the planning notes and providers remain visible. Coverage eligibility and saved choices still use the first rank. Talent unlocks, pet requirements, stacking guidance, group definitions, and the recommended selection are maintained by the addon.
 
 - **Available** means an assigned player meets the known class and level requirements.
 - **Check** means the level or spell could not be verified, or the ability depends on a talent, pet, or additional training.
@@ -91,7 +103,7 @@ Hover an individual ability in **Coverage** or **Customize…** to see its in-ga
 
 The fallback catalog uses normal talent progression, Forever 1.60.1 spell levels, [Blizzard's class overview](https://news.blizzard.com/en-us/article/24303313/world-of-warcraft-forever-deep-dive-panel-recap), and [Forever development notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696). The planner cannot inspect other guild members’ learned spells, Legacy unlocks, active pets, or current cooldowns. A paladin can qualify for several blessings but maintain only one per target.
 
-Run `lua tests/coverage.lua` from the addon directory to check the coverage data and composition calculations without launching WoW.
+Run `lua tests/coverage.lua` and `lua tests/coverage_views.lua` from the addon directory to check the coverage data, composition calculations, and saved view controls without launching WoW.
 
 ## Maintaining coverage
 

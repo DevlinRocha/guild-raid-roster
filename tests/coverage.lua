@@ -192,33 +192,41 @@ for key, size in pairs(sourceCounts) do
     end
 end
 
-local custom = { mode = "custom", custom = { interrupt = true, [1766] = true } }
+local custom = ns.Coverage.Initialize({ mode = "custom", custom = { interrupt = true, [1766] = true } })
+assert(custom.mode == "Custom" and custom.custom == nil)
 assert(#ns.AnalyzePlan(scope, plan, "Buffs", 1, custom).effects == 0)
 assert(#ns.AnalyzePlan(scope, plan, "Utility", 1, custom).effects == 2)
 
--- A new customization starts from the current preset. Reopening edits a copy of the saved choices.
+-- A new view starts from the active preset or named view, even with other saved choices.
 local initial = ns.Coverage.EditSelection()
 assert(initial[kings.id] and initial.interrupt and not initial[1766])
 local full = ns.Coverage.EditSelection({ mode = "all" })
 assert(full[kings.id] and not full.interrupt and full[1766])
-local snapshot = ns.Coverage.EditSelection({ mode = "recommended", custom = custom.custom })
+local snapshot = ns.Coverage.EditSelection(custom)
 assert(snapshot.interrupt and snapshot[1766] and not snapshot[kings.id])
 snapshot.interrupt, snapshot[kings.id] = nil, true
-assert(custom.custom.interrupt and not custom.custom[kings.id])
-assert(not next(ns.Coverage.EditSelection({ mode = "all", custom = {} })))
+assert(custom.views.Custom.interrupt and not custom.views.Custom[kings.id])
+do
+    local saved = ns.Coverage.Initialize({ mode = "all", custom = {}, ranks = { [6673] = 6 } })
+    assert(saved.mode == "all" and ns.Coverage.EditSelection(saved)[1766])
+    assert(saved.ranks[6673] == 6 and not next(saved.views.Custom))
+    saved.mode = "Custom"
+    assert(not next(ns.Coverage.EditSelection(ns.Coverage.Initialize(saved))))
+    assert(ns.Coverage.Initialize({ mode = "missing", views = {} }).mode == "recommended")
+end
 
 -- Tab actions edit only the working copies, even for unchecked abilities and shared rows.
-local savedOptions = {
+local savedOptions = ns.Coverage.Initialize({
     mode = "custom", custom = { [6673] = true, [1766] = true },
     ranks = { [6673] = 6, [1766] = 1, [527] = 2 },
-}
+})
 for _, action in ipairs({ "selections", "ranks", "everything", "clear" }) do
     local selection = ns.Coverage.EditSelection(savedOptions)
     local ranks = ns.Coverage.EditRanks(savedOptions)
     ns.Coverage.ApplyTabAction("Utility", action, selection, ranks)
     assert(selection[6673] and ranks[6673] == 6)
     if action == "ranks" then
-        assert(not ns.Coverage.SelectionChanged(savedOptions, selection))
+        assert(selection[1766] and not selection.interrupt)
     elseif action == "clear" then
         assert(not selection.interrupt and not selection[1766])
     else
@@ -232,7 +240,7 @@ for _, action in ipairs({ "selections", "ranks", "everything", "clear" }) do
     else
         assert(ranks[1766] == 1 and ranks[527] == 2)
     end
-    assert(savedOptions.custom[1766] and not savedOptions.custom.interrupt and savedOptions.ranks[1766] == 1)
+    assert(savedOptions.views.Custom[1766] and not savedOptions.views.Custom.interrupt and savedOptions.ranks[1766] == 1)
 end
 
 -- Multiple eligible abilities must never inflate a provider count.
@@ -333,17 +341,12 @@ assert(tip.spell == 25289 and shout.tooltipRank == 6)
 hover(shout, { [6673] = 99 })
 assert(tip.spell == 11551)
 
--- Rank-only edits keep the active preset and any inactive custom selection intact.
-for _, mode in ipairs({ "recommended", "all", "custom" }) do
-    local settings = { mode = mode, ranks = pinned, custom = custom.custom }
-    local selection = ns.Coverage.EditSelection(settings)
+-- Working copies of pinned ranks are separate from the account's saved values.
+for _, mode in ipairs({ "recommended", "all", "Custom" }) do
+    local settings = { mode = mode, ranks = pinned, views = custom.views }
     local ranks = ns.Coverage.EditRanks(settings)
     ranks[6673] = nil
-    assert(pinned[6673] == 6 and not ns.Coverage.SelectionChanged(settings, selection))
-    selection[6673] = true
-    assert(ns.Coverage.SelectionChanged(settings, selection))
-    selection[6673], selection.interrupt = nil, nil
-    assert(ns.Coverage.SelectionChanged(settings, selection))
+    assert(pinned[6673] == 6 and settings.mode == mode and settings.views.Custom.interrupt)
 end
 
 -- Spell IDs are not always numerically ordered. The first ID remains the saved key.
@@ -351,8 +354,8 @@ local mark = seen[1126]
 assert(mark.rankIDs[3] == 6756 and mark.rankIDs[4] == 5234)
 assert(hover(mark):find("Coverage from level 1") and tip.spell == 9885)
 assert(ns.CoverageEstimate(mark, { class = "DRUID", level = 1 }, "main") == "Available")
-assert(ns.Coverage.Enabled(mark, { mode = "custom", custom = { [1126] = true } }))
-assert(not ns.Coverage.Enabled(mark, { mode = "custom", custom = { [9885] = true } }))
+assert(ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [1126] = true } } }))
+assert(not ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [9885] = true } } }))
 
 -- Fall back only downward, even if a higher rank is present. Retry the preferred rank on hover.
 local known = C_Spell.GetSpellName
@@ -531,9 +534,16 @@ local function login()
     return frame.PLAYER_LOGIN
 end
 
+RaidRosterDB = ns.Plans.Initialize()
+RaidRosterDB.coverage = { mode = "recommended", custom = { interrupt = true }, ranks = { [6673] = 6 } }
 assert(not login() and calls == 0 and #messages == 0)
+local migrated = GuildRaidRosterDB.coverage
+assert(not RaidRosterDB and migrated.mode == "recommended" and migrated.views.Custom.interrupt)
+assert(not migrated.custom and migrated.ranks[6673] == 6)
+assert(not ns.Coverage.SaveView(migrated, "Custom", "Raid night", migrated.views.Custom))
 GuildRaidRosterDB.devSpellCheck = {}
 assert(login() and calls == total and #messages == 3)
+assert(GuildRaidRosterDB.coverage.mode == "Raid night" and not GuildRaidRosterDB.coverage.views.Custom)
 assert(messages[1]:find("Battle Shout") and messages[1]:find("11551") and messages[1]:find("Rank 5"))
 assert(messages[2]:find("25289") and messages[2]:find("unknown spell ID"))
 assert(messages[3]:find(build) and messages[3]:find("2 rank labels"))

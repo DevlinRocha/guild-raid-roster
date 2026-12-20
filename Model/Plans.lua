@@ -284,6 +284,7 @@ function Plans.Duplicate(database, scope, plan)
     local copy = Plans.New(database, scope, name, plan.size, plan.teamSize)
     copyLayout(plan, copy, plan.savedAt ~= nil)
     if plan.people then copy.people = copyPeople(plan, plan.people) end
+    ns.Coverage.CopyPlanView(database.coverage, plan, copy)
     return copy
 end
 
@@ -297,6 +298,7 @@ end
 function Plans.SaveHistory(database, scope, plan, savedAt)
     local record = Plans.Snapshot(scope, plan)
     record.id, record.savedAt = nextId(database), savedAt
+    ns.Coverage.CopyPlanView(database.coverage, plan, record)
     scope.history = scope.history or {}
     scope.history[#scope.history + 1] = record
     return record

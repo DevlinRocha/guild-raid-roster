@@ -74,25 +74,104 @@ function Coverage.CheckSpellIDs(check)
     print(("GRR build %s checked %d spell IDs and %d rank labels. Issues found: %d."):format(build, checked, labels, issues))
 end
 
-function Coverage.Mode(settings)
-    if settings and settings.mode == "all" then return "all" end
-    if settings and settings.mode == "custom" and type(settings.custom) == "table" then return "custom" end
-    return "recommended"
+Coverage.presets = { recommended = "Recommended", all = "All" }
+
+-- Plan IDs are account-wide. Keep preferences outside snapshots sent to guild members.
+-- On upgrade, existing plans inherit the old global choice. On later logins this
+-- also drops preferences for permanently removed plans, keeping recoverable ones.
+local function collectPlanModes(settings, scopes)
+    local saved, modes = settings.planModes, {}
+    local function keep(plan)
+        if not plan or not plan.id then return end
+        local mode = settings.mode
+        if saved then mode = saved[plan.id] end
+        if mode == "all" or settings.views[mode] then modes[plan.id] = mode end
+    end
+    for _, scope in pairs(scopes) do
+        for _, plan in pairs(scope.plans) do keep(plan) end
+        for _, plan in ipairs(scope.history or {}) do keep(plan) end
+        for _, plan in ipairs(scope.deleted or {}) do keep(plan) end
+        if scope.guildPlans then
+            for _, record in pairs(scope.guildPlans.drafts) do keep(record.plan) end
+            for _, record in pairs(scope.guildPlans.published) do keep(record.plan) end
+        end
+    end
+    return modes
+end
+
+-- The active key is a preset or the unique name of a saved view.
+function Coverage.Initialize(settings, scopes)
+    settings = settings or {}
+    if not settings.views then
+        settings.views = {}
+        -- Preserve an inactive or deliberately empty Custom selection too.
+        if type(settings.custom) == "table" then
+            settings.views.Custom = settings.custom
+            if settings.mode == "custom" then settings.mode = "Custom" end
+        end
+        settings.custom = nil
+    end
+    if not Coverage.presets[settings.mode] and not settings.views[settings.mode] then
+        settings.mode = "recommended"
+    end
+    settings.planModes = scopes and collectPlanModes(settings, scopes) or settings.planModes or {}
+    return settings
+end
+
+function Coverage.LoadPlanView(settings, plan)
+    local mode = settings.planModes[plan.id]
+    if mode ~= "all" and not settings.views[mode] then mode = "recommended" end
+    if mode == settings.mode then return false end
+    settings.mode = mode
+    return true
+end
+
+function Coverage.RememberPlanView(settings, plan)
+    settings.planModes[plan.id] = settings.mode ~= "recommended" and settings.mode or nil
+end
+
+function Coverage.CopyPlanView(settings, source, target)
+    settings.planModes[target.id] = settings.planModes[source.id]
+end
+
+local function replaceView(settings, previous, replacement)
+    settings.views[previous] = nil
+    for id, mode in pairs(settings.planModes) do
+        if mode == previous then settings.planModes[id] = replacement end
+    end
+    if settings.mode == previous then settings.mode = replacement or "recommended" end
+end
+
+function Coverage.SaveView(settings, previous, name, selection)
+    name = ns.Plans.CleanName(name)
+    if name == "" then return "Enter a name for the view." end
+    local key = name:lower()
+    if Coverage.presets[key] then return "Choose a name other than Recommended or All." end
+    for existing in pairs(settings.views) do
+        if existing ~= previous and existing:lower() == key then
+            return "A coverage view with that name already exists."
+        end
+    end
+    if previous and previous ~= name then replaceView(settings, previous, name) end
+    settings.views[name] = selection
+    settings.mode = name
+end
+
+function Coverage.DeleteView(settings, name)
+    if not settings.views[name] then return end
+    replaceView(settings, name)
 end
 
 function Coverage.Enabled(effect, settings)
-    local mode = Coverage.Mode(settings)
-    if mode == "all" then return not effect.sources end
-    if mode == "custom" then return settings.custom[effect.id] == true end
+    if settings and settings.mode == "all" then return not effect.sources end
+    local selection = settings and settings.views and settings.views[settings.mode]
+    if selection then return selection[effect.id] == true end
     return effect.recommended == true
 end
 
--- Edit a snapshot so Cancel never changes saved preferences, even from a preset.
+-- New and edited views both start from a snapshot of the active rows.
 function Coverage.EditSelection(settings)
     local selection = {}
-    if settings and type(settings.custom) == "table" then
-        settings = { mode = "custom", custom = settings.custom }
-    end
     for _, list in pairs(Coverage.choices) do
         for _, effect in ipairs(list) do
             if Coverage.Enabled(effect, settings) then selection[effect.id] = true end
@@ -111,14 +190,6 @@ function Coverage.ApplyTabAction(category, action, selection, ranks)
         end
         if resetRanks then ranks[effect.id] = nil end
     end
-end
-
--- Compare with the same snapshot the dialog opens, including an inactive Custom view.
-function Coverage.SelectionChanged(settings, selection)
-    local previous = Coverage.EditSelection(settings)
-    for id in pairs(previous) do if not selection[id] then return true end end
-    for id in pairs(selection) do if not previous[id] then return true end end
-    return false
 end
 
 -- Missing or obsolete overrides follow the catalog default, even when it changes.

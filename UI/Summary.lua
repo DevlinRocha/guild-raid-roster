@@ -90,11 +90,31 @@ local function createClassCell(parent, class, width)
     return cell
 end
 
-local function createTeamSelector(parent, window)
-    local defaultWidth, textPadding = 94, 28
-    local button = W.CompactDropdown(parent, defaultWidth, "")
+local headerInset, countGap = 7, 4
+
+-- Reserve the wider two-digit count even when the unassigned count is hidden.
+local function headerCountWidth(parent)
+    local measure = W.Text(parent, nil, nil, "40 unassigned")
+    measure:Hide()
+    local countWidth = measure:GetUnboundedStringWidth()
+    measure:SetText("40/40 available")
+    return math.ceil(math.max(countWidth, measure:GetUnboundedStringWidth()))
+end
+
+local function createTeamSelector(parent, window, layout)
+    local function selection()
+        local name = window.team and ns.Plans.TeamLabel(window.plan, window.team) or "All Teams"
+        local prefix = window.focusGroup and ("G%d · "):format(window.focusGroup)
+        return name, prefix
+    end
+    local button = W.PaneDropdown(parent, window, "Composition", layout, selection, function(tip)
+        if window.focusGroup then
+            tip:AddLine(ns.Plans.GroupLabel(window.plan, window.focusGroup), 0.93, 0.77, 0.44)
+        end
+        tip:AddLine("Click to choose a view. Scroll in Composition to cycle through individual teams.", 0.92, 0.87, 0.76, true)
+        if window.team then tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74) end
+    end)
     button:Hide()
-    button.Text:SetJustifyH("CENTER")
     button:SetupMenu(function(owner, root)
         local plan = window.plan
         if window.drag or ns.Plans.TeamCount(plan) < 2 then return end
@@ -111,44 +131,33 @@ local function createTeamSelector(parent, window)
 
     -- The native dropdown opens on mouse-down. Only register the release for team options.
     button:RegisterForMouse("LeftButtonDown", "LeftButtonUp", "RightButtonUp")
-    button:HookScript("OnMouseDown", W.HideTooltip)
     button:HookScript("OnMouseUp", function(owner, mouseButton)
         if mouseButton == "RightButton" and window.team then window:OpenTeamMenu(owner, window.team) end
     end)
-
-    local function selectionLabel()
-        return window.team and ns.Plans.TeamLabel(window.plan, window.team) or "All Teams"
-    end
-    local function showTooltip(owner)
-        if window.drag or owner:IsMenuOpen() then return end
-        local tip = W.Tooltip(owner, selectionLabel())
-        if window.focusGroup then
-            tip:AddLine(ns.Plans.GroupLabel(window.plan, window.focusGroup), 0.93, 0.77, 0.44)
-        end
-        tip:AddLine("Click to choose a view. Scroll in Composition to cycle through individual teams.", 0.92, 0.87, 0.76, true)
-        if window.team then tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74) end
-        W.ShowTooltip(tip, window.frame)
-    end
-    W.TooltipOn(button, showTooltip)
-
-    function button:Refresh(split, availableWidth, reset)
-        if (reset or not split) and self:IsMenuOpen() then self:CloseMenu() end
-        self:SetShown(split)
-        if not split then return end
-        local prefix = window.focusGroup and ("G%d · "):format(window.focusGroup) or ""
-        self:SetText(prefix .. selectionLabel())
-        local desired = math.max(defaultWidth, math.ceil(self.Text:GetUnboundedStringWidth()) + textPadding)
-        local width = math.min(desired, availableWidth)
-        self:SetWidth(width)
-        self.Text:SetWidth(width - textPadding)
-        if GameTooltip:IsOwned(self) then showTooltip(self) end
-    end
     return button
 end
 
 function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
+    local headerWidth = panel:GetWidth() - 2 * headerInset
+    local maxButtonWidth = headerWidth - countGap - headerCountWidth(panel)
+    local layout = W.PaneDropdownLayout(panel, ns.Coverage.presets.recommended, maxButtonWidth)
+
+    local function headerRow(parent, y)
+        local row = CreateFrame("Frame", nil, parent)
+        row:SetSize(headerWidth, 20)
+        row:SetPoint("TOP", 0, y)
+        local count = W.Text(row, nil, W.colors.muted)
+        count:SetPoint("RIGHT")
+        -- Only constrain the count if even an ellipsis would overlap it.
+        if layout.buttonWidth > maxButtonWidth then
+            count:SetWidth(headerWidth - layout.buttonWidth - countGap)
+            count:SetJustifyH("RIGHT")
+        end
+        return row, count
+    end
+
     local filters = window.guildList.filters
     local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered, hoveredPlayerId
@@ -265,11 +274,10 @@ function ns.CreateSummary(panel, window)
     composition:SetSize(panel:GetWidth(), coverageTop)
     local title = W.Text(composition, "GameFontNormal", W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
-    local unassigned = W.Text(composition, nil, W.colors.muted)
-    unassigned:SetPoint("TOPRIGHT", -inset - 1, -10)
-    title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -6, 1)
-    local teamSelector = createTeamSelector(composition, window)
-    teamSelector:SetPoint("TOPLEFT", inset + 3, -5)
+    local teamHeader, unassigned = headerRow(composition, -5)
+    title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -countGap, 1)
+    local teamSelector = createTeamSelector(teamHeader, window, layout)
+    teamSelector:SetPoint("LEFT")
 
     -- Keep wheel input above the Coverage divider, including the gaps between filters.
     W.StepOnWheel(composition, function(direction)
@@ -331,10 +339,9 @@ function ns.CreateSummary(panel, window)
     W.StepOnWheel(coverage, stepCategory)
     W.StepOnWheel(header, stepCategory)
 
-    local dropdown = W.CoverageDropdown(header, window)
-    dropdown:SetPoint("TOPLEFT", 3, 0)
-    local effectCount = W.Text(header, nil, W.colors.muted)
-    effectCount:SetPoint("RIGHT", header, "TOPRIGHT", -1, -10)
+    local coverageHeader, effectCount = headerRow(header, 0)
+    local dropdown = W.CoverageDropdown(coverageHeader, window, layout)
+    dropdown:SetPoint("LEFT")
 
     local listTop, minRowHeight, bottomInset = headerTop + headerHeight + 4, 19, 4
     local list = W.ScrollList(coverage, listTop, minRowHeight, function(parent, rowWidth, height)
@@ -402,7 +409,8 @@ function ns.CreateSummary(panel, window)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
-        teamSelector:Refresh(split, width - unassigned:GetStringWidth() - 10, reset)
+        teamSelector:SetShown(split)
+        teamSelector:Refresh(reset)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)
@@ -418,9 +426,10 @@ function ns.CreateSummary(panel, window)
         for _, report in ipairs(result.effects) do
             if report.status == "Available" then count = count + 1 end
         end
-        effectCount:SetText(plan and ("%d / %d available"):format(count, #result.effects) or "")
+        effectCount:SetText(plan and ("%d/%d available"):format(count, #result.effects) or "")
+        dropdown:Refresh()
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
-        empty:SetText(plan and "No effects selected. Use Coverage to customize this tab." or "No raid plan selected.")
+        empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or "No raid plan selected.")
         empty:SetShown(not plan or #result.effects == 0)
     end
     return panel

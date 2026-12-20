@@ -240,10 +240,8 @@ function Window:AnalyzeCoverage()
         self.database.coverage, self.focusGroup)
 end
 
-function Window:SetCoverageMode(mode, selection, ranks)
-    if self.drag then return end
-    local previous = self.database.coverage or {}
-    self.database.coverage = { mode = mode, custom = selection or previous.custom, ranks = ranks or previous.ranks }
+function Window:ApplyCoverage()
+    if self.plan then ns.Coverage.RememberPlanView(self.database.coverage, self.plan) end
     self.guildList.filters:ClearHiddenCoverage(self.database.coverage)
     self:AnalyzeCoverage()
     self.summary:Refresh(true)
@@ -291,8 +289,12 @@ function Window:Refresh(reset)
             self.positions[entry.id] = { label = "Bench", list = "bench", entry = entry }
         end
     end
-    self:AnalyzeCoverage()
     local plan, history = self.plan, self.history
+    if plan and plan ~= previous and ns.Coverage.LoadPlanView(self.database.coverage, plan) then
+        -- The board still has the previous lineup. Refresh all panes together below.
+        self.guildList.filters:ClearHiddenCoverage(self.database.coverage, true)
+    end
+    self:AnalyzeCoverage()
     local label = plan and plan.name or "Raid plans"
     if self.sharedKind then
         label = (self.sharedKind == "drafts" and "Guild draft · " or "Published · ") .. label

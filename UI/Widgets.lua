@@ -337,16 +337,80 @@ function W.Dropdown(parent, width, label, populate)
     return button
 end
 
-function W.CompactDropdown(parent, width, label)
+function W.CompactDropdown(parent, width, label, textOffset)
     local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
     button.resizeToText = false
     button.baseFontObject = GameFontNormalSmall
     button.Text:SetFontObject(button.baseFontObject)
     button.Text:ClearAllPoints()
-    button.Text:SetPoint("CENTER", -4, 0)
+    button.Text:SetPoint("CENTER", textOffset or -4, 0)
     button:SetSize(width, 20)
     button:SetText(label)
     button:EnableMouseWheel(false)
+    return button
+end
+
+-- Keep the arrow clear while using a smaller left inset on the pane buttons.
+local paneLeft, paneRight = 4, 16
+
+function W.PaneDropdownLayout(parent, reference, maxWidth)
+    local measure = W.Text(parent, "GameFontNormalSmall", nil, reference)
+    measure:Hide()
+    local preferred = math.ceil(measure:GetUnboundedStringWidth()) + 1
+    measure:SetText("…")
+    local minimum = math.ceil(measure:GetUnboundedStringWidth())
+    local textWidth = math.max(minimum, math.min(preferred, maxWidth - paneLeft - paneRight))
+    return { measure = measure, textWidth = textWidth, buttonWidth = textWidth + paneLeft + paneRight }
+end
+
+-- The dropdown can reapply its text after a menu choice. Give it the fitted
+-- caption and keep the full selection name for the menu and tooltip.
+local function fitPaneCaption(layout, text)
+    local measure = layout.measure
+    measure:SetText(text)
+    if measure:GetUnboundedStringWidth() <= layout.textWidth then return text end
+
+    local fitted = "…"
+    -- Only cut at the beginning of a UTF-8 character.
+    for offset in text:gmatch("()[^\128-\191]") do
+        local candidate = text:sub(1, offset - 1) .. "…"
+        measure:SetText(candidate)
+        if measure:GetUnboundedStringWidth() > layout.textWidth then break end
+        fitted = candidate
+    end
+    return fitted
+end
+
+function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
+    local button = W.CompactDropdown(parent, layout.buttonWidth, "", (paneLeft - paneRight) / 2)
+    button.Text:SetJustifyH("CENTER")
+    button.Text:SetWordWrap(false)
+    button.Text:SetWidth(layout.textWidth)
+    local lastCaption
+
+    local function showTooltip(owner)
+        if window.drag or owner:IsMenuOpen() then return end
+        local tip = W.Tooltip(owner, title .. " · " .. selection())
+        addDetails(tip)
+        W.ShowTooltip(tip, window.frame)
+    end
+    W.TooltipOn(button, showTooltip)
+    button:HookScript("OnMouseDown", W.HideTooltip)
+
+    function button:Refresh(reset)
+        local shown = self:IsShown()
+        if (reset or not shown or self.plan ~= window.plan) and self:IsMenuOpen() then self:CloseMenu() end
+        self.plan = window.plan
+        if not shown then return end
+        local name, prefix = selection()
+        local caption = (prefix or "") .. name
+        if caption ~= lastCaption then
+            local fitted = fitPaneCaption(layout, caption)
+            if self.OverrideText then self:OverrideText(fitted) else self:SetText(fitted) end
+            lastCaption = caption
+        end
+        if GameTooltip:IsOwned(self) then showTooltip(self) end
+    end
     return button
 end
 
