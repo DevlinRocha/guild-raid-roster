@@ -64,10 +64,58 @@ local function createFilterCell(parent, width, height)
     return cell
 end
 
-local function showFilterTooltip(owner, label, panel)
-    local tip = W.Tooltip(owner, label)
-    tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74)
-    W.ShowTooltip(tip, panel)
+local function addSpecLine(tip, row, role)
+    local spec = row.spec and row.spec[2]
+    local label = spec or "Unassigned"
+    if role then
+        local name = ns.ClassName(row.class)
+        label = spec and (spec .. " " .. name) or (name .. " · Unassigned spec")
+    end
+    local color = role and W.ClassColor(row.class)
+    local text = W.SpecIconText(row.class, row.spec) .. " " .. label
+    tip:AddDoubleLine(text, tostring(#row.names), color and color.r or 0.92,
+        color and color.g or 0.87, color and color.b or 0.76, unpack(W.colors.cream))
+end
+
+local function addNameLines(tip, names, twoColumns)
+    -- Read down the left column first, with the extra name on the left for odd counts.
+    local leftCount = twoColumns and math.ceil(#names / 2) or #names
+    local r, g, b = 0.78, 0.81, 0.86
+    for i = 1, leftCount do
+        local left, right = "     " .. names[i], names[i + leftCount]
+        if right then
+            tip:AddDoubleLine(left, right, r, g, b, r, g, b)
+        else
+            tip:AddLine(left, r, g, b, true)
+        end
+    end
+end
+
+local function showFilterTooltip(owner, window)
+    local class, role = owner.class, owner.filterRole
+    local label = class and ns.ClassName(class) or ns.roles[role].name
+    local totals = class and window.analysis.classes or window.analysis.roles
+    local total = totals[class or role] or 0
+    local title = ("%s · %d"):format(label, total)
+    local rows = ns.CompositionRows(window.analysis, class, role)
+    local showNames = total > 0 and IsShiftKeyDown()
+
+    local function render(twoColumns)
+        local tip = W.Tooltip(owner, title)
+        for _, row in ipairs(rows) do
+            addSpecLine(tip, row, role)
+            if showNames then addNameLines(tip, row.names, twoColumns) end
+        end
+        if total > 0 then
+            tip:AddLine(" ")
+            if not showNames then tip:AddLine("Hold Shift to show player names.", 0.93, 0.77, 0.44) end
+        end
+        tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74)
+        return W.ShowTooltip(tip, window.frame)
+    end
+
+    local fits = render(false)
+    if showNames and not fits then render(true) end
 end
 
 local function createClassCell(parent, class, width)
@@ -162,12 +210,6 @@ function ns.CreateSummary(panel, window)
     local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered, hoveredPlayerId
 
-    local function bindFilter(cell, group, value)
-        cell:SetScript("OnClick", function()
-            if not window.drag then filters:ToggleSelection(group, value) end
-        end)
-    end
-
     function panel:RefreshFilterSelection()
         for role, cell in pairs(roleCells) do cell.selectionTint:SetShown(filters:IsSelected("roles", role)) end
         for class, cell in pairs(classCells) do cell.selectionTint:SetShown(filters:IsSelected("classes", class)) end
@@ -200,6 +242,7 @@ function ns.CreateSummary(panel, window)
 
     local function clearHover(owner)
         if hovered ~= owner then return end
+        if owner.class or owner.filterRole then owner:UnregisterEvent("MODIFIER_STATE_CHANGED") end
         hovered, hoveredPlayerId = nil, nil
         updateLinkedHighlights()
         window.board:ClearPlayerHighlights(owner)
@@ -227,6 +270,26 @@ function ns.CreateSummary(panel, window)
             render(owner)
         end)
         W.HookHoverEnd(frame, clearHover)
+    end
+
+    local function refreshFilterTooltip()
+        if hovered and (hovered.class or hovered.filterRole) and GameTooltip:IsOwned(hovered) then
+            showFilterTooltip(hovered, window)
+        end
+    end
+
+    local function bindFilter(cell, group, value, highlight)
+        cell:SetScript("OnClick", function()
+            if not window.drag then filters:ToggleSelection(group, value) end
+        end)
+        trackHover(cell, function(owner)
+            highlight(value)
+            owner:RegisterEvent("MODIFIER_STATE_CHANGED")
+            showFilterTooltip(owner, window)
+        end)
+        cell:SetScript("OnEvent", function(_, _, key)
+            if key == "LSHIFT" or key == "RSHIFT" then refreshFilterTooltip() end
+        end)
     end
 
     function panel:ClearHover()
@@ -301,11 +364,7 @@ function ns.CreateSummary(panel, window)
         label:SetPoint("TOPLEFT", 3, -2)
         cell.value = W.Text(cell, "GameFontHighlight", W.colors.cream)
         cell.value:SetPoint("TOPLEFT", 58, -1)
-        bindFilter(cell, "roles", role)
-        trackHover(cell, function(owner)
-            highlightRole(role)
-            showFilterTooltip(owner, info.name, window.frame)
-        end)
+        bindFilter(cell, "roles", role, highlightRole)
         roleCells[role] = cell
     end
 
@@ -314,11 +373,7 @@ function ns.CreateSummary(panel, window)
         local cellWidth = width / #ns.classOrder
         local cell = createClassCell(composition, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
-        bindFilter(cell, "classes", class)
-        trackHover(cell, function(owner)
-            highlightClass(owner.class)
-            showFilterTooltip(owner, ns.ClassName(owner.class), window.frame)
-        end)
+        bindFilter(cell, "classes", class, highlightClass)
         classCells[class] = cell
     end
 
@@ -421,6 +476,7 @@ function ns.CreateSummary(panel, window)
         self:RefreshFilterSelection()
         if hovered and hovered.class then highlightClass(hovered.class) end
         if hovered and hovered.filterRole then highlightRole(hovered.filterRole) end
+        refreshFilterTooltip()
         refreshTabs(window.category, plan ~= nil)
         local count = 0
         for _, report in ipairs(result.effects) do

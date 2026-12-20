@@ -27,7 +27,13 @@ local function widget()
         GetText = function(self) return self.text or "" end,
         SetText = function(self, text) self.text = text end,
         SetScript = function(self, event, callback) self[event] = callback end,
-        HookScript = function(self, event, callback) self[event] = callback end,
+        HookScript = function(self, event, callback)
+            local previous = rawget(self, event)
+            if not previous then self[event] = callback return end
+            self[event] = function(...) previous(...) callback(...) end
+        end,
+        RegisterEvent = function(self, event) self[event] = true end,
+        UnregisterEvent = function(self, event) self[event] = false end,
         SetupMenu = function(self, populate) self.populate = populate end,
         IsShown = function(self) return self.shown ~= false end,
         SetShown = function(self, shown) self.shown = shown end,
@@ -64,7 +70,14 @@ for _, file in ipairs({ "Data/Classes", "Data/Effects", "Model/Plans", "Model/Co
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 local W = ns.Widgets
+local placeTooltip = W.ShowTooltip
 W.LockButton, W.ShowTooltip = widget, noop
+local cells, tooltipOn = {}, W.TooltipOn
+function W.TooltipOn(owner, render)
+    local filter = owner.class or owner.filterRole
+    if filter then cells[filter] = owner end
+    tooltipOn(owner, render)
+end
 local panes, createDropdown = {}, W.PaneDropdown
 function W.PaneDropdown(parent, window, title, ...)
     panes[title] = createDropdown(parent, window, title, ...)
@@ -85,7 +98,7 @@ function W.ScrollList(parent, top, height, create, update)
     end }
 end
 function ns.CreateGuildList(parent)
-    return { filters = ns.CreateGuildFilters(parent, 100, noop, noop), Refresh = noop }
+    return { filters = ns.CreateGuildFilters(parent, 100, noop, noop), Refresh = noop, ClearCoverageCandidates = noop }
 end
 local overlay = {}
 function overlay:ShowPanel(panel) self.active = panel end
@@ -196,6 +209,152 @@ do
     window:Refresh()
     checkHeaders()
     assert(not window.analysis.roles.UNKNOWN and unassigned:GetText() == "" and teams.caption == "Thursday 漢字…")
+end
+
+-- Composition hovers use the selected lineup and the spec planned for each seat.
+do
+    local originalTip = GameTooltip
+    local lines, shift
+    -- Use the actual screen-fit check with independent tooltip and screen scales.
+    local function scale() return 1 end
+    local panel = { GetEffectiveScale = scale, GetLeft = function() return 100 end, GetRight = function() return 1158 end }
+    local anchor = { GetEffectiveScale = scale, GetCenter = function() return 1100, 600 end }
+    function UIParent:GetEffectiveScale() return 0.75 end
+    function W.ShowTooltip(tip) return placeTooltip(tip, panel, nil, anchor) end
+    GameTooltip = widget()
+    function GameTooltip:SetOwner(owner) self.owner, lines = owner, {} end
+    function GameTooltip:GetEffectiveScale() return self.scale or 1 end
+    function GameTooltip:Show() self.measured = 28 + #lines * 18 end
+    function GameTooltip:GetHeight() return self.measured end
+    function GameTooltip:IsOwned(owner) return self.owner == owner end
+    function GameTooltip:Hide() self.owner = nil end
+    function GameTooltip:AddLine(...) lines[#lines + 1] = { ... } end
+    GameTooltip.AddDoubleLine = GameTooltip.AddLine
+    function IsShiftKeyDown() return shift end
+    RAID_CLASS_COLORS = { WARRIOR = { r = 0.78, g = 0.61, b = 0.43 } }
+    CLASS_ICON_TCOORDS = { HUNTER = { 0, 0.25, 0.25, 0.5 } }
+    C_SpecializationInfo = {
+        GetNumSpecializationsForClassID = function(id) return id == 3 and 1 or 0 end,
+        GetSpecializationInfo = function() return 1, "Marksmanship", nil, 12345 end,
+    }
+    local function expect(index, label, count, ...)
+        local row = lines[index]
+        local icon, text = row[1]:match("^|T(.-):16:16:.-|t (.+)$")
+        assert(icon and text == label and row[2] == tostring(count), label)
+        for i, name in ipairs({ ... }) do
+            local line = lines[index + i]
+            assert(line[1]:match("^%s+(.+)$") == name and type(line[2]) == "number", "Single name under " .. label)
+        end
+        return icon
+    end
+    local function assign(seat, name, class, spec, role)
+        scope.people[name] = { name = name, class = class, mainSpec = spec, mainRole = role }
+        local list = seat > 0 and first.slots or first.bench
+        list[math.abs(seat)] = { id = name }
+    end
+    assign(1, "Zinn", "HUNTER", "survival")
+    scope.people.Zinn.offSpec, first.slots[1].useOff = "marksmanship", true
+    assign(2, "Fenn", "HUNTER", "beast_mastery")
+    assign(3, "Arlen", "HUNTER", "marksmanship")
+    assign(4, "Bram", "WARRIOR", "protection")
+    assign(5, "Sola", "PALADIN", "protection")
+    assign(6, "Vale", "HUNTER")
+    assign(7, "Oak", "DRUID", "feral", "TANK")
+    assign(8, "Rune", "WARRIOR", nil, "TANK")
+    assign(11, "Ivy", "HUNTER", "survival")
+    assign(-1, "Reserve", "HUNTER", "marksmanship")
+    assign(-2, "Backup", "WARRIOR", "protection")
+    window:Refresh()
+
+    local hunter, tank = cells.HUNTER, cells.TANK
+    hunter:OnEnter()
+    assert(GameTooltip:GetText() == "Hunter · 4" and hunter.MODIFIER_STATE_CHANGED == true)
+    assert(expect(1, "Beast Mastery", 1) == "Interface\\Icons\\Ability_Hunter_BeastTaming")
+    assert(expect(2, "Marksmanship", 2) == "12345")
+    assert(expect(3, "Unassigned", 1):find("UI-CharacterCreate-Classes", 1, true))
+    assert(lines[3][1]:find(":256:256:0:64:64:128|t", 1, true))
+    assert(lines[5][1]:find("Shift") and lines[6][1]:find("Click"))
+    hunter:OnClick()
+    assert(filters:IsSelected("classes", "HUNTER"))
+    hunter:OnClick()
+    shift = true
+    hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    expect(1, "Beast Mastery", 1, "Fenn")
+    expect(3, "Marksmanship", 2, "Arlen", "Zinn")
+    expect(6, "Unassigned", 1, "Vale")
+    window:ToggleGroup(1)
+    assert(GameTooltip:GetText() == "Hunter · 3" and lines[6][1] == " ")
+    window:SetTeam(nil)
+    assert(GameTooltip:GetText() == "Hunter · 5")
+    expect(6, "Survival", 1, "Ivy")
+    hunter:OnLeave()
+    assert(not GameTooltip.owner and not hunter.MODIFIER_STATE_CHANGED)
+
+    tank:OnEnter() -- Shift was already held.
+    assert(GameTooltip:GetText() == "Tank · 4")
+    assert(expect(1, "Protection Warrior", 1, "Bram") == "Interface\\Icons\\Ability_Warrior_DefensiveStance")
+    assert(lines[1][3] == RAID_CLASS_COLORS.WARRIOR.r)
+    assert(expect(3, "Warrior · Unassigned spec", 1, "Rune") == "Interface\\Icons\\ClassIcon_WARRIOR")
+    expect(5, "Protection Paladin", 1, "Sola")
+    expect(7, "Feral Combat Druid", 1, "Oak")
+    shift = false
+    tank:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+    expect(2, "Warrior · Unassigned spec", 1)
+    expect(3, "Protection Paladin", 1)
+    window:SetTeam(2)
+    assert(GameTooltip:GetText() == "Tank · 0" and #lines == 1 and lines[1][1]:find("Click"))
+    GameTooltip:SetOwner(teams)
+    tank:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    assert(GameTooltip:IsOwned(teams))
+    tank:OnHide()
+    assert(not tank.MODIFIER_STATE_CHANGED)
+
+    -- A 40-player list fits exactly between the four-pixel screen margins.
+    first.size = 40
+    for i = 1, 40 do assign(i, ("Shot%02d"):format(i), "HUNTER", "marksmanship") end
+    window:SetTeam(nil)
+    window:Refresh()
+    shift = true
+    hunter:OnEnter()
+    local availableHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale() - 8
+    assert(GameTooltip:GetHeight() == availableHeight)
+    expect(1, "Marksmanship", 40, "Shot01", "Shot02")
+    assert(lines[41][1]:match("Shot40$"))
+
+    -- A slightly larger tooltip needs columns. Every name appears exactly once.
+    GameTooltip:SetScale(1.01)
+    window.summary:Refresh()
+    assert(#lines == 23 and GameTooltip:GetHeight() * GameTooltip:GetEffectiveScale() < availableHeight)
+    for i = 1, 20 do
+        local line = lines[i + 1]
+        assert(line[1]:match("%S+$") == ("Shot%02d"):format(i) and line[2] == ("Shot%02d"):format(i + 20))
+        assert(line[3] == line[6] and line[4] == line[7] and line[5] == line[8])
+    end
+    GameTooltip:SetScale(0.9)
+    window.summary:Refresh()
+    assert(#lines == 43 and lines[41][1]:match("Shot40$"))
+    hunter:OnLeave()
+
+    -- Split odd counts within each spec, keeping the extra name on the left.
+    for i = 1, 3 do scope.people[("Shot%02d"):format(i)].mainSpec = "beast_mastery" end
+    window:Refresh()
+    GameTooltip:SetScale(1)
+    cells.RANGED:OnEnter()
+    expect(1, "Beast Mastery Hunter", 3)
+    assert(lines[2][1]:match("Shot01$") and lines[2][2] == "Shot03")
+    assert(lines[3][1]:match("Shot02$") and type(lines[3][2]) == "number")
+    expect(4, "Marksmanship Hunter", 37)
+    assert(lines[5][1]:match("Shot04$") and lines[5][2] == "Shot23")
+    assert(lines[23][1]:match("Shot22$") and type(lines[23][2]) == "number")
+    cells.RANGED:OnLeave()
+
+    first.size, first.slots, first.bench, scope.people = 20, {}, {}, {}
+    W.ShowTooltip, UIParent.GetEffectiveScale = noop, nil
+    CLASS_ICON_TCOORDS, C_SpecializationInfo = nil, nil
+    GameTooltip, IsShiftKeyDown, RAID_CLASS_COLORS = originalTip, nil, nil
+    window:SetTeam(1)
+    window:Refresh()
+    print("Passed composition icons, counts, Shift names, role overrides, group focus and scaled column layout")
 end
 
 assert(menu().active == "Recommended" and not menu()["Edit view..."])

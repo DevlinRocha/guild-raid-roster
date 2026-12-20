@@ -69,6 +69,10 @@ Tooltips sit flush against the window with their titles aligned to the hovered i
 
 Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate.
 
+Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses its raid board icon. Missing specs appear as **Unassigned** with the class icon. Click the class or role to toggle its guild roster filter.
+
+Hold **Shift** to see player names listed alphabetically under each spec, one per line. If the tooltip is too tall for the screen, read down the left column and then the right. Release **Shift** to return to counts.
+
 Party-only effects need a provider in each five-player group. Their status shows how many groups are covered, such as **2/4 groups**. In **All Teams**, other rows count teams with a provider. Individually targeted spells and debuffs also use team counts.
 
 When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group in the same raid. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.

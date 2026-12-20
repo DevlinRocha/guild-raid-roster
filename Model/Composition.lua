@@ -4,8 +4,8 @@ local Plans = ns.Plans
 -- A nil team includes the entire plan. A group sees its own lineup plus
 -- raid-wide effects supplied by the other groups on the same team.
 function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
-    local result = { total = 0, roles = {}, classes = {}, effects = {} }
     local members, reserves = {}, {}
+    local result = { total = 0, roles = {}, classes = {}, effects = {}, members = members }
     local teamMembers = focusGroup and {} or members
     local view
     if plan then
@@ -23,16 +23,15 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
             if entry then
                 local group = math.ceil(index / ns.groupSize)
                 local player = people[entry.id]
-                local member, role
+                local member
                 if player then
                     local choice = Plans.SpecChoice(player, entry)
-                    member = { id = entry.id, player = player, choice = choice, group = group }
+                    member = { id = entry.id, player = player, choice = choice, group = group, role = ns.Role(player, choice) }
                     teamMembers[#teamMembers + 1] = member
-                    role = ns.Role(player, choice)
                 end
                 if not focusGroup or group == focusGroup then
                     if focusGroup and member then members[#members + 1] = member end
-                    role = role or "UNKNOWN"
+                    local role = member and member.role or "UNKNOWN"
                     result.total = result.total + 1
                     result.roles[role] = (result.roles[role] or 0) + 1
                     if player and player.class then
@@ -55,4 +54,36 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
         end
     end
     return result
+end
+
+-- Only group the hovered count. The focused members exclude reserves and
+-- any other groups that contribute raid-wide effects to Coverage.
+function ns.CompositionRows(analysis, class, role)
+    local groups = {}
+    for _, member in ipairs(analysis.members) do
+        local player = member.player
+        if (not class or player.class == class) and (not role or member.role == role) then
+            -- Spec definitions are class-specific, even for shared names like Protection.
+            -- Use the class token for players without a spec.
+            local key = ns.Spec(player, member.choice) or (ns.classes[player.class] and player.class or "UNKNOWN")
+            local names = groups[key] or {}
+            groups[key] = names
+            names[#names + 1] = player.name or tostring(member.id)
+        end
+    end
+
+    local rows = {}
+    local function add(token, spec)
+        local names = groups[spec or token]
+        if names then
+            table.sort(names)
+            rows[#rows + 1] = { class = token, spec = spec, names = names }
+        end
+    end
+    for _, token in ipairs(ns.classOrder) do
+        for _, spec in ipairs(ns.classes[token].specs) do add(token, spec) end
+        add(token)
+    end
+    add("UNKNOWN")
+    return rows
 end

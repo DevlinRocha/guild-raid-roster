@@ -425,23 +425,33 @@ function W.ClassColor(class)
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 end
 
-function W.ClassIcon(texture, class)
+local specCrop = { 0.08, 0.92, 0.08, 0.92 }
+local classCrop = { 0.07, 0.93, 0.07, 0.93 }
+
+-- Texture widgets and inline tooltip icons share the same artwork and crop.
+local function iconArt(class, spec)
+    if spec then return ns.SpecIcons(class)[spec[1]], specCrop end
     local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
-    if coords then
-        texture:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
-        texture:SetTexCoord(unpack(coords))
-    else
-        texture:SetTexture(class and "Interface\\Icons\\ClassIcon_" .. class or "Interface\\Icons\\INV_Misc_QuestionMark")
-        texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    end
+    if coords then return "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", coords end
+    local icon = ns.classes[class] and "ClassIcon_" .. class or "INV_Misc_QuestionMark"
+    return "Interface\\Icons\\" .. icon, classCrop
+end
+
+function W.ClassIcon(texture, class, spec)
+    local file, coords = iconArt(class, spec)
+    texture:SetTexture(file)
+    texture:SetTexCoord(unpack(coords))
 end
 
 function W.PlayerIcon(texture, person, choice)
     texture:SetSize(20, 20)
-    local spec = ns.Spec(person, choice)
-    if not spec then return W.ClassIcon(texture, person.class) end
-    texture:SetTexture(ns.SpecIcons(person.class)[spec[1]])
-    texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    W.ClassIcon(texture, person.class, ns.Spec(person, choice))
+end
+
+function W.SpecIconText(class, spec)
+    local file, coords = iconArt(class, spec)
+    return ("|T%s:16:16:0:0:256:256:%.0f:%.0f:%.0f:%.0f|t"):format(file,
+        coords[1] * 256, coords[2] * 256, coords[3] * 256, coords[4] * 256)
 end
 
 function W.Tooltip(frame, title)
@@ -457,6 +467,7 @@ end
 
 -- Measure the completed tooltip. Use physical pixels since each frame can have a different scale.
 -- A seat and its spec button share a row so moving between them never changes sides.
+-- Return whether the content fits vertically so long lists can switch to columns.
 function W.ShowTooltip(tip, panel, board, row)
     row = row or tip:GetOwner()
     tip:ClearAllPoints()
@@ -506,6 +517,7 @@ function W.ShowTooltip(tip, panel, board, row)
     top = math.min(screenHeight - margin, math.max(top, height + margin))
     tip:ClearAllPoints()
     tip:SetPoint(point, UIParent, "BOTTOMLEFT", x / scale, top / scale)
+    return height <= screenHeight - 2 * margin
 end
 
 function W.HideTooltip(frame)
