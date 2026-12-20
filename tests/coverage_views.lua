@@ -132,11 +132,17 @@ window.scope = scope
 window:SelectPlan(first.id)
 local editor, filters = window.dialogs.coverage, window.guildList.filters
 local function menu(button)
-    local root = { CreateTitle = noop, CreateDivider = noop }
+    local root = { CreateTitle = noop, CreateDivider = noop, actions = {} }
     function root:CreateRadio(label, selected, choose, value)
-        self[#self + 1] = label
-        if selected(value) then assert(not self.active) self.active = label end
-        self[label] = function() choose(value) end
+        local index = #self + 1
+        self[index] = label
+        if selected(value) then
+            assert(not self.active)
+            self.active, self.activeIndex = label, index
+        end
+        -- Different teams can have identical group labels.
+        self.actions[index] = function() choose(value) end
+        self[label] = self.actions[index]
     end
     function root:CreateButton(label, action) self[label] = action end
     root.CreateRedHighlightButton = root.CreateButton
@@ -195,12 +201,38 @@ do
     assert(GameTooltip:GetText() == "Composition · " .. name)
     window:ToggleGroup(1)
     checkHeaders()
-    assert(teams.caption:find("^G1 · ") and window.analysis.roles.UNKNOWN == 5)
+    assert(teams.caption == "Group 1" and window.analysis.roles.UNKNOWN == 5)
+    local choices = menu(teams)
+    assert(table.concat(choices, "|") == "All Teams|" .. name .. "|    Group 1|    Group 2|Team 2|    Group 1|    Group 2")
+    assert(choices.activeIndex == 3)
+    choices.actions[3]()
+    assert(window.focusGroup == 1, "Choosing the active radio must keep the group focused")
     teams:OnEnter()
-    assert(GameTooltip:GetText() == "Composition · " .. name)
+    assert(GameTooltip:GetText() == "Composition · " .. name .. " · Group 1")
+    choices.actions[6]()
+    assert(window.team == 2 and window.focusGroup == 3 and window.analysis.total == 0)
+    assert(teams.caption == "Group 1" and menu(teams).activeIndex == 6)
+    teams:OnEnter()
+    assert(GameTooltip:GetText() == "Composition · Team 2 · Group 1")
     menu(teams)["All Teams"]()
     teams:OnEnter()
     assert(not window.focusGroup and GameTooltip:GetText() == "Composition · All Teams")
+    ns.Plans.RenameGroup(scope, first, 3, "Casters")
+    menu(teams)["    Casters"]()
+    assert(window.team == 2 and window.focusGroup == 3 and window.analysis.total == 0)
+    assert(teams.caption == "Casters" and menu(teams).active == "    Casters")
+    teams:OnEnter()
+    assert(GameTooltip:GetText() == "Composition · Team 2 · Casters")
+    local longGroup = "Casters 漢字 progression"
+    ns.Plans.RenameGroup(scope, first, 3, longGroup)
+    window:Refresh()
+    checkHeaders()
+    assert(teams.caption:match("^Casters .*…$") and menu(teams).active == "    " .. longGroup)
+    teams:OnEnter()
+    assert(GameTooltip:GetText() == "Composition · Team 2 · " .. longGroup)
+    menu(teams)["Team 2"]()
+    assert(window.team == 2 and not window.focusGroup and menu(teams).active == "Team 2")
+    ns.Plans.RenameGroup(scope, first, 3, "")
     menu(teams)[name]()
     assert(window.team == 1)
     checkHeaders()
@@ -208,8 +240,9 @@ do
     function window:OpenTeamMenu(owner, team) assert(owner == teams) options = team end
     teams:OnMouseUp("RightButton")
     assert(options == 1)
+    menu(teams).actions[4]() -- Team 1, Group 2
     teams.parent.parent:OnMouseWheel(-1)
-    assert(window.team == 2 and teams.caption == "Team 2")
+    assert(window.team == 2 and not window.focusGroup and teams.caption == "Team 2")
     teams.parent.parent:OnMouseWheel(1)
     assert(window.team == 1 and menu(teams).active == name)
     window.OpenTeamMenu = nil
@@ -313,7 +346,7 @@ do
     expectLocation(7, "Team 2 · Casters")
     ns.Plans.RenameGroup(scope, first, 3, "")
     window:Refresh()
-    expectLocation(7, "Team 2 · Group 3")
+    expectLocation(7, "Team 2 · Group 1")
     hunter:OnLeave()
     assert(not GameTooltip.owner and not hunter.MODIFIER_STATE_CHANGED)
 
@@ -367,7 +400,8 @@ do
     local teamNames = { "Thursday 漢字 progression", "Team 2", "Team 3", "Team 4" }
     local function shotLocation(number)
         local group = math.ceil((41 - number) / 5)
-        local label = first.groupNames[group] or "Group " .. group
+        local displayNumber = first.teamSize and (group - 1) % 2 + 1 or group
+        local label = first.groupNames[group] or "Group " .. displayNumber
         if not first.teamSize then return label end
         return teamNames[math.ceil(group / 2)] .. " · " .. label
     end
@@ -400,7 +434,7 @@ do
     assert(#lines == 43 and lines[41][1]:match("Shot05$"))
     hunter:OnLeave()
 
-    -- All three Beast Mastery players are in Group 8. Marksmanship's nearest
+    -- All three Beast Mastery players are in Team 4's Group 2. Marksmanship's nearest
     -- intact break leaves 20 players on the left and 17 on the right.
     for i = 1, 3 do scope.people[("Shot%02d"):format(i)].mainSpec = "beast_mastery" end
     window:Refresh()
@@ -570,7 +604,29 @@ end
 menu()["Molten Core"]()
 local second = ns.Plans.New(db, scope, "Thursday", 20)
 window:SelectPlan(second.id)
-assert(not teams.shown)
+do
+    local choices = menu(teams)
+    assert(teams.shown and teams.caption == "Entire Raid" and choices.active == "Entire Raid")
+    assert(table.concat(choices, "|") == "Entire Raid|Group 1|Group 2|Group 3|Group 4")
+    ns.Plans.RenameGroup(scope, second, 4, "Casters")
+    second.slots[1], second.slots[16] = { id = "front" }, { id = "back" }
+    window:Refresh()
+    menu(teams).Casters()
+    assert(not window.team and window.focusGroup == 4 and window.analysis.total == 1)
+    assert(teams.caption == "Casters" and menu(teams).active == "Casters")
+    teams:OnEnter()
+    assert(GameTooltip:GetText() == "Composition · Casters")
+    teams.parent.parent:OnMouseWheel(-1)
+    assert(window.focusGroup == 4)
+    expectView("Recommended", 17)
+    menu(teams)["Entire Raid"]()
+    assert(not window.focusGroup and window.analysis.total == 2 and teams.caption == "Entire Raid")
+    menu(teams)["Group 1"]()
+    window:ToggleGroup(1)
+    assert(menu(teams).active == "Entire Raid")
+    second.slots = {}
+    window:Refresh()
+end
 expectView("Recommended", 17)
 menu().All()
 local shout = rows[6673].effect
@@ -691,13 +747,24 @@ do
         split.slots[1 + (team - 1) * 10] = { id = id }
     end
     window:SelectPlan(split.id)
+    local choices = menu(teams)
+    assert(#choices == 13)
+    for team = 1, 4 do
+        local index = 2 + (team - 1) * 3
+        assert(choices[index] == "Team " .. team)
+        assert(choices[index + 1] == "    Group 1" and choices[index + 2] == "    Group 2")
+    end
     local function expect(label, color)
         local status = coverageRows[17007].status
         assert(status:GetText() == label, status:GetText())
         for i = 1, 3 do assert(status.color[i] == color[i]) end
     end
     expect("Assumed", W.colors.orange)
-    window:SetTeam(nil)
+    choices.actions[12]() -- Team 4, Group 1
+    assert(window.team == 4 and window.focusGroup == 7 and window.analysis.total == 1)
+    assert(window.analysis.members[1].id == "bear4" and menu(teams).activeIndex == 12)
+    expect("Assumed", W.colors.orange)
+    menu(teams)["All Teams"]()
     expect("4/4 teams", W.colors.orange)
     local before = tonumber(available:GetText():match("^%d+"))
     for team = 1, 4 do
@@ -788,3 +855,7 @@ do
     assert(hover(6307, "0/2 groups", W.colors.orange):find("active Imp with Blood Pact"))
 end
 print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")
+
+window:SelectPlan(nil)
+assert(not teams.shown and #menu(teams) == 0)
+print("Passed single-raid and split-team group selection in Composition")

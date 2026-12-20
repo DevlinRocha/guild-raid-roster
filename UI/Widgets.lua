@@ -391,7 +391,7 @@ function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
 
     local function showTooltip(owner)
         if window.drag or owner:IsMenuOpen() then return end
-        local tip = W.Tooltip(owner, title .. " · " .. selection())
+        local tip = W.Tooltip(owner, title .. " · " .. selection(true))
         addDetails(tip)
         W.ShowTooltip(tip, window.frame)
     end
@@ -403,8 +403,7 @@ function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
         if (reset or not shown or self.plan ~= window.plan) and self:IsMenuOpen() then self:CloseMenu() end
         self.plan = window.plan
         if not shown then return end
-        local name, prefix = selection()
-        local caption = (prefix or "") .. name
+        local caption = selection()
         if caption ~= lastCaption then
             local fitted = fitPaneCaption(layout, caption)
             if self.OverrideText then self:OverrideText(fitted) else self:SetText(fitted) end

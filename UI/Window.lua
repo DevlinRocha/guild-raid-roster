@@ -333,16 +333,23 @@ local function focusLineup(window, team, group)
 end
 
 function Window:SetTeam(team, owner)
-    if not canClick(self, owner) or Plans.TeamCount(self.plan) < 2 then return end
+    if not canClick(self, owner) or not self.plan then return end
     if team ~= nil and not Plans.TeamBounds(self.plan, team) then return end
     focusLineup(self, team, nil)
 end
 
-function Window:ToggleGroup(number, owner)
+function Window:SetGroup(number, owner)
     if not canClick(self, owner) or not Plans.IsGroup(self.plan, number) then return end
     local team = Plans.TeamForSlot(self.plan, number * ns.groupSize)
-    local group = self.focusGroup ~= number and number or nil
-    focusLineup(self, team, group)
+    focusLineup(self, team, number)
+end
+
+function Window:ToggleGroup(number, owner)
+    if self.focusGroup == number then
+        self:SetTeam(self.team, owner)
+    else
+        self:SetGroup(number, owner)
+    end
 end
 
 function Window:IsOnFocusedTeam(id)
@@ -489,7 +496,7 @@ function Window:OpenPlayerMenu(owner, id)
         if plan then
             if not position or position.list == "bench" then
                 local team, group = self.team, self.focusGroup
-                local destination = group and Plans.GroupLabel(plan, group) or team and Plans.TeamLabel(plan, team)
+                local destination = group and W.FullGroupLabel(plan, group) or team and Plans.TeamLabel(plan, team)
                 local label = destination and ("Add to " .. destination) or "Add to first open slot"
                 local add = root:CreateButton(label, function()
                     if current() and self.team == team and self.focusGroup == group then self:AddToFirstOpen(id) end

@@ -477,7 +477,7 @@ local function createPlayerDialog(overlay, window)
     return panel
 end
 
-local function createAssignmentNameDialog(overlay, window, kind, getName, rename)
+local function createAssignmentNameDialog(overlay, window, kind, getName, rename, defaultLabel)
     local panel = createDialog(overlay, 364, 145, "Save")
     fieldLabel(panel, kind .. " name", 18, 39)
     local input = nameInput(panel, overlay, 328, 32)
@@ -486,7 +486,7 @@ local function createAssignmentNameDialog(overlay, window, kind, getName, rename
 
     function panel:Open(plan, number)
         self.plan, self.number = plan, number
-        local defaultName = ("%s %d"):format(kind, number)
+        local defaultName = defaultLabel and defaultLabel(plan, number) or ("%s %d"):format(kind, number)
         self.title:SetText("Rename " .. defaultName)
         hint:SetText(("Leave blank to use %s."):format(defaultName))
         input:SetText(getName(plan, number) or "")
@@ -694,7 +694,7 @@ function ns.CreateDialogs(window)
         overlay = overlay, plan = createPlanDialog(overlay, window), player = createPlayerDialog(overlay, window),
         group = createAssignmentNameDialog(overlay, window, "Group", function(plan, number)
             return plan.groupNames and plan.groupNames[number]
-        end, Plans.RenameGroup),
+        end, Plans.RenameGroup, Plans.DefaultGroupLabel),
         team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
         delete = createDeleteDialog(overlay, window),
         export = createCopyDialog(overlay, "Copy raid roster", 492, true),

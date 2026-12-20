@@ -477,3 +477,37 @@ do
     assert(member.level == 50)
 end
 print("Passed guest level defaults, validation, edits, cancellation and snapshot persistence")
+
+-- The fifth group on the board is the first group of the second 20-player raid.
+do
+    local plan = Plans.New(database, scope, "Split", 40, 20)
+    window:SelectPlan(plan.id)
+    local function headings(team)
+        local labels = {}
+        local heading = team and "##" or "###"
+        for label in Plans.Export(scope, plan, team):gmatch("\n" .. heading .. " ([^\n]+)") do
+            labels[#labels + 1] = label
+        end
+        return table.concat(labels, "|")
+    end
+    local defaults = "Group 1|Group 2|Group 3|Group 4"
+    assert(headings() == defaults .. "|" .. defaults)
+    assert(headings(2) == defaults)
+    Plans.RenameGroup(scope, plan, 1, "Tanks")
+    local dialog = window.dialogs.group
+    dialog:Open(plan, 5)
+    assert(dialog.title:GetText() == "Rename Group 1" and dialog.input:GetText() == "")
+    dialog.input:SetText("Casters")
+    dialog:Submit()
+    assert(plan.groupNames[1] == "Tanks" and plan.groupNames[5] == "Casters")
+    assert(headings(2) == "Casters|Group 2|Group 3|Group 4")
+    local snapshot = assert(Plans.ValidateSnapshot(Plans.Snapshot(scope, plan)))
+    assert(Plans.GroupLabel(snapshot, 5) == "Casters" and Plans.GroupLabel(snapshot, 8) == "Group 4")
+    dialog:Open(plan, 5)
+    assert(dialog.title:GetText() == "Rename Group 1" and dialog.input:GetText() == "Casters")
+    dialog.input:SetText("")
+    dialog:Submit()
+    assert(headings(2) == defaults and Plans.GroupLabel(plan, 1) == "Tanks")
+    assert(Plans.FirstOpen(plan, 5) == 21)
+end
+print("Passed per-team group numbering, rename dialog, snapshots and roster exports")

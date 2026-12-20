@@ -268,31 +268,51 @@ local function headerCountWidth(parent)
     return math.ceil(math.max(countWidth, measure:GetUnboundedStringWidth()))
 end
 
-local function createTeamSelector(parent, window, layout)
-    local function selection()
-        local name = window.team and ns.Plans.TeamLabel(window.plan, window.team) or "All Teams"
-        local prefix = window.focusGroup and ("G%d · "):format(window.focusGroup)
-        return name, prefix
+local function createCompositionSelector(parent, window, layout)
+    local Plans = ns.Plans
+    local function allLabel(plan)
+        return Plans.TeamCount(plan) > 1 and "All Teams" or "Entire Raid"
+    end
+    local function selection(forTooltip)
+        local plan, team, group = window.plan, window.team, window.focusGroup
+        if group then
+            return forTooltip and W.FullGroupLabel(plan, group) or Plans.GroupLabel(plan, group)
+        end
+        if team then return Plans.TeamLabel(plan, team) end
+        return allLabel(plan)
     end
     local button = W.PaneDropdown(parent, window, "Composition", layout, selection, function(tip)
-        if window.focusGroup then
-            tip:AddLine(ns.Plans.GroupLabel(window.plan, window.focusGroup), 0.93, 0.77, 0.44)
+        if Plans.TeamCount(window.plan) < 2 then
+            tip:AddLine("Click to choose the entire raid or a group.", 0.92, 0.87, 0.76, true)
+            return
         end
-        tip:AddLine("Click to choose a view. Scroll in Composition to cycle through individual teams.", 0.92, 0.87, 0.76, true)
+        tip:AddLine("Click to choose a team or group. Scroll in Composition to cycle through teams.", 0.92, 0.87, 0.76, true)
         if window.team then tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74) end
     end)
     button:Hide()
     button:SetupMenu(function(owner, root)
         local plan = window.plan
-        if window.drag or ns.Plans.TeamCount(plan) < 2 then return end
-        local function selected(team) return window.team == team end
-        local function choose(team)
+        if window.drag or not plan then return end
+        local function teamSelected(team) return not window.focusGroup and window.team == team end
+        local function groupSelected(group) return window.focusGroup == group end
+        local function chooseTeam(team)
             if window.plan == plan then window:SetTeam(team, owner) end
         end
-        root:CreateRadio("All Teams", function() return not window.team end, function() choose(nil) end)
+        local function chooseGroup(group)
+            if window.plan == plan then window:SetGroup(group, owner) end
+        end
+
+        root:CreateRadio(allLabel(plan), teamSelected, chooseTeam)
         root:CreateDivider()
-        for team = 1, ns.Plans.TeamCount(plan) do
-            root:CreateRadio(ns.Plans.TeamLabel(plan, team), selected, choose, team)
+        local previousTeam
+        for group = 1, plan.size / ns.groupSize do
+            local team = Plans.TeamForSlot(plan, group * ns.groupSize)
+            if team ~= previousTeam then
+                root:CreateRadio(Plans.TeamLabel(plan, team), teamSelected, chooseTeam, team)
+                previousTeam = team
+            end
+            local label = Plans.GroupLabel(plan, group)
+            root:CreateRadio(team and ("    " .. label) or label, groupSelected, chooseGroup, group)
         end
     end)
 
@@ -458,16 +478,16 @@ function ns.CreateSummary(panel, window)
     composition:SetSize(panel:GetWidth(), coverageTop)
     local title = W.Text(composition, "GameFontNormal", W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
-    local teamHeader, unassigned = headerRow(composition, -5)
+    local compositionHeader, unassigned = headerRow(composition, -5)
     title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -countGap, 1)
-    local teamSelector = createTeamSelector(teamHeader, window, layout)
-    teamSelector:SetPoint("LEFT")
+    local selector = createCompositionSelector(compositionHeader, window, layout)
+    selector:SetPoint("LEFT")
 
     -- Keep wheel input above the Coverage divider, including the gaps between filters.
     W.StepOnWheel(composition, function(direction)
         local count = ns.Plans.TeamCount(window.plan)
         if window.drag or count < 2 then return end
-        if teamSelector:IsMenuOpen() then teamSelector:CloseMenu() end
+        if selector:IsMenuOpen() then selector:CloseMenu() end
         -- All Teams is a menu choice, outside the wheel cycle.
         local current = window.team or (direction > 0 and 0 or 1)
         window:SetTeam((current - 1 + direction) % count + 1, composition)
@@ -579,15 +599,13 @@ function ns.CreateSummary(panel, window)
         if reset then self:ClearHover() end
         local result = window.analysis
         local plan = window.plan
-        local split = ns.Plans.TeamCount(plan) > 1
-        title:SetShown(not split)
-        title:SetText(window.focusGroup and ns.Plans.GroupLabel(plan, window.focusGroup) or "Composition")
-        composition:EnableMouseWheel(split)
+        title:SetShown(not plan)
+        composition:EnableMouseWheel(ns.Plans.TeamCount(plan) > 1)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
         unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
-        teamSelector:SetShown(split)
-        teamSelector:Refresh(reset)
+        selector:SetShown(plan ~= nil)
+        selector:Refresh(reset)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)

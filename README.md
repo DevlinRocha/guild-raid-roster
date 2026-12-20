@@ -45,11 +45,15 @@ Personal plans return to **My Plans**. If the name is taken, the restored plan g
 
 Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
 
-Click a team header or choose a team from the Composition dropdown. **All Teams** combines assigned players from every raid in the plan. Scroll anywhere above the Coverage divider to cycle through individual teams. From All Teams, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
+Group numbers restart at **Group 1** for each team. Each 10-player raid has Groups 1–2, each 20-player raid has Groups 1–4, and a single 40-player raid has Groups 1–8. Custom names stay with their groups. Clearing a name restores that group’s number within its team.
+
+Use the **Composition** dropdown to choose which players to inspect. In a single raid, choose **Entire Raid** or a group. In a split plan, choose **All Teams**, a team, or one of the groups indented beneath that team. Groups appear in board order and use their custom names. Choosing a group focuses its five slots in both Composition and Coverage.
+
+In split plans, you can also click a team header or scroll anywhere above the Coverage divider to cycle through teams. From **All Teams**, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
 
 The Composition and Coverage dropdowns share a fixed width and leave room for both counts, even when no players are unassigned. Names that don’t fit end in an ellipsis, including “Recommended” with wider fonts. Hover over either dropdown or open its menu to read the full name.
 
-Click a group header to focus its five slots, even in a single raid. Click it again to see its whole raid. Choosing a team also clears group focus. The highlighted header and the Composition heading show the current group. **Add to** targets the focused group, the selected team, or the first open slot across All Teams. Hovering over a class or role highlights matches in the current selection.
+Click a group header on the board to focus it. Click it again to see its whole raid. Choosing a team or **Entire Raid** also clears group focus. The Composition dropdown shows the focused group’s name. In a split plan, hover over it to see both names, such as **Dusk · Casters**. **Add to** targets the focused group, the selected team, or the first open slot across All Teams. Hovering over a class or role highlights matches in the current selection.
 
 Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Full-plan exports and raid history preserve the team boundaries.
 

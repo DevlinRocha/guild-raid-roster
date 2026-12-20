@@ -160,9 +160,19 @@ function Plans.IsGroup(plan, number)
     return plan and type(number) == "number" and number % 1 == 0 and number >= 1 and number <= plan.size / ns.groupSize
 end
 
+-- Slots and custom names use the group index across the whole plan.
+-- Only the displayed number starts over for each team.
+function Plans.DefaultGroupLabel(plan, number)
+    if plan.teamSize then
+        local groupsPerTeam = plan.teamSize / ns.groupSize
+        number = (number - 1) % groupsPerTeam + 1
+    end
+    return ("Group %d"):format(number)
+end
+
 function Plans.GroupLabel(plan, number)
     local name = plan.groupNames and plan.groupNames[number]
-    return name or "Group " .. number
+    return name or Plans.DefaultGroupLabel(plan, number)
 end
 
 function Plans.RenameGroup(scope, plan, number, name)
