@@ -144,7 +144,7 @@ function W.ShowCoverageReport(row, window)
             addStatusLine(tip, label, unit.status, color)
         end
     elseif window.focusGroup and effect.raidWide then
-        W.AddWrappedLine(tip, "Includes providers in other groups of this raid.", W.colors.tooltipAccent)
+        W.AddWrappedLine(tip, "Includes providers in other groups on this team.", W.colors.tooltipAccent)
     end
     if #report.providers > 0 then
         addProviderLines(tip, "Active group providers", report.providers, row.plan)

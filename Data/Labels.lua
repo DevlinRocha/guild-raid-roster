@@ -23,3 +23,11 @@ ns.labels = {
         [Permission.view] = "View drafts", [Permission.edit] = "Edit drafts", [Permission.publish] = "Publish",
     },
 }
+
+function ns.TeamSizeLabel(size)
+    return size .. " players"
+end
+
+function ns.TeamCountLabel(count)
+    return count == 1 and "1 team" or count .. " teams"
+end

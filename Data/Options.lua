@@ -1,9 +1,9 @@
 local _, ns = ...
 
-local function raidSizes()
+local function teamSizes()
     local choices = {}
     for _, layout in ipairs(ns.Plans.raidOptions) do
-        choices[#choices + 1] = { value = layout.size, label = layout.size .. " players" }
+        choices[#choices + 1] = { value = layout.size, label = ns.TeamSizeLabel(layout.size) }
     end
     return choices
 end
@@ -11,7 +11,7 @@ end
 local function teamCounts(options)
     local choices = {}
     for count = 1, ns.Plans.MaxRaidCount(options.defaultRaidSize) do
-        choices[count] = { value = count, label = count == 1 and "1 team" or count .. " teams" }
+        choices[count] = { value = count, label = ns.TeamCountLabel(count) }
     end
     return choices
 end
@@ -35,14 +35,15 @@ ns.optionDefinitions = {
         hint = "Keep each guild’s filters between sessions. Search text stays temporary.",
     },
     {
-        section = "New plans", key = "defaultRaidSize", default = 20, choices = raidSizes,
-        label = "Default raid size",
+        -- Keep the existing SavedVariables and WoW setting key for team size.
+        section = "New plans", key = "defaultRaidSize", default = 20, choices = teamSizes,
+        label = "Default team size",
         hint = "Choose the number of players on each team in a new plan.",
     },
     {
         key = "defaultTeamCount", default = 1, choices = teamCounts,
         label = "Default team count",
-        hint = "Sets Raid count in New Plan. Larger raids allow fewer teams.",
+        hint = "Choose how many teams to start with, up to 40 players total.",
     },
 }
 

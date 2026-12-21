@@ -2,6 +2,7 @@
 local ui = dofile("tests/support/ui.lua")
 local create, lastFrame = CreateFrame
 local checks, buttons, native, dropdowns = {}, {}, {}, {}
+local radioButtons = {}
 function CreateFrame(kind, name, parent, template)
     local frame = create(kind, name, parent, template)
     lastFrame = frame
@@ -16,6 +17,8 @@ function CreateFrame(kind, name, parent, template)
         elseif kind == "Button" then
             buttons[#buttons + 1] = frame
         end
+    elseif kind == "CheckButton" then
+        radioButtons[#radioButtons + 1] = frame
     end
     function frame:SetAllPoints(target) self.anchor = target end
     function frame:IsVisible()
@@ -129,6 +132,14 @@ time, date, SlashCmdList = os.time, os.date, {}
 
 local ns = assert(loadfile("tests/support/load_addon.lua"))(true)
 local startup, window, createWindow = lastFrame, nil, ns.CreateWindow
+local labels, createText = {}, ns.Widgets.Text
+function ns.Widgets.Text(parent, font, color, text)
+    if text then
+        labels[parent] = labels[parent] or {}
+        labels[parent][text] = true
+    end
+    return createText(parent, font, color, text)
+end
 local rows, playerRow = {}, ns.Widgets.PlayerRow
 function ns.Widgets.PlayerRow(...)
     local row = playerRow(...)
@@ -205,6 +216,8 @@ local function choose(control, setting, value)
     assert(setting:GetValue() == value)
 end
 assert(size.caption == "20 players" and count.caption == "1 team")
+assert(native.defaultRaidSize.label == "Default team size" and labels[panel][native.defaultRaidSize.label])
+assert(native.defaultTeamCount.label == "Default team count" and labels[panel][native.defaultTeamCount.label])
 choose(size, native.defaultRaidSize, 10)
 assert(#native.defaultTeamCount.items == 4)
 choose(count, native.defaultTeamCount, 4)
@@ -221,6 +234,26 @@ assert(window.planner:IsVisible() and window.selector.parent:IsVisible() and not
 local editor = window.dialogs.plan
 editor:Open()
 assert(editor.raidSize == 10 and editor.raidCount == 3 and editor.capacity == 30)
+assert(labels[editor]["Team size"] and labels[editor]["Team count"])
+local sizes, counts = {}, {}
+for _, button in ipairs(radioButtons) do
+    if button.parent == editor then
+        if button.raidCount then
+            counts[button.raidCount] = button.label:GetText()
+        else
+            sizes[#sizes + 1] = button.label:GetText()
+        end
+        local ring = button.label.point[2]
+        local inset = ring.point[2] + ring:GetWidth() + button.label.point[4]
+        assert(inset + button.label:GetStringWidth() <= button:GetWidth(), "Team choice exceeds its button")
+    end
+end
+for index, item in ipairs(native.defaultRaidSize.items) do
+    assert(sizes[index] == item.label, "Team sizes must match both settings menus")
+end
+for _, item in ipairs(native.defaultTeamCount.items) do
+    assert(counts[item.value] == item.label, "Team counts must match both settings menus")
+end
 editor:SetRaidSize(40)
 window.dialogs.overlay:Hide()
 assert(db.options.defaultRaidSize == 10 and db.options.defaultTeamCount == 3)

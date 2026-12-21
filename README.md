@@ -5,26 +5,26 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 ## Getting started
 
 1. Keep the `GuildRaidRoster` folder in `_forever_/Interface/AddOns` and enable **Guild Raid Roster** in the character select AddOns menu. If the game was open when the addon was installed, restart the client so it discovers the new addon.
-2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Raid plans**, select **New Plan**, and choose the size of each raid and the raid count.
+2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Raid plans**, select **New Plan**, and choose **Team size** and **Team count**.
 3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Use **Levels → Level 60** to show just level 60s. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a character to edit their main spec, off-spec, and roles, or to move them using the menu. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that raid. The player menu has the same toggle.
 4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a raid slot or the bench back to the left roster to remove them from the plan. Look for **Remove from plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied raid slot benches the previous occupant. Use **Add Guest** to add someone outside the guild.
 5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename group**. Leave the name blank to restore its default number label.
 6. Right-click a player and choose **Invite** to use WoW’s normal group invite.
-7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Shrinking a raid moves players from the removed groups to the bench.
+7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Reducing a plan’s capacity moves players from the removed groups to the bench.
 
-**My Plans** shows the most recently updated plans first. Creating, editing, or restoring a plan moves it to the top and updates the date beside its raid size. Hover over the row for the full local date and time. Opening, locking, or unlocking a plan leaves both its position and date unchanged. Older plans without a recorded date show only their size until you edit or restore them.
+**My Plans** shows the most recently updated plans first. Creating, editing, or restoring a plan moves it to the top and updates the date beside its team layout. Hover over the row for the full local date and time. Opening, locking, or unlocking a plan leaves both its position and date unchanged. Older plans without a recorded date show only their team layout until you edit or restore them.
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Main and off-spec profiles are saved locally and reused across plans in the same guild. The spec planned for a raid is stored on that raid's assignment. Personal plans duplicated within My Plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
 
 ## Locking a plan
 
-Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add Guest** stays visible but disabled. In **My Plans**, a small padlock beside the raid size marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
+Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add Guest** stays visible but disabled. In **My Plans**, a small padlock beside the team layout marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
 
 You can still invite players, export, duplicate, or save a history snapshot. Unlock before changing, moving, publishing, or deleting the plan. A lock on an in-progress guild revision applies only to your local work.
 
 ## Guild raid plans
 
-- In **Drafts** and **Published**, the date beside the raid size shows when that version was last saved or published. Hover over a row for the full local date and time. Saving a draft leaves the published date unchanged.
+- In **Drafts** and **Published**, the date beside the team layout shows when that version was last saved or published. Hover over a row for the full local date and time. Saving a draft leaves the published date unchanged.
 - **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
 - Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
 - Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
@@ -43,17 +43,17 @@ Personal plans return to **My Plans**. If the name is taken, the restored plan g
 
 ## Split teams
 
-Set **Raid size** and **Raid count** when creating a plan or in **Options → Edit plan**. Choose one to four 10-player raids, one or two 20-player raids, or a single 40-player raid.
+Set **Team size** and **Team count** when creating a plan or in **Options → Edit plan**. For example, a team size of 20 and a team count of 2 create a 40-player plan. You can have up to four teams of 10, two teams of 20, or one team of 40.
 
-Group numbers restart at **Group 1** for each team. Each 10-player raid has Groups 1–2, each 20-player raid has Groups 1–4, and a single 40-player raid has Groups 1–8. Custom names stay with their groups. Clearing a name restores that group’s number within its team.
+Group numbers restart at **Group 1** for each team. A team of 10 has Groups 1–2, a team of 20 has Groups 1–4, and a team of 40 has Groups 1–8. Custom names stay with their groups. Clearing a name restores that group’s number within its team.
 
-Use the **Composition** dropdown to choose which players to inspect. In a single raid, choose **Entire Raid** or a group. In a split plan, choose **All Teams**, a team, or one of the groups indented beneath that team. Groups appear in board order and use their custom names. Choosing a group focuses its five slots in both Composition and Coverage.
+Use the **Composition** dropdown to choose which players to inspect. In a single-team plan, choose **Entire Raid** or a group. In a split plan, choose **All Teams**, a team, or one of the groups indented beneath that team. Groups appear in board order and use their custom names. Choosing a group focuses its five slots in both Composition and Coverage.
 
 In split plans, you can also click a team header or scroll anywhere above the Coverage divider to cycle through teams. From **All Teams**, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
 
 The Composition and Coverage dropdowns share a fixed 160-pixel width. A count shrinks only if it would overlap the dropdown. Hover over either dropdown or open its menu to read the full name.
 
-Click a group header on the board to focus it. Click it again to see its whole raid. Choosing a team or **Entire Raid** also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across All Teams.
+Click a group header on the board to focus it. Click it again to see the full team. Choosing a team, **All Teams**, or **Entire Raid** also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across All Teams.
 
 For a focused group in a split plan, the dropdown shows both names when they fit, as in **Team 2 · Group 1**. When only one name is custom, the dropdown shortens the default label first. Long custom names can appear as **Midnight Raiders… · G1** or **T2 · Shadow Casters…**. If both names are custom, the dropdown keeps the full group name first, then tries the full team name with a group number, as in **Dusk Vanguard · G1**. If neither fits, it shortens the team to **T2** and shows as much of the group name as fits. Default labels can shorten to **T2 · G1**. Group numbers always refer to the selected team.
 
@@ -72,7 +72,7 @@ Choose **Defaults → Reset** in GRR or confirm **Defaults** for the **Guild Rai
 - **Show spec icons** starts on. It uses the planned spec in the guild list, raid groups, bench, drag preview, and Composition tooltips. Players without a known spec keep their class icon. Turn it off to use class icons throughout these views.
 - **Automatically expand tooltips** starts off. Turn it on to see names when hovering over a class, role, or unassigned role count in Composition, just as if you were holding Shift.
 - **Remember roster filters** starts off. Turning it on saves the current class, role, level, Online, Unassigned, and Coverage filters separately for each guild between sessions. Search text stays temporary. Turning it off clears the saved filters for all guilds and keeps your current selection until you switch guilds or reload.
-- **Default raid size** and **Default team count** set the starting layout for **New Plan**. The initial default is one team of 20 players. Choose up to four teams of 10, two teams of 20, or one team of 40. If you increase raid size, GRR reduces the team count as needed. You can change the layout for an individual plan without changing your defaults. Existing plans keep their layouts.
+- **Default team size** and **Default team count** apply to new plans only. GRR starts with one team of 20 players. If you increase the team size, GRR lowers the team count as needed to stay within the 40-player limit. You can edit any plan’s layout without changing your defaults.
 - **Toggle Guild Raid Roster** opens or closes the planner. GRR assigns Ctrl+J only if it’s free and the action has no shortcut when first checked. Click either shortcut slot and press a key combination, or press Esc to cancel. Right-click a slot to clear it. The settings page leaves shortcuts used by other actions alone.
 
 Roster preferences and new plan defaults apply to all characters on this account. Shortcuts use WoW’s current account or character binding set and also appear under **Esc → Options → Keybindings → Guild Raid Roster**. You can change them outside combat.
@@ -105,7 +105,7 @@ If the list needs two columns, read down the left column first, then the right. 
 
 Party-only effects need a provider in each five-player group. Their status shows how many groups are covered, such as **2/4 groups**. In **All Teams**, other rows count teams with a provider. Individually targeted spells and debuffs also use team counts.
 
-When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group in the same raid. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.
+When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group on the same team. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.
 
 Each planned group or team counts once, including empty ones. A confirmed provider takes priority over assumptions on the same team. Hover to see each team's or group's status, provider names and bench candidates. The fraction beside the Coverage dropdown counts fully confirmed rows out of all rows on the current tab. Hover over it for the full description.
 
@@ -189,7 +189,7 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 | `Data/Labels.lua` | Shared display text for controls, plan tabs, permissions, and roster exports |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
 | `Model/Plans.lua` | Shared plan records, naming, validation, edit ordering, player assignments, and export |
-| `Model/PlanLayout.lua` | Raid sizes, team and group numbering, renaming, and swaps |
+| `Model/PlanLayout.lua` | Team sizes, team and group numbering, renaming, and swaps |
 | `Model/PlanSnapshots.lua`, `Model/PlanHistory.lua` | Snapshot copying and validation, locks, history, deletion, and restoration |
 | `Model/Composition.lua`, `Model/Coverage.lua` | Composition and provider estimates |
 | `UI/Style.lua` | Shared visual defaults for colors, fonts, list spacing, icons, and summary headers |

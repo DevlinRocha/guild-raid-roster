@@ -471,7 +471,7 @@ do
 end
 print("Passed guest level defaults, validation, edits, cancellation and snapshot persistence")
 
--- The fifth group on the board is the first group of the second 20-player raid.
+-- The fifth group on the board is the first group of the second 20-player team.
 do
     local plan = Plans.New(database, scope, "Split", 40, 20)
     window:SelectPlan(plan.id)
@@ -484,6 +484,10 @@ do
         return table.concat(labels, "|")
     end
     local defaults = "Group 1|Group 2|Group 3|Group 4"
+    local export = Plans.Export(scope, plan)
+    assert(export:find("# Split (40-player plan)", 1, true))
+    assert(export:find("## Team 2 (20 players)", 1, true))
+    assert(Plans.Export(scope, plan, 2):find("# Split · Team 2 (20 players)", 1, true))
     assert(headings() == defaults .. "|" .. defaults)
     assert(headings(2) == defaults)
     Plans.RenameGroup(scope, plan, 1, "Tanks")
@@ -520,6 +524,8 @@ do
             assert(editor.capacity == size and editor.raidCount == count)
             assert(not Plans.Validate(roster, name, size, nil, teamSize))
             local plan = Plans.New(db, roster, name, size, teamSize)
+            local title = ("# %s (%d-player plan)"):format(name, size)
+            assert(Plans.Export(roster, plan):match("^[^\n]+") == title)
             local snapshot = assert(Plans.ValidateSnapshot(Plans.Snapshot(roster, plan)))
             assert(snapshot.size == size and snapshot.teamSize == teamSize)
             assert(Plans.GroupCount(plan) * ns.groupSize == size)
@@ -531,13 +537,13 @@ do
                 assert(Plans.DisplayGroupNumber(plan, group) == math.ceil(((slot - 1) % option.size + 1) / ns.groupSize))
             end
             local tooLarge = (option.maxCount + 1) * option.size
-            assert(Plans.Validate(roster, "Invalid", tooLarge, nil, option.size))
+            assert(Plans.Validate(roster, "Invalid", tooLarge, nil, option.size) == "Choose a valid team size and team count.")
             snapshot.size, snapshot.teamSize = tooLarge, option.size
             assert(not Plans.ValidateSnapshot(snapshot))
         end
     end
 end
-print("Passed raid layout validation and seat mapping for every raid size")
+print("Passed plan layout validation and seat mapping for every team size")
 
 -- Dragging a named group keeps focus attached to it, even across teams.
 do

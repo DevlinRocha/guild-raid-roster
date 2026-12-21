@@ -122,7 +122,7 @@ local function createGroup(panel, window, number)
         if window.drag or not window.plan then return end
         local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
         if group.roleText then tip:AddLine(group.roleText, unpack(W.colors.muted)) end
-        tip:AddLine("Click to focus this group. Click again to view its raid.", unpack(W.colors.tooltipText))
+        tip:AddLine("Click to focus this group. Click again to view the full team.", unpack(W.colors.tooltipText))
         if window:CanEditPlan() then tip:AddLine("Right-click to rename. Drag to swap groups.", unpack(W.colors.muted)) end
         local hint = window:EditHint()
         if hint then W.AddWrappedLine(tip, hint) end

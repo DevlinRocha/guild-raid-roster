@@ -3,7 +3,7 @@ local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
 local Kind = ns.planKind
 
 function ns.CreatePlanDialog(overlay, window)
-    local width, height, inset = 368, 210, 18
+    local width, height, inset = 400, 210, 18
     local sizeTop, countTop, messageTop = 88, 114, 143
     local choiceLeft, choiceHeight = 86, 22
     local panel = Dialogs.Create(overlay, width, height, ns.labels.save)
@@ -18,8 +18,8 @@ function ns.CreatePlanDialog(overlay, window)
         local label = W.Text(panel, W.fonts.smallHeading, W.colors.muted, text)
         label:SetPoint("LEFT", panel, "TOPLEFT", inset, -(top + choiceHeight / 2))
     end
-    choiceLabel("Raid size", sizeTop)
-    choiceLabel("Raid count", countTop)
+    choiceLabel("Team size", sizeTop)
+    choiceLabel("Team count", countTop)
 
     local total = W.Text(panel, nil, W.colors.muted)
     total:SetPoint("TOPRIGHT", -inset, -messageTop)
@@ -27,7 +27,8 @@ function ns.CreatePlanDialog(overlay, window)
     local errorText = Dialogs.ErrorLabel(panel)
 
     local sizeButtons, countButtons = {}, {}
-    local function choice(index, top, choiceWidth, label, onClick)
+    local function choice(index, top, columns, label, onClick)
+        local choiceWidth = math.floor((width - choiceLeft - inset) / columns)
         local button = W.RadioButton(panel, choiceWidth, choiceHeight, label, onClick)
         button:SetPoint("TOPLEFT", choiceLeft + (index - 1) * choiceWidth, -top)
         return button
@@ -35,12 +36,12 @@ function ns.CreatePlanDialog(overlay, window)
 
     for index, option in ipairs(Plans.raidOptions) do
         local size = option.size
-        sizeButtons[size] = choice(index, sizeTop, 86, size .. " players", function()
+        sizeButtons[size] = choice(index, sizeTop, #Plans.raidOptions, ns.TeamSizeLabel(size), function()
             panel:SetRaidSize(size)
         end)
     end
     for count = 1, Plans.maxTeams do
-        local button = choice(count, countTop, 66, ("%d %s"):format(count, count == 1 and "raid" or "raids"), function(self)
+        local button = choice(count, countTop, Plans.maxTeams, ns.TeamCountLabel(count), function(self)
             panel:SetRaidCount(self.raidCount)
         end)
         button.raidCount = count

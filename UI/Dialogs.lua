@@ -143,7 +143,7 @@ function ns.CreateDialogs(window)
         group = createAssignmentNameDialog(overlay, window, "Group", Plans.GroupName, Plans.RenameGroup, Plans.DefaultGroupLabel),
         team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
         delete = ns.CreateDeleteDialog(overlay, window),
-        export = createCopyDialog(overlay, "Copy raid roster", 492, true),
+        export = createCopyDialog(overlay, "Copy roster", 492, true),
         copyName = createCopyDialog(overlay, ns.labels.copyName, 332),
         copyArmory = createCopyDialog(overlay, ns.labels.copyArmory, 548),
         permissions = ns.CreateGuildPermissions(overlay, window),

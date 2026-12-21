@@ -11,7 +11,7 @@ local labels = ns.labels.planTabs
 
 local function planDetail(plan, view, includeDate)
     local teams = Plans.TeamCount(plan)
-    local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ("%d players"):format(plan.size)
+    local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ns.TeamSizeLabel(plan.size)
     if includeDate then
         local timestamp = Plans.LibraryDate(plan[dateFields[view]], true)
         if timestamp then detail = timestamp .. "  ·  " .. detail end

@@ -27,7 +27,7 @@ end
 
 function Plans.Validate(scope, name, size, currentId, teamSize)
     if name == "" then return "Enter a name for the plan." end
-    if not Plans.ValidLayout(size, teamSize) then return "Choose a raid size and count." end
+    if not Plans.ValidLayout(size, teamSize) then return "Choose a valid team size and team count." end
     for _, id in ipairs(scope.order) do
         if id ~= currentId and scope.plans[id].name:lower() == name:lower() then
             return "A plan with that name already exists."
@@ -301,9 +301,8 @@ end
 function Plans.Export(scope, plan, team)
     local first, last = Plans.TeamBounds(plan, team)
     local title = first and (plan.name .. " · " .. Plans.TeamLabel(plan, team)) or plan.name
-    local size = first and plan.teamSize or plan.size
-    local kind = not first and plan.teamSize and "plan" or "raid"
-    local lines = { ("# %s (%d-player %s)"):format(markdownText(title), size, kind) }
+    local size = first and ns.TeamSizeLabel(plan.teamSize) or ("%d-player plan"):format(plan.size)
+    local lines = { ("# %s (%s)"):format(markdownText(title), size) }
     if plan.savedAt then
         lines[#lines + 1] = ""
         lines[#lines + 1] = "Saved " .. Plans.HistoryDate(plan)
@@ -338,7 +337,7 @@ function Plans.Export(scope, plan, team)
     elseif plan.teamSize then
         for number = 1, Plans.TeamCount(plan) do
             local firstSlot, lastSlot = Plans.TeamBounds(plan, number)
-            addSection(("%s (%d-player raid)"):format(Plans.TeamLabel(plan, number), plan.teamSize), "##")
+            addSection(("%s (%s)"):format(Plans.TeamLabel(plan, number), ns.TeamSizeLabel(plan.teamSize)), "##")
             addGroups(firstSlot, lastSlot, "###")
         end
     else
