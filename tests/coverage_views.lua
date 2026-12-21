@@ -1,7 +1,6 @@
 -- Run from the addon directory with Lua 5.1. Stub drawing and exercise the real menu and editor.
 local function noop() end
--- Simulate proportional type with fractional widths. The two m's make
--- "Recommended" wider than the old 76-unit label.
+-- Simulate proportional type with fractional widths.
 local advance = 6.5
 local function textWidth(text)
     local _, letters = text:gsub("[^\128-\191]", "")
@@ -22,10 +21,13 @@ local function widget()
         SetWordWrap = function(self, wrap) self.wrap = wrap end,
         SetPoint = function(self, ...) self.point = { ... } end,
         SetScale = function(self, scale) self.scale = scale end,
-        GetUnboundedStringWidth = function(self) return textWidth(self:GetText()) end,
+        SetTextScale = function(self, scale) self.textScale = scale end,
+        GetUnboundedStringWidth = function(self) return textWidth(self:GetText()) * (self.textScale or 1) end,
         GetStringWidth = function(self) return self:GetUnboundedStringWidth() end,
         GetText = function(self) return self.text or "" end,
-        SetText = function(self, text) self.text = text end,
+        SetText = function(self, text) self.text = tostring(text) end,
+        SetTexture = function(self, file) self.texture = file end,
+        SetBlendMode = function(self, mode) self.blendMode = mode end,
         SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
         SetScript = function(self, event, callback) self[event] = callback end,
         HookScript = function(self, event, callback)
@@ -76,7 +78,8 @@ W.LockButton, W.ShowTooltip = widget, noop
 local cells, tooltipOn = {}, W.TooltipOn
 function W.TooltipOn(owner, render)
     local filter = owner.class or owner.filterRole
-    if filter then cells[filter] = owner end
+    if filter then cells[filter] = owner
+    elseif owner.value then cells[owner.parent] = owner end
     tooltipOn(owner, render)
 end
 local panes, createDropdown = {}, W.PaneDropdown
@@ -158,10 +161,20 @@ end
 
 -- Updating native menu text must not widen either column or restore a long caption.
 local fixedWidth = dropdown:GetWidth()
-local reference = textWidth("Recommended")
-local unassigned, available = teams.parent.label, dropdown.parent.label
-assert(reference > 76 and dropdown.caption == "Recommended")
-assert(dropdown.Text.width >= reference and dropdown.Text.width < reference + 2)
+local unassigned, available = cells.UNKNOWN, cells[dropdown.parent]
+assert(fixedWidth == 160 and dropdown.caption == "Recommended")
+assert(not unassigned.shown)
+local iconSize = unassigned.icon.width
+assert(iconSize > 0 and iconSize == unassigned.icon.height and iconSize <= unassigned.height,
+    "The unassigned icon must be square and fit the header")
+assert(unassigned.icon.texture == "Interface\\GossipFrame\\ActiveQuestIcon")
+-- assert(unassigned.icon.blendMode == nil or unassigned.icon.blendMode == "BLEND")
+assert(unassigned.icon.point[1] == "RIGHT")
+assert(unassigned.value.point[2] == unassigned.icon and unassigned.value.point[3] == "LEFT"
+    and unassigned.value.point[4] == 2)
+local function countWidth(status)
+    return status.value:GetUnboundedStringWidth() + (status.icon and status.icon.width - status.value.point[4] or 0)
+end
 assert(window.summary.width == 216 and window.frame.scale == 1)
 assert(teams.parent.point[3] == -5 and dropdown.parent.point[3] == 0)
 local function checkHeaders()
@@ -173,20 +186,28 @@ local function checkHeaders()
         assert(button.Text.point[2] == -6, "Keep 4 units before the text and 16 for the arrow")
         assert(button.Text:GetUnboundedStringWidth() <= button.Text.width, "Caption overflow: " .. button.caption)
         local row = button.parent
-        assert(button.point[1] == "LEFT" and row.label.point[1] == "RIGHT")
+        local status = button == teams and unassigned or available
+        assert(button.point[1] == "LEFT" and status.point[1] == "RIGHT")
         assert(not row.scale and not button.scale and row.width == 202)
         assert(row.point[1] == "TOP" and row.point[2] == 0)
-        assert(fixedWidth + row.label:GetUnboundedStringWidth() + 4 <= row.width,
-            "Header overlap: " .. row.label:GetText())
+        assert(fixedWidth + status.width + 4 <= row.width)
+        assert(countWidth(status) <= status.width, "Header overlap: " .. status.value:GetText())
     end
 end
 checkHeaders() -- No unassigned players.
 do
-    assert(fixedWidth + textWidth("40/40 available") + 4 <= dropdown.parent.width)
+    assert(fixedWidth + textWidth("40/40") + 4 <= dropdown.parent.width)
     window.analysis.roles.UNKNOWN = 40
     for _, report in ipairs(window.analysis.effects) do report.status = "Available" end
     window.summary:Refresh()
-    assert(unassigned:GetText() == "40 unassigned" and available:GetText() == "17/17 available")
+    assert(unassigned.shown and unassigned.value:GetText() == "40" and available.value:GetText() == "17/17")
+    for i = 1, 3 do
+        assert(unassigned.value.color[i] == W.colors.gold[i])
+        assert(available.value.color[i] == W.colors.muted[i])
+    end
+    available:OnEnter()
+    assert(GameTooltip:GetText() == "17 of 17 buffs available")
+    available:OnLeave()
     checkHeaders()
     for i = 1, 10 do first.slots[i] = { id = "unknown" .. i } end
     window:Refresh()
@@ -196,12 +217,12 @@ do
     ns.Plans.RenameTeam(scope, first, 1, name)
     window:Refresh()
     checkHeaders()
-    assert(teams.caption == "Thursday 漢字…" and menu(teams).active == name)
+    assert(teams.caption == "Thursday 漢字 progress…" and menu(teams).active == name)
     teams:OnEnter()
     assert(GameTooltip:GetText() == "Composition · " .. name)
     window:ToggleGroup(1)
     checkHeaders()
-    assert(teams.caption == "Group 1" and window.analysis.roles.UNKNOWN == 5)
+    assert(teams.caption == "Thursday 漢字 pro… · G1" and window.analysis.roles.UNKNOWN == 5)
     local choices = menu(teams)
     assert(table.concat(choices, "|") == "All Teams|" .. name .. "|    Group 1|    Group 2|Team 2|    Group 1|    Group 2")
     assert(choices.activeIndex == 3)
@@ -211,7 +232,7 @@ do
     assert(GameTooltip:GetText() == "Composition · " .. name .. " · Group 1")
     choices.actions[6]()
     assert(window.team == 2 and window.focusGroup == 3 and window.analysis.total == 0)
-    assert(teams.caption == "Group 1" and menu(teams).activeIndex == 6)
+    assert(teams.caption == "Team 2 · Group 1" and menu(teams).activeIndex == 6)
     teams:OnEnter()
     assert(GameTooltip:GetText() == "Composition · Team 2 · Group 1")
     menu(teams)["All Teams"]()
@@ -220,19 +241,34 @@ do
     ns.Plans.RenameGroup(scope, first, 3, "Casters")
     menu(teams)["    Casters"]()
     assert(window.team == 2 and window.focusGroup == 3 and window.analysis.total == 0)
-    assert(teams.caption == "Casters" and menu(teams).active == "    Casters")
+    assert(teams.caption == "Team 2 · Casters" and menu(teams).active == "    Casters")
     teams:OnEnter()
     assert(GameTooltip:GetText() == "Composition · Team 2 · Casters")
     local longGroup = "Casters 漢字 progression"
-    ns.Plans.RenameGroup(scope, first, 3, longGroup)
-    window:Refresh()
-    checkHeaders()
-    assert(teams.caption:match("^Casters .*…$") and menu(teams).active == "    " .. longGroup)
-    teams:OnEnter()
-    assert(GameTooltip:GetText() == "Composition · Team 2 · " .. longGroup)
+    local function expectCaption(teamName, groupName, caption)
+        ns.Plans.RenameTeam(scope, first, 2, teamName)
+        ns.Plans.RenameGroup(scope, first, 3, groupName)
+        window:Refresh()
+        checkHeaders()
+        assert(teams.caption == caption, teams.caption)
+        assert(menu(teams).active == "    " .. ns.Plans.GroupLabel(first, 3))
+        teams:OnEnter()
+        assert(GameTooltip:GetText() == "Composition · " .. W.FullGroupLabel(first, 3))
+    end
+    expectCaption("Dawn", "Casters", "Dawn · Casters")
+    expectCaption("Dawn", "", "Dawn · Group 1")
+    expectCaption("Dusk Vanguard", "", "Dusk Vanguard · G1")
+    expectCaption("Ranged damage 漢字 progression", "", "Ranged damage 漢… · G1")
+    expectCaption("", "Ranged squad", "Team 2 · Ranged squad") -- Fits exactly at 160.
+    expectCaption("", "Ranged squads", "T2 · Ranged squads")
+    expectCaption("", longGroup, "T2 · Casters 漢字 prog…")
+    expectCaption("Dusk Vanguard", "Ranged squad", "T2 · Ranged squad")
+    expectCaption("Dusk Vanguard", longGroup, "Dusk Vanguard · G1")
+    expectCaption(name, longGroup, "T2 · Casters 漢字 prog…")
+    expectCaption(name, "Ranged damage 漢字 progression", "T2 · Ranged damage 漢…")
+    expectCaption("", "", "Team 2 · Group 1")
     menu(teams)["Team 2"]()
     assert(window.team == 2 and not window.focusGroup and menu(teams).active == "Team 2")
-    ns.Plans.RenameGroup(scope, first, 3, "")
     menu(teams)[name]()
     assert(window.team == 1)
     checkHeaders()
@@ -249,7 +285,7 @@ do
     first.slots = {}
     window:Refresh()
     checkHeaders()
-    assert(not window.analysis.roles.UNKNOWN and unassigned:GetText() == "" and teams.caption == "Thursday 漢字…")
+    assert(not window.analysis.roles.UNKNOWN and not unassigned.shown and teams.caption == "Thursday 漢字 progress…")
 end
 
 -- Composition hovers use the selected lineup and the spec planned for each seat.
@@ -375,6 +411,62 @@ do
     assert(GameTooltip:IsOwned(teams))
     tank:OnHide()
     assert(not tank.MODIFIER_STATE_CHANGED)
+
+    -- The count and icon share a hover target. Only active seats in scope are highlighted.
+    do
+        local colorFor
+        function window.board:HighlightPlayers(owner, getColor)
+            assert(owner == unassigned)
+            colorFor = getColor
+        end
+        function window.board:ClearPlayerHighlights(owner)
+            if owner == unassigned then colorFor = nil end
+        end
+        assign(12, "Birch", "HUNTER", "marksmanship")
+        scope.people.Birch.offSpec, scope.people.Birch.offRole = "survival", "UNKNOWN"
+        first.slots[12].useOff = true
+        assign(-3, "Spare", "HUNTER")
+        window:Refresh()
+        window:SetTeam(1)
+        assert(unassigned.shown and unassigned.value:GetText() == "1")
+        window.drag = {}
+        unassigned:OnEnter()
+        assert(not colorFor and GameTooltip:IsOwned(teams))
+        window.drag = nil
+        unassigned:OnEnter()
+        assert(GameTooltip:GetText() == "1 unassigned role" and #lines == 1 and lines[1][1]:find("Shift"))
+        assert(colorFor("Vale", "UNKNOWN") and not colorFor("Rune", "TANK") and not colorFor("Birch", "UNKNOWN"))
+        shift = true
+        unassigned:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
+        expect(1, "Hunter · Unassigned spec", 1, "Vale")
+        expectLocation(2, "Group 2")
+        window:SetTeam(nil)
+        assert(GameTooltip:GetText() == "2 unassigned roles" and #lines == 4)
+        assert(colorFor("Birch", "UNKNOWN"))
+        expect(1, "Survival Hunter", 1, "Birch")
+        expectLocation(2, "Team 2 · Group 1")
+        expect(3, "Hunter · Unassigned spec", 1, "Vale")
+        expectLocation(4, "Thursday 漢字 progression · Group 2")
+        window:SetGroup(3)
+        assert(GameTooltip:GetText() == "1 unassigned role" and not colorFor("Vale", "UNKNOWN"))
+        expect(1, "Survival Hunter", 1, "Birch")
+        assert(type(lines[2][2]) == "number")
+        shift = false
+        unassigned:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+        assert(#lines == 1 and lines[1][1]:find("Shift"))
+        window:SetGroup(1)
+        assert(not unassigned.shown and not GameTooltip.owner and not colorFor and not unassigned.MODIFIER_STATE_CHANGED)
+        first.slots[16] = { id = "missing" }
+        window:Refresh()
+        window:SetGroup(4)
+        shift = true
+        unassigned:OnEnter()
+        assert(colorFor("missing", nil) and GameTooltip:GetText() == "1 unassigned role")
+        expect(1, "Unknown class · Unassigned spec", 1, "Unknown character")
+        unassigned:OnLeave()
+        assert(not colorFor and not unassigned.MODIFIER_STATE_CHANGED and not GameTooltip.owner)
+        window.board.HighlightPlayers, window.board.ClearPlayerHighlights = nil, nil
+    end
 
     -- A 40-player list fits exactly between the four-pixel screen margins.
     first.size = 40
@@ -588,7 +680,7 @@ local longName = "Blackwing Lair progression group"
 menu()["Edit view..."]()
 submit(longName)
 checkHeaders()
-assert(dropdown.caption == "Blackwing L…")
+assert(dropdown.caption == "Blackwing Lair progr…")
 dropdown:OnEnter()
 assert(GameTooltip:GetText() == "Coverage · " .. longName)
 assert(menu().active == longName and dropdown.width - dropdown.Text.width == teams.width - teams.Text.width)
@@ -698,7 +790,7 @@ print("Passed automatic plan views, visible labels, filters, upgrade, history, c
 
 -- Wide fonts truncate the preset just like a custom name. Window and pane
 -- dimensions stay fixed, including when switching between split and single plans.
-for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 9, 11, 12 }) do
+for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
     advance = glyphWidth
     local other = ns.CreateWindow(db)
     other.scope = scope
@@ -710,21 +802,40 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 9, 11, 12 }) do
     assert(not team.parent.scale and not button.parent.scale and other.frame.scale == 1)
     button:UpdateText()
     assert(button.Text:GetUnboundedStringWidth() <= button.Text.width)
-    if glyphWidth <= 6.5 then
+    if textWidth("Recommended") <= button.Text.width then
         assert(button.caption == "Recommended")
     else
         assert(button.caption:match("…$") and menu(button).active == "Recommended")
         button:OnEnter()
         assert(GameTooltip:GetText() == "Coverage · Recommended")
     end
-    if glyphWidth <= 11 then
-        assert(buttonWidth + textWidth("40/40 available") + 4 <= button.parent.width)
-        assert(buttonWidth + textWidth("40 unassigned") + 4 <= team.parent.width)
-    else
-        assert(button.caption == "…" and buttonWidth + button.parent.label.width + 4 <= button.parent.width)
-    end
+    assert(buttonWidth == 160)
+    local missing, total = cells.UNKNOWN, cells[button.parent]
+    other.analysis.roles.UNKNOWN = 40
+    for _, report in ipairs(other.analysis.effects) do report.status = "Available" end
+    other.summary:Refresh()
+    assert(missing.value:GetText() == "40" and total.value:GetText() == "17/17")
+    assert(missing.icon.width == iconSize and missing.icon.height == iconSize,
+        "Changing fonts must leave the unassigned icon size unchanged")
+    assert(countWidth(missing) <= missing.width + 0.001)
+    assert(countWidth(total) <= total.width + 0.001)
+    other.analysis.roles.UNKNOWN = 1
+    other.summary:Refresh()
+    assert(missing.value.textScale == 1, "Restore normal text size for short counts")
     other:SelectPlan(first.id)
     assert(team.shown and team.width == buttonWidth and button.width == buttonWidth)
+    assert(team.Text:GetUnboundedStringWidth() <= team.Text.width)
+    for group = 1, 2 do
+        other:SetGroup(group)
+        assert(team.caption:match("… · G" .. group .. "$"), team.caption)
+        assert(team.Text:GetUnboundedStringWidth() <= team.Text.width)
+        team:OnEnter()
+        assert(GameTooltip:GetText() == "Composition · " .. W.FullGroupLabel(first, group))
+    end
+    other:SetGroup(4)
+    local expected = glyphWidth <= 8 and "Team 2 · Group 2" or glyphWidth <= 11 and "T2 · Group 2"
+        or glyphWidth == 12 and "Team 2 · G2" or "T2 · G2"
+    assert(team.caption == expected, team.caption)
     assert(team.Text:GetUnboundedStringWidth() <= team.Text.width)
     assert(other.frame.width == 1058 and other.summary.width == 216)
 end
@@ -766,14 +877,14 @@ do
     expect("Assumed", W.colors.orange)
     menu(teams)["All Teams"]()
     expect("4/4 teams", W.colors.orange)
-    local before = tonumber(available:GetText():match("^%d+"))
+    local before = tonumber(available.value:GetText():match("^%d+"))
     for team = 1, 4 do
         scope.people["bear" .. team].mainTalents = { [17007] = true }
         window:Refresh()
         if team < 4 then expect("4/4 teams", W.colors.orange) end
     end
     expect("4/4 teams", W.colors.green)
-    assert(tonumber(available:GetText():match("^%d+")) == before + 1)
+    assert(tonumber(available.value:GetText():match("^%d+")) == before + 1)
     window:ToggleOffSpec("bear1")
     expect("3/4 teams", W.colors.gold)
     scope.people.bear2.mainTalents = nil
@@ -857,5 +968,5 @@ end
 print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")
 
 window:SelectPlan(nil)
-assert(not teams.shown and #menu(teams) == 0)
+assert(not teams.shown and not available.shown and not unassigned.shown and #menu(teams) == 0)
 print("Passed single-raid and split-team group selection in Composition")

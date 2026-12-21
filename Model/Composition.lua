@@ -36,6 +36,10 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
                     result.roles[role] = (result.roles[role] or 0) + 1
                     if player and player.class then
                         result.classes[player.class] = (result.classes[player.class] or 0) + 1
+                    elseif not player then
+                        -- Occupied slots without profiles still contribute to the unassigned count.
+                        result.missingProfiles = result.missingProfiles or {}
+                        result.missingProfiles[#result.missingProfiles + 1] = group
                     end
                 end
             end
@@ -70,6 +74,14 @@ function ns.CompositionRows(analysis, class, role)
             groups[key] = players
             players[#players + 1] = { name = player.name or tostring(member.id), group = member.group }
         end
+    end
+
+    if role == "UNKNOWN" and analysis.missingProfiles then
+        local players = groups.UNKNOWN or {}
+        for _, group in ipairs(analysis.missingProfiles) do
+            players[#players + 1] = { name = "Unknown character", group = group }
+        end
+        groups.UNKNOWN = players
     end
 
     -- Group numbers run across the entire board in team order, regardless of team names.

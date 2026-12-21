@@ -51,9 +51,11 @@ Use the **Composition** dropdown to choose which players to inspect. In a single
 
 In split plans, you can also click a team header or scroll anywhere above the Coverage divider to cycle through teams. From **All Teams**, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
 
-The Composition and Coverage dropdowns share a fixed width and leave room for both counts, even when no players are unassigned. Names that don’t fit end in an ellipsis, including “Recommended” with wider fonts. Hover over either dropdown or open its menu to read the full name.
+The Composition and Coverage dropdowns share a fixed 160-pixel width. A count shrinks only if it would overlap the dropdown. Hover over either dropdown or open its menu to read the full name.
 
-Click a group header on the board to focus it. Click it again to see its whole raid. Choosing a team or **Entire Raid** also clears group focus. The Composition dropdown shows the focused group’s name. In a split plan, hover over it to see both names, such as **Dusk · Casters**. **Add to** targets the focused group, the selected team, or the first open slot across All Teams. Hovering over a class or role highlights matches in the current selection.
+Click a group header on the board to focus it. Click it again to see its whole raid. Choosing a team or **Entire Raid** also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across All Teams.
+
+For a focused group in a split plan, the dropdown shows both names when they fit, as in **Team 2 · Group 1**. When only one name is custom, the dropdown shortens the default label first. Long custom names can appear as **Midnight Raiders… · G1** or **T2 · Shadow Casters…**. If both names are custom, the dropdown keeps the full group name first, then tries the full team name with a group number, as in **Dusk Vanguard · G1**. If neither fits, it shortens the team to **T2** and shows as much of the group name as fits. Default labels can shorten to **T2 · G1**. Group numbers always refer to the selected team.
 
 Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Full-plan exports and raid history preserve the team boundaries.
 
@@ -81,7 +83,9 @@ The editor lists all tracked talents for the selected spec, including spells hid
 
 Tooltips sit flush against the window with their titles aligned to the hovered item. Guild and guest tooltips open to the left, while Composition and Coverage open to the right. Raid groups and bench slots use the nearest side of the grid and can overlap a side pane to keep assignments visible. When a tooltip cannot fit beside the panel, it opens directly below the highlighted item or above it if there’s too little room below. In context menus and dropdowns, explanations for disabled actions and spell previews line up with the hovered menu item.
 
-Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate.
+Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate. Hover over a class or role to highlight matching players in the current selection.
+
+The gold number beside the yellow question mark counts players without a planned role in the current selection. Hover over the number or icon to highlight them on the board. Hold **Shift** to list their names. The indicator disappears when everyone in the selection has a role.
 
 Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses its raid board icon. Missing specs appear as **Unassigned** with the class icon. Click the class or role to toggle its guild roster filter.
 
@@ -93,7 +97,7 @@ Party-only effects need a provider in each five-player group. Their status shows
 
 When you focus a single group, the status shows availability for that group. Raid-wide effects can come from any group in the same raid. Hover over an ability to see its scope and providers. For raid-wide and party-only effects, the group headers also show availability.
 
-Each planned group or team counts once, including empty ones. A confirmed provider takes priority over assumptions on the same team. Hover to see each team's or group's status, provider names and bench candidates. Only fully confirmed rows count toward the **available** total.
+Each planned group or team counts once, including empty ones. A confirmed provider takes priority over assumptions on the same team. Hover to see each team's or group's status, provider names and bench candidates. The fraction beside the Coverage dropdown counts fully confirmed rows out of all rows on the current tab. Hover over it for the full description.
 
 - **Green** means every team or group has confirmed coverage.
 - **Orange** means at least one team or group relies on an assumed talent or needs a check. Orange takes priority over gold for partial counts. An orange **4/4 teams** includes at least one assumed talent.

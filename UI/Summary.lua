@@ -3,6 +3,9 @@ local classOutlineTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\Clas
 local W = ns.Widgets
 
 local statusColors = W.coverageColors
+local headerInset, countGap, dropdownWidth = 7, 4, 160
+local unassignedIconSize = 12
+local unassignedIconGap = -2 -- Account for transparent padding in the quest icon.
 
 -- Group identical requirements once, even if many players or reserves need the same check.
 local function checkDetails(report)
@@ -209,9 +212,11 @@ local function showFilterTooltip(owner, window, measure)
     local label = class and ns.ClassName(class) or ns.roles[role].name
     local totals = class and window.analysis.classes or window.analysis.roles
     local total = totals[class or role] or 0
-    local title = ("%s · %d"):format(label, total)
-    local rows = ns.CompositionRows(window.analysis, class, role)
+    local unassigned = role == "UNKNOWN"
+    local title = unassigned and (total == 1 and "1 unassigned role" or total .. " unassigned roles")
+        or ("%s · %d"):format(label, total)
     local showNames = total > 0 and IsShiftKeyDown()
+    local rows = (showNames or not unassigned) and ns.CompositionRows(window.analysis, class, role) or {}
     if showNames then setPlayerLocations(rows, window) end
 
     local function render(columnText)
@@ -220,11 +225,9 @@ local function showFilterTooltip(owner, window, measure)
             addSpecLine(tip, row, role)
             if showNames then addNameLines(tip, row, columnText) end
         end
-        if total > 0 then
-            tip:AddLine(" ")
-            if not showNames then tip:AddLine("Hold Shift to show player names.", 0.93, 0.77, 0.44) end
-        end
-        tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74)
+        if total > 0 and not unassigned then tip:AddLine(" ") end
+        if total > 0 and not showNames then tip:AddLine("Hold Shift to show player names.", 0.93, 0.77, 0.44) end
+        if not unassigned then tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74) end
         return W.ShowTooltip(tip, window.frame)
     end
 
@@ -257,15 +260,37 @@ local function createClassCell(parent, class, width)
     return cell
 end
 
-local headerInset, countGap = 7, 4
+-- Keep both dropdowns aligned and fit only the count when a wide font needs more room.
+local function setHeaderCount(status, text)
+    local label = status.value
+    if label:GetText() == text then return end
+    label:SetTextScale(1)
+    label:SetText(text)
+    local room = status:GetWidth() - (status.icon and unassignedIconSize + unassignedIconGap or 0)
+    local width = math.ceil(label:GetUnboundedStringWidth())
+    if width > room then label:SetTextScale(room / width) end
+end
 
--- Reserve the wider two-digit count even when the unassigned count is hidden.
-local function headerCountWidth(parent)
-    local measure = W.Text(parent, nil, nil, "40 unassigned")
-    measure:Hide()
-    local countWidth = measure:GetUnboundedStringWidth()
-    measure:SetText("40/40 available")
-    return math.ceil(math.max(countWidth, measure:GetUnboundedStringWidth()))
+local function groupCaption(layout, plan, team, group)
+    local Plans = ns.Plans
+    local full = W.FullGroupLabel(plan, group)
+    if not team or W.PaneCaptionFits(layout, full) then return full end
+
+    local groupSuffix = (" · G%d"):format(Plans.DisplayGroupNumber(plan, group))
+    local customTeam = Plans.TeamName(plan, team)
+    local customGroup = plan.groupNames and plan.groupNames[group]
+    if customTeam and not customGroup then return customTeam, groupSuffix end
+
+    local shortTeam = ("T%d"):format(team)
+    local keepGroup = shortTeam .. " · " .. Plans.GroupLabel(plan, group)
+    local keepTeam = Plans.TeamLabel(plan, team) .. groupSuffix
+
+    -- Prefer the group when both names are custom or both are defaults.
+    if customGroup and not customTeam then return keepGroup end
+    if W.PaneCaptionFits(layout, keepGroup) then return keepGroup end
+    if W.PaneCaptionFits(layout, keepTeam) then return keepTeam end
+    if customGroup then return keepGroup end
+    return shortTeam .. groupSuffix
 end
 
 local function createCompositionSelector(parent, window, layout)
@@ -276,7 +301,8 @@ local function createCompositionSelector(parent, window, layout)
     local function selection(forTooltip)
         local plan, team, group = window.plan, window.team, window.focusGroup
         if group then
-            return forTooltip and W.FullGroupLabel(plan, group) or Plans.GroupLabel(plan, group)
+            if forTooltip then return W.FullGroupLabel(plan, group) end
+            return groupCaption(layout, plan, team, group)
         end
         if team then return Plans.TeamLabel(plan, team) end
         return allLabel(plan)
@@ -328,21 +354,18 @@ function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
     local headerWidth = panel:GetWidth() - 2 * headerInset
-    local maxButtonWidth = headerWidth - countGap - headerCountWidth(panel)
-    local layout = W.PaneDropdownLayout(panel, ns.Coverage.presets.recommended, maxButtonWidth)
+    local layout = W.PaneDropdownLayout(panel, dropdownWidth)
 
-    local function headerRow(parent, y)
+    local function headerRow(parent, y, countColor)
         local row = CreateFrame("Frame", nil, parent)
         row:SetSize(headerWidth, 20)
         row:SetPoint("TOP", 0, y)
-        local count = W.Text(row, nil, W.colors.muted)
-        count:SetPoint("RIGHT")
-        -- Only constrain the count if even an ellipsis would overlap it.
-        if layout.buttonWidth > maxButtonWidth then
-            count:SetWidth(headerWidth - layout.buttonWidth - countGap)
-            count:SetJustifyH("RIGHT")
-        end
-        return row, count
+        local status = CreateFrame("Frame", nil, row)
+        status:SetSize(headerWidth - layout.buttonWidth - countGap, 20)
+        status:SetPoint("RIGHT")
+        status:EnableMouse(true)
+        status.value = W.Text(status, nil, countColor)
+        return row, status
     end
 
     local playerMeasure = W.Text(panel, "GameTooltipText")
@@ -419,10 +442,12 @@ function ns.CreateSummary(panel, window)
         end
     end
 
-    local function bindFilter(cell, group, value, highlight)
-        cell:SetScript("OnClick", function()
-            if not window.drag then filters:ToggleSelection(group, value) end
-        end)
+    local function bindCompositionCell(cell, value, highlight, filterGroup)
+        if filterGroup then
+            cell:SetScript("OnClick", function()
+                if not window.drag then filters:ToggleSelection(filterGroup, value) end
+            end)
+        end
         trackHover(cell, function(owner)
             highlight(value)
             owner:RegisterEvent("MODIFIER_STATE_CHANGED")
@@ -449,7 +474,7 @@ function ns.CreateSummary(panel, window)
 
     local function highlightRole(role)
         window.board:HighlightPlayers(hovered, function(id, plannedRole)
-            if plannedRole == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if (plannedRole or "UNKNOWN") == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
@@ -478,8 +503,18 @@ function ns.CreateSummary(panel, window)
     composition:SetSize(panel:GetWidth(), coverageTop)
     local title = W.Text(composition, "GameFontNormal", W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
-    local compositionHeader, unassigned = headerRow(composition, -5)
+    local compositionHeader, unassigned = headerRow(composition, -5, W.colors.gold)
     title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -countGap, 1)
+    unassigned.filterRole = "UNKNOWN"
+    unassigned.icon = unassigned:CreateTexture(nil, "ARTWORK")
+    unassigned.icon:SetSize(unassignedIconSize, unassignedIconSize)
+    unassigned.icon:SetPoint("RIGHT")
+    unassigned.icon:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
+    -- unassigned.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    -- unassigned.icon:SetBlendMode("ADD") -- Let the pane show through the icon's black background.
+    unassigned.value:SetPoint("RIGHT", unassigned.icon, "LEFT", -unassignedIconGap, 0)
+    bindCompositionCell(unassigned, "UNKNOWN", highlightRole)
+    unassigned:Hide()
     local selector = createCompositionSelector(compositionHeader, window, layout)
     selector:SetPoint("LEFT")
 
@@ -505,7 +540,7 @@ function ns.CreateSummary(panel, window)
         label:SetPoint("TOPLEFT", 3, -2)
         cell.value = W.Text(cell, "GameFontHighlight", W.colors.cream)
         cell.value:SetPoint("TOPLEFT", 58, -1)
-        bindFilter(cell, "roles", role, highlightRole)
+        bindCompositionCell(cell, role, highlightRole, "roles")
         roleCells[role] = cell
     end
 
@@ -514,7 +549,7 @@ function ns.CreateSummary(panel, window)
         local cellWidth = width / #ns.classOrder
         local cell = createClassCell(composition, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
-        bindFilter(cell, "classes", class, highlightClass)
+        bindCompositionCell(cell, class, highlightClass, "classes")
         classCells[class] = cell
     end
 
@@ -535,7 +570,15 @@ function ns.CreateSummary(panel, window)
     W.StepOnWheel(coverage, stepCategory)
     W.StepOnWheel(header, stepCategory)
 
-    local coverageHeader, effectCount = headerRow(header, 0)
+    local coverageHeader, effectCount = headerRow(header, 0, W.colors.muted)
+    effectCount.value:SetPoint("RIGHT")
+    local function showEffectCount(owner)
+        if window.drag or not window.plan then return end
+        local category = window.category == "Utility" and "utility effects" or window.category:lower()
+        local label = ("%d of %d %s available"):format(owner.available, #window.analysis.effects, category)
+        W.ShowTooltip(W.Tooltip(owner, label), window.frame)
+    end
+    W.TooltipOn(effectCount, showEffectCount)
     local dropdown = W.CoverageDropdown(coverageHeader, window, layout)
     dropdown:SetPoint("LEFT")
 
@@ -603,7 +646,9 @@ function ns.CreateSummary(panel, window)
         composition:EnableMouseWheel(ns.Plans.TeamCount(plan) > 1)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
         local unknown = result.roles.UNKNOWN or 0
-        unassigned:SetText(unknown > 0 and (unknown .. " unassigned") or "")
+        if unknown == 0 and hovered == unassigned then self:ClearHover() end
+        setHeaderCount(unassigned, tostring(unknown))
+        unassigned:SetShown(unknown > 0)
         selector:SetShown(plan ~= nil)
         selector:Refresh(reset)
         for class, cell in pairs(classCells) do
@@ -622,7 +667,10 @@ function ns.CreateSummary(panel, window)
         for _, report in ipairs(result.effects) do
             if report.status == "Available" then count = count + 1 end
         end
-        effectCount:SetText(plan and ("%d/%d available"):format(count, #result.effects) or "")
+        effectCount.available = count
+        setHeaderCount(effectCount, plan and ("%d/%d"):format(count, #result.effects) or "")
+        effectCount:SetShown(plan ~= nil)
+        if GameTooltip:IsOwned(effectCount) then showEffectCount(effectCount) end
         dropdown:Refresh()
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
         empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or "No raid plan selected.")

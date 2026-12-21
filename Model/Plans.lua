@@ -162,12 +162,14 @@ end
 
 -- Slots and custom names use the group index across the whole plan.
 -- Only the displayed number starts over for each team.
+function Plans.DisplayGroupNumber(plan, number)
+    if not plan.teamSize then return number end
+    local groupsPerTeam = plan.teamSize / ns.groupSize
+    return (number - 1) % groupsPerTeam + 1
+end
+
 function Plans.DefaultGroupLabel(plan, number)
-    if plan.teamSize then
-        local groupsPerTeam = plan.teamSize / ns.groupSize
-        number = (number - 1) % groupsPerTeam + 1
-    end
-    return ("Group %d"):format(number)
+    return ("Group %d"):format(Plans.DisplayGroupNumber(plan, number))
 end
 
 function Plans.GroupLabel(plan, number)
