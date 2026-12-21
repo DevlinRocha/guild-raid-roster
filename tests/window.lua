@@ -6,16 +6,25 @@ for key, title in pairs(ns.labels.titles) do
     local label = ns.labels[key]
     assert(label and label:lower() == title:lower(), "Mismatched heading and control for " .. key)
 end
+assert(ns.labels.titles.mainSpec == "Main Spec" and ns.labels.titles.offSpec == "Off-Spec")
 time, date = os.time, os.date
 function IsInGuild() return false end
 function GetTime() return 1 end
 
 local panes = ui.trackPanes(W)
-local benchTitle, createText = nil, W.Text
+local captions, benchHeader, createText = {}, nil, W.Text
 function W.Text(parent, font, color, text)
     local label = createText(parent, font, color, text)
-    if font == W.fonts.heading and text == ns.labels.bench then benchTitle = label end
+    captions[parent] = captions[parent] or {}
+    table.insert(captions[parent], label)
+    if font == W.fonts.heading and text == ns.labels.bench then benchHeader = parent end
     return label
+end
+local function expectCaption(parent, expected)
+    for _, label in ipairs(captions[parent]) do
+        if label:GetText() == expected then return end
+    end
+    error("Missing caption: " .. expected)
 end
 local insets, createInset = {}, W.Inset
 function W.Inset(...)
@@ -70,7 +79,7 @@ for _, option in ipairs(Plans.teamSizeOptions) do
         plan.slots[plan.size] = { id = player.id }
         window:SelectPlan(plan.id)
         assert(window.team == (count > 1 and 1 or nil))
-        assert(benchTitle:GetText() == (count > 1 and "Shared Bench" or "Bench"))
+        expectCaption(benchHeader, count > 1 and "Shared Bench" or "Bench")
         local headers = 0
         for _, button in ipairs(boardButtons) do
             if button.teamDropZone and button:IsShown() then headers = headers + 1 end
@@ -81,6 +90,7 @@ for _, option in ipairs(Plans.teamSizeOptions) do
         window.dialogs.overlay:Hide()
         local last = groups[Plans.GroupCount(plan)]
         assert(last.rows[ns.groupSize].name:GetText() == player.name)
+        assert(last.roleText == "0 tanks  ·  1 healer")
 
         local menu, row, id = groupChoices(), 1, 0
         assert(menu.labels[1] == (count > 1 and "All Teams" or "Entire Team"))
@@ -107,7 +117,26 @@ for _, option in ipairs(Plans.teamSizeOptions) do
     end
 end
 
+-- Counts use the same wording on the bench, on group headers and in compact group tooltips.
+do
+    local plan = Plans.New(db, scope, "Reserves", 20)
+    for i, role in ipairs({ "TANK", "HEALER", "HEALER", "MELEE", "RANGED", ns.unassignedRole }) do
+        local guest = Plans.NewGuest(db, scope, "Reserve" .. i, "DRUID", plan)
+        guest.mainRole = role
+        plan.bench[i] = { id = guest.id }
+    end
+    window:SelectPlan(plan.id)
+    expectCaption(benchHeader, "1 tank  ·  2 healers  ·  1 melee  ·  1 ranged  ·  1 unassigned")
+    for i = 1, 3 do window:Move(plan.bench[1].id, "slots", i) end
+    assert(groups[1].roles:GetText() == "1 tank  ·  2 healers")
+    expectCaption(benchHeader, "0 tanks  ·  0 healers  ·  1 melee  ·  1 ranged  ·  1 unassigned")
+end
+
 local dialogs = window.dialogs
+expectCaption(dialogs.plan, "Plan name")
+expectCaption(dialogs.plan, "Team size")
+expectCaption(dialogs.plan, "Team count")
+expectCaption(dialogs.player, "Guest name")
 -- Edit a single team into a split plan and back without changing total capacity.
 local plan = Plans.New(db, scope, "Resize", 40)
 local player = Plans.NewGuest(db, scope, "Reserve", "PRIEST", plan)
@@ -120,22 +149,43 @@ dialogs.plan:SetTeamCount(2)
 dialogs.plan:Submit()
 assert(plan.size == 40 and plan.teamSize == 20 and window.team == 1)
 
--- Both controls describe the plan because the choice follows the assignment across teams.
+-- Keep the plan scope in both hints, even with the shorter menu label.
 do
     local seat, menu, openMenu = groups[1].rows[1], ui.widget(), W.Menu
     local hint, toggle
+    local actions = {}
     function window:ShowPlayerTooltip(_, _, instruction) hint = instruction end
     seat.specToggle:OnEnter()
     window.ShowPlayerTooltip = nil
     assert(hint == "Click to switch specs for this plan.")
-    function menu:CreateButton() return self end
+    function menu:CreateButton(label, action)
+        actions[label] = action or self
+        return self
+    end
+    local checkbox, tip = ui.widget(), ui.widget()
+    function checkbox:SetOnEnter(handler) self.enter = handler end
+    function checkbox:GetTooltipFrame() return tip end
+    function tip:AddLine(text) self:SetText(text) end
     function menu:CreateCheckbox(label, checked, choose)
-        assert(label == "Use off-spec for this plan" and not checked())
+        assert(label == "Use off-spec" and not checked())
         toggle = choose
+        return checkbox
     end
     function W.Menu(_, populate) populate(menu) end
+    local member = Plans.SavePerson(scope, { id = "member", name = "Member", class = "MAGE" }, plan)
+    window:OpenPlayerMenu(seat, member.id)
+    assert(actions["Edit specs"] and not actions["Edit level and specs"] and not toggle)
+    actions = {}
     window:OpenPlayerMenu(seat, player.id)
     W.Menu = openMenu
+    assert(actions["Edit level and specs"] and not actions["Edit specs"])
+    assert(actions["Copy character name"] and actions["Copy Armory link"])
+    assert(actions["Move to group"] and actions["Move to bench"] and actions["Remove from plan"])
+    local showTooltip = W.ShowTooltip
+    W.ShowTooltip = ui.noop
+    checkbox.enter(seat, checkbox)
+    W.ShowTooltip = showTooltip
+    assert(tip:GetText() == "This choice applies only to the current plan.")
     assert(toggle)()
     window:Move(player.id, "slots", 21)
     assert(plan.slots[21].useOff)

@@ -162,6 +162,7 @@ for name, key in pairs(ns.optionKey) do
 end
 assert(category.name == "Guild Raid Roster" and not entry and not window)
 assert(native.showSpecIcons.label == "Show spec icons" and native.showSpecIcons.hint:find("class icons"))
+assert(native.expandTooltips.label == "Automatically expand tooltips" and native.expandTooltips.hint:find("Shift"))
 assert(native.rememberFilters.label == "Remember roster filters" and native.rememberFilters.hint:find("between sessions"))
 for _, option in ipairs(ns.optionDefinitions) do
     local setting = native[option.key]
@@ -198,7 +199,11 @@ native.expandTooltips:SetValue(true)
 assert(not window and db.options.expandTooltips)
 GuildRaidRoster_Toggle()
 local panel = window.options
-assert(labels[panel]["New Plans"] and labels[panel]["Keyboard Shortcut"])
+assert(labels[panel].Roster and labels[panel]["New Plans"] and labels[panel]["Keyboard Shortcut"])
+assert(labels[panel][entry.label])
+for _, setting in pairs(native) do
+    assert(labels[panel][setting.label], "Missing in-window setting: " .. setting.label)
+end
 assert(panel.parent == window.frame and not panel:IsShown() and not window.plan)
 assert(panel.gear.point[1] == "RIGHT" and panel.gear.point[3] == "LEFT" and panel.gear.point[4] < 0)
 panel.gear:OnClick()
@@ -228,8 +233,7 @@ local function choose(control, setting, value)
     assert(setting:GetValue() == value)
 end
 assert(size.caption == "20 players" and count.caption == "1 team")
-assert(native.defaultTeamSize.label == "Default team size" and labels[panel][native.defaultTeamSize.label])
-assert(native.defaultTeamCount.label == "Default team count" and labels[panel][native.defaultTeamCount.label])
+assert(native.defaultTeamSize.label == "Default team size" and native.defaultTeamCount.label == "Default team count")
 choose(size, native.defaultTeamSize, 10)
 assert(#native.defaultTeamCount.items == 4)
 choose(count, native.defaultTeamCount, 4)

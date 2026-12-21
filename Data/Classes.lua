@@ -7,11 +7,11 @@ ns.assignedRoles = { "TANK", "HEALER", "MELEE", "RANGED" }
 ns.roleOrder = { unpack(ns.assignedRoles) }
 ns.roleOrder[#ns.roleOrder + 1] = ns.unassignedRole
 ns.roles = {
-    TANK = { name = "Tank", color = { 0.54, 0.76, 0.95 } },
-    HEALER = { name = "Healer", color = { 0.54, 0.84, 0.61 } },
-    MELEE = { name = "Melee", color = { 0.95, 0.70, 0.48 } },
-    RANGED = { name = "Ranged", color = { 0.81, 0.68, 0.95 } },
-    [ns.unassignedRole] = { name = "Unassigned", color = { 0.64, 0.61, 0.55 } },
+    TANK = { name = "Tank", singular = "tank", plural = "tanks", color = { 0.54, 0.76, 0.95 } },
+    HEALER = { name = "Healer", singular = "healer", plural = "healers", color = { 0.54, 0.84, 0.61 } },
+    MELEE = { name = "Melee", singular = "melee", color = { 0.95, 0.70, 0.48 } },
+    RANGED = { name = "Ranged", singular = "ranged", color = { 0.81, 0.68, 0.95 } },
+    [ns.unassignedRole] = { name = "Unassigned", singular = "unassigned", color = { 0.64, 0.61, 0.55 } },
 }
 
 -- Match the class row on the Forever character creation screen.
@@ -116,7 +116,6 @@ end
 function ns.SpecText(player, choice)
     local spec = ns.Spec(player, choice)
     local role = ns.Role(player, choice)
-    if spec then return spec[2] .. " / " .. ns.roles[role].name end
-    if role ~= ns.unassignedRole then return ns.roles[role].name .. " / " .. ns.labels.noSpec end
-    return ns.roles[ns.unassignedRole].name
+    if not spec and role == ns.unassignedRole then return ns.labels.noSpec end
+    return (spec and spec[2] or ns.labels.noSpec) .. " / " .. ns.roles[role].name
 end

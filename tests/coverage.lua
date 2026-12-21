@@ -467,16 +467,16 @@ assert(not ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [9885] 
 -- Fall back only downward, even if a higher rank is present. Retry the preferred rank on hover.
 local known = C_Spell.GetSpellName
 C_Spell.GetSpellName = function(id) if id ~= 11551 and id ~= 9885 then return known(id) end end
-assert(hover(shout):find("Showing Rank 5") and tip.spell == 11550)
+assert(hover(shout):find("Showing rank 5") and tip.spell == 11550)
 local preferredMark = { [1126] = 4 }
 C_Spell.GetSpellName = function(id) if id ~= 5234 then return known(id) end end
 assert(not ns.CoveragePreviewID(mark, 4, true)) -- A menu preview never substitutes a different rank.
-assert(hover(mark, preferredMark):find("Rank 4 unavailable. Showing Rank 3") and tip.spell == 6756)
+assert(hover(mark, preferredMark):find("Rank 4 unavailable. Showing rank 3") and tip.spell == 6756)
 assert(preferredMark[1126] == 4)
 C_Spell.GetSpellName = function(id) if id ~= 9885 then return known(id) end end
-assert(hover(mark):find("Showing Rank 6") and tip.spell == 9884)
+assert(hover(mark):find("Showing rank 6") and tip.spell == 9884)
 C_Spell.GetSpellName = function(id) if id == 1126 then return known(id) end end
-assert(hover(mark):find("Showing Rank 1") and tip.spell == 1126)
+assert(hover(mark):find("Showing rank 1") and tip.spell == 1126)
 local missing = hover(shout)
 assert(not tip.spell and missing:find("unavailable") and missing:find("Warrior"))
 C_Spell.GetSpellName = known
@@ -496,7 +496,7 @@ C_Spell.GetSpellDescription = function(id)
     if id == 11550 then return "Rank 5 description" end
 end
 local fallback = hover(shout)
-assert(not tip.spell and fallback:find("Rank 5 description") and fallback:find("Showing Rank 5"))
+assert(not tip.spell and fallback:find("Rank 5 description") and fallback:find("Showing rank 5"))
 C_Spell.GetSpellName = known
 tip.SetSpellByID = nil
 C_Spell.GetSpellDescription = function(id) return "Client description " .. id end

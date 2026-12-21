@@ -149,14 +149,18 @@ local function countRole(counts, people, entry)
     counts[role] = (counts[role] or 0) + 1
 end
 
+local function roleCountLabel(counts, role)
+    local info = ns.roles[role]
+    return ns.CountLabel(counts[role] or 0, info.singular, info.plural)
+end
+
 local function benchRoleTally(entries, people)
     if #entries == 0 then return "" end
     local counts, labels = {}, {}
     for _, entry in ipairs(entries) do countRole(counts, people, entry) end
     for _, role in ipairs(ns.roleOrder) do
-        local count = counts[role] or 0
-        if role ~= ns.unassignedRole or count > 0 then
-            labels[#labels + 1] = ("%d %s"):format(count, ns.roles[role].name:lower())
+        if role ~= ns.unassignedRole or counts[role] then
+            labels[#labels + 1] = roleCountLabel(counts, role)
         end
     end
     return table.concat(labels, "  ·  ")
@@ -278,7 +282,7 @@ local function drawGroup(group, window, plan, number, layout)
     end
     group.countText = filled .. "/" .. ns.groupSize
     group.count:SetText(group.countText)
-    group.roleText = ("%d tank  ·  %d healer"):format(roles.TANK or 0, roles.HEALER or 0)
+    group.roleText = roleCountLabel(roles, "TANK") .. "  ·  " .. roleCountLabel(roles, "HEALER")
     group.roles:SetText(group.roleText)
     group.roles:SetShown(not compact)
 end

@@ -189,8 +189,8 @@ function ns.CreatePlanLibrary(overlay, window)
         else
             empty:SetText("No plans yet.")
         end
-        local noun = view == Kind.history and "saved" or (#matches == 1 and "plan" or "plans")
-        count:SetText(#matches == 0 and "" or ("%d %s"):format(#matches, noun))
+        local summary = view == Kind.history and #matches .. " saved" or ns.CountLabel(#matches, "plan", "plans")
+        count:SetText(#matches == 0 and "" or summary)
     end
 
     function panel:SetView(view)

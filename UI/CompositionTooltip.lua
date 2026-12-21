@@ -3,10 +3,10 @@ local W = ns.Widgets
 
 local function addSpecLine(tip, row, role, options)
     local spec = row.spec and row.spec[2]
-    local label = spec or ns.roles[ns.unassignedRole].name
+    local label = spec or ns.labels.noSpec
     if role then
         local name = ns.ClassName(row.class)
-        label = spec and (spec .. " " .. name) or (name .. " · Unassigned spec")
+        label = spec and (spec .. " " .. name) or (name .. " · " .. ns.labels.noSpec)
     end
     local color = role and W.ClassColor(row.class)
     local text = W.SpecIconText(row.class, options.showSpecIcons and row.spec) .. " " .. label
@@ -106,7 +106,7 @@ function ns.CreateCompositionTooltip(parent, window)
         local totals = class and window.analysis.classes or window.analysis.roles
         local total = totals[class or role] or 0
         local unassigned = role == ns.unassignedRole
-        local title = unassigned and (total == 1 and "1 unassigned role" or total .. " unassigned roles")
+        local title = unassigned and ns.CountLabel(total, "unassigned role", "unassigned roles")
             or ("%s · %d"):format(label, total)
         local options = window.database.options
         local showNames = total > 0 and (options.expandTooltips or IsShiftKeyDown())

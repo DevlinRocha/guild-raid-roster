@@ -35,12 +35,12 @@ function W.CoverageDropdown(parent, window, layout)
             for _, name in ipairs(names) do root:CreateRadio(name, selected, selectMode, name) end
         end
         root:CreateDivider()
-        root:CreateButton("New view...", function() window.dialogs.coverage:Open(EditorMode.new) end)
+        root:CreateButton("New view", function() window.dialogs.coverage:Open(EditorMode.new) end)
         if settings.views[settings.mode] then
-            root:CreateButton("Edit view...", function() window.dialogs.coverage:Open(EditorMode.edit) end)
-            root:CreateRedHighlightButton("Delete view...", function() window.dialogs.coverage:ConfirmDelete() end)
+            root:CreateButton("Edit view", function() window.dialogs.coverage:Open(EditorMode.edit) end)
+            root:CreateRedHighlightButton("Delete view", function() window.dialogs.coverage:ConfirmDelete() end)
         else
-            root:CreateButton("Edit ranks...", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
+            root:CreateButton("Edit ranks", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
         end
     end)
     return button
@@ -107,7 +107,7 @@ local function createRankDropdown(row, panel)
         end
         local function addRank(value)
             local rank = value == 0 and effect.tooltipRank or value
-            local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
+            local label = value == 0 and ("Default (rank %d)"):format(rank) or "Rank " .. rank
             local item = root:CreateRadio(label, selected, choose, value)
             W.MenuTooltipOn(item, function(tip) W.AddSpellPreview(tip, effect, rank, true) end)
         end

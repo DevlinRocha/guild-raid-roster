@@ -128,6 +128,6 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local off = ns.labels.offSpec .. (choice == ns.specChoice.off and " (planned)" or "")
     tip:AddDoubleLine(main, ns.SpecText(person, ns.specChoice.main))
     tip:AddDoubleLine(off, ns.SpecText(person, ns.specChoice.off))
-    W.AddWrappedLine(tip, instruction or "Click for options", W.colors.tooltipNote)
+    W.AddWrappedLine(tip, instruction or "Click for options.", W.colors.tooltipNote)
     return tip
 end

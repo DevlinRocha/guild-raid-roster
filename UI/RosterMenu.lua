@@ -124,15 +124,18 @@ function Window:OpenPlayerMenu(owner, id)
             end
             root:CreateDivider()
         end
-        root:CreateButton(player.guest and "Edit level and specs" or "Edit main and off-spec", function()
+        root:CreateButton(player.guest and "Edit level and specs" or "Edit specs", function()
             if current() and (not plan or self:CanEditPlan()) then self.dialogs.player:Open(player) end
         end)
         if position then
             if ns.HasOffSpec(player) then
-                root:CreateCheckbox("Use off-spec for this plan", function()
+                local toggle = root:CreateCheckbox("Use off-spec", function()
                     return Plans.SpecChoice(player, position.entry) == ns.specChoice.off
                 end, function()
                     if current() then self:ToggleOffSpec(id) end
+                end)
+                W.MenuTooltipOn(toggle, function(tip)
+                    W.AddWrappedLine(tip, "This choice applies only to the current plan.")
                 end)
             end
             root:CreateDivider()

@@ -32,7 +32,7 @@ function W.AddSpellPreview(tip, effect, preferred, exact)
         if description and description ~= "" then W.AddWrappedLine(tip, description, W.colors.gold) end
     end
     if rank < preferred then
-        W.AddWrappedLine(tip, ("Rank %d unavailable. Showing Rank %d."):format(preferred, rank), W.colors.muted)
+        W.AddWrappedLine(tip, ("Rank %d unavailable. Showing rank %d."):format(preferred, rank), W.colors.muted)
     end
 end
 
@@ -159,14 +159,21 @@ function W.ShowCoverageReport(row, window)
     end
     W.AddWrappedLine(tip, "Click to filter the roster by eligible providers.", W.colors.muted)
     if effect.spec then
-        W.AddWrappedLine(tip, "Includes matching main or off-specs and incomplete spec profiles.", W.colors.muted)
+        W.AddWrappedLine(tip, "The filter checks both specs and includes incomplete profiles.", W.colors.muted)
     end
     W.ShowTooltip(tip, window.frame)
 end
 
+local effectNouns = {
+    Buffs = { singular = "buff", plural = "buffs" },
+    Debuffs = { singular = "debuff", plural = "debuffs" },
+    Utility = { singular = "utility effect", plural = "utility effects" },
+}
+
 function W.ShowCoverageCount(owner, window)
     if window.drag or not window.plan then return end
-    local category = window.category == "Utility" and "utility effects" or window.category:lower()
-    local label = ("%d of %d %s available"):format(owner.available, #window.analysis.effects, category)
+    local noun = effectNouns[window.category]
+    local total = ns.CountLabel(#window.analysis.effects, noun.singular, noun.plural)
+    local label = owner.available .. " of " .. total .. " available"
     W.ShowTooltip(W.Tooltip(owner, label), window.frame)
 end

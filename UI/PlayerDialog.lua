@@ -244,7 +244,8 @@ function ns.CreatePlayerDialog(overlay, window)
     for _, class in ipairs(ns.classOrder) do
         classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) }
     end
-    local classButton = W.Dropdown(panel, layout.width, "Choose a class", function(_, root)
+    local classPrompt = "Choose a class"
+    local classButton = W.Dropdown(panel, layout.width, classPrompt, function(_, root)
         if not panel.draft then return end
         W.Choices(root, classChoices, panel.draft.class, function(class)
             if panel.draft.class == class then return end
@@ -273,7 +274,7 @@ function ns.CreatePlayerDialog(overlay, window)
         local class = ns.classes[classToken]
         local icons = ns.SpecIcons(classToken)
         local canEdit = self.player ~= nil or class ~= nil
-        classButton:OverrideText(classToken and ns.ClassName(classToken) or "Choose a class")
+        classButton:OverrideText(classToken and ns.ClassName(classToken) or classPrompt)
         main:SetClass(class, icons, canEdit)
         off:SetClass(class, icons, canEdit)
         self:RefreshSelections()
@@ -321,8 +322,8 @@ function ns.CreatePlayerDialog(overlay, window)
         end
         if not person then
             local name = Plans.CleanName(input:GetText())
-            if name == "" then errorText:SetText("Enter a character name.") return end
-            if not self.draft.class then errorText:SetText("Choose a class.") return end
+            if name == "" then errorText:SetText("Enter a guest name.") return end
+            if not self.draft.class then errorText:SetText(classPrompt .. ".") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
             person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan, self.draft.level)

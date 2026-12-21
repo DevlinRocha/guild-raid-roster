@@ -70,6 +70,9 @@ filters = open()
 assert(filters:Matches(warrior, warrior, false))
 warrior.level = 59
 assert(not filters:Matches(warrior, warrior, false))
+controls(filters).Level["Any level"]()
+filters = open()
+assert(filters:Matches(warrior, warrior, false))
 
 -- Shared rows have string IDs. Remove stale Coverage filters only after loading the plan view.
 filters:ToggleSelection("classes", "HUNTER")

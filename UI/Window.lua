@@ -276,7 +276,7 @@ local function createToolbar(frame, window)
             tip:AddLine(mode.state, unpack(W.colors.tooltipTitle))
             W.AddWrappedLine(tip, mode.hint)
         end
-        tip:AddLine("Browse plans", unpack(W.colors.tooltipText))
+        tip:AddLine("Click to browse plans.", unpack(W.colors.tooltipText))
         W.ShowTooltip(tip, window.frame)
     end)
 

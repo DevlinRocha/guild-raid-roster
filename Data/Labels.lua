@@ -31,10 +31,15 @@ ns.labels = {
     },
 }
 
+-- Count descriptions stay lowercase. Omit the plural for words like "melee".
+function ns.CountLabel(count, singular, plural)
+    return count .. " " .. (count ~= 1 and plural or singular)
+end
+
 function ns.TeamSizeLabel(size)
-    return size .. " players"
+    return ns.CountLabel(size, "player", "players")
 end
 
 function ns.TeamCountLabel(count)
-    return count == 1 and "1 team" or count .. " teams"
+    return ns.CountLabel(count, "team", "teams")
 end
