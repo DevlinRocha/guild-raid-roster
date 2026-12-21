@@ -12,7 +12,7 @@ local function refreshGuild(event, canRequestRoster)
     if key == fallback and fallback and fallback == lastFallback then key = lastKey end
     if key then lastKey, lastFallback = key, fallback end
 
-    local scope = ns.Plans.GetScope(database, key, fallback)
+    local scope = ns.Database.GetScope(database, key, fallback)
     local changedGuild = name and currentScope and currentScope ~= scope
     currentScope = scope
     if not request or not name then
@@ -71,10 +71,17 @@ events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, arg)
     if event == "ADDON_LOADED" then
         if arg ~= addonName then return end
-        GuildRaidRosterDB = ns.Plans.Initialize(GuildRaidRosterDB or RaidRosterDB)
-        RaidRosterDB = nil
-        database = GuildRaidRosterDB
-        database.coverage = ns.Coverage.Initialize(database.coverage, database.scopes)
+        self:UnregisterEvent("ADDON_LOADED")
+        local saved = GuildRaidRosterDB
+        if saved == nil then saved = RaidRosterDB end
+        local problem
+        database, problem = ns.Database.Initialize(saved)
+        if not database then
+            print("Guild Raid Roster could not load. " .. problem .. " Saved data was left unchanged.")
+            return
+        end
+        if GuildRaidRosterDB == nil then RaidRosterDB = nil end
+        GuildRaidRosterDB = database
         SLASH_GUILDRAIDROSTER1 = "/grr"
         SLASH_GUILDRAIDROSTER2 = "/guildraidroster"
         SLASH_GUILDRAIDROSTER3 = "/rr"
@@ -83,7 +90,6 @@ events:SetScript("OnEvent", function(self, event, arg)
         ns.GuildPlans.Start(function()
             if window then window:RefreshGuildPlans() end
         end)
-        self:UnregisterEvent("ADDON_LOADED")
         if type(database.devSpellCheck) == "table" then self:RegisterEvent("PLAYER_LOGIN") end
         self:RegisterEvent("PLAYER_ENTERING_WORLD")
         self:RegisterEvent("PLAYER_GUILD_UPDATE")

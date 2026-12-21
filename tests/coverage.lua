@@ -1,6 +1,6 @@
 -- Run from the addon directory with Lua 5.1. This file is not loaded by WoW.
 local ns = {}
-for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "Model/Composition" }) do
+for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "Model/Composition" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 
@@ -301,7 +301,10 @@ for key, size in pairs(sourceCounts) do
     end
 end
 
-local custom = ns.Coverage.Initialize({ mode = "custom", custom = { interrupt = true, [1766] = true } })
+local function legacyCoverage(settings)
+    return ns.Database.Initialize({ version = 1, coverage = settings }).coverage
+end
+local custom = legacyCoverage({ mode = "custom", custom = { interrupt = true, [1766] = true } })
 assert(custom.mode == "Custom" and custom.custom == nil)
 assert(#ns.AnalyzePlan(scope, plan, "Buffs", 1, custom).effects == 0)
 assert(#ns.AnalyzePlan(scope, plan, "Utility", 1, custom).effects == 2)
@@ -316,7 +319,7 @@ assert(snapshot.interrupt and snapshot[1766] and not snapshot[kings.id])
 snapshot.interrupt, snapshot[kings.id] = nil, true
 assert(custom.views.Custom.interrupt and not custom.views.Custom[kings.id])
 do
-    local saved = ns.Coverage.Initialize({ mode = "all", custom = {}, ranks = { [6673] = 6 } })
+    local saved = legacyCoverage({ mode = "all", custom = {}, ranks = { [6673] = 6 } })
     assert(saved.mode == "all" and ns.Coverage.EditSelection(saved)[1766])
     assert(saved.ranks[6673] == 6 and not next(saved.views.Custom))
     saved.mode = "Custom"
@@ -325,7 +328,7 @@ do
 end
 
 -- Tab actions edit only the working copies, even for unchecked abilities and shared rows.
-local savedOptions = ns.Coverage.Initialize({
+local savedOptions = legacyCoverage({
     mode = "custom", custom = { [6673] = true, [1766] = true },
     ranks = { [6673] = 6, [1766] = 1, [527] = 2 },
 })
@@ -636,7 +639,7 @@ local function login()
     CreateFrame = function() return frame end
     SlashCmdList = {}
     assert(loadfile("Core.lua"))("GuildRaidRoster", {
-        Plans = ns.Plans, Coverage = ns.Coverage,
+        Database = ns.Database, Coverage = ns.Coverage,
         InitializeBindings = function() end, GuildPlans = { Start = function() end },
     })
     frame:OnEvent("ADDON_LOADED", "GuildRaidRoster")
@@ -644,7 +647,7 @@ local function login()
     return frame.PLAYER_LOGIN
 end
 
-RaidRosterDB = ns.Plans.Initialize()
+RaidRosterDB = { version = 1 }
 RaidRosterDB.coverage = { mode = "recommended", custom = { interrupt = true }, ranks = { [6673] = 6 } }
 assert(not login() and calls == 0 and #messages == 0)
 local migrated = GuildRaidRosterDB.coverage

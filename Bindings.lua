@@ -17,7 +17,6 @@ local function applyDefault(database)
     end
     if not scope then return false end
 
-    database.bindingDefaultsChecked = database.bindingDefaultsChecked or {}
     local checked = database.bindingDefaultsChecked
     if checked[scope] then return true end
 

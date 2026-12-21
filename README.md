@@ -169,7 +169,8 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 
 | Path | Responsibility |
 | --- | --- |
-| `GuildRaidRoster.toc`, `Core.lua` | Load order, saved variables, events, and slash commands |
+| `GuildRaidRoster.toc`, `Core.lua` | Load order, startup, events, and slash commands |
+| `Data/Database.lua` | Saved data defaults, validation, migrations, guild scopes, and ID allocation |
 | `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
@@ -179,10 +180,25 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 | `Model/Plans.lua`, `Model/Composition.lua`, `Model/Coverage.lua` | Plan operations, export, composition, and provider estimates |
 | `UI/Style.lua` | Shared visual defaults for colors, fonts, list spacing, icons, and summary headers |
 | `UI/Widgets.lua`, `UI/Dialogs.lua`, `UI/CoverageOptions.lua` | Shared controls, lists, tooltips, dialogs, and coverage settings |
-| `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua`, `UI/Window.lua` | Planner panels, layout, and interaction |
+| `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua` | Roster, raid board, composition, and coverage panels |
+| `UI/Window.lua` | Window construction, toolbar, roster updates, and panel refreshes |
+| `UI/PlanActions.lua`, `UI/PlanMenu.lua` | Plan selection, editing, publishing, and plan menus |
+| `UI/RosterMenu.lua`, `UI/DragAndDrop.lua` | Player, group, and team menus, tooltips, and drag interactions |
 
 Use the identifiers in `Data/Keys.lua` for comparisons. Changes to saved keys or guild message codes need a compatibility review. To adjust the composition and coverage dropdowns or the unassigned role indicator, edit `style.summary` in `UI/Style.lua`.
+
+## Saved data
+
+WoW stores the account's plans and preferences in the `GuildRaidRosterDB` Lua table. The add-on imports the older `RaidRosterDB` name when the current one is absent. No external database is needed.
+
+`Data/Database.lua` checks the save before making changes. It fills missing containers, rebuilds incomplete plan lists, and checks the next ID against records in every guild and the personal roster. Existing plans keep their IDs. The usual 30-day expiration for Recently Deleted still applies.
+
+Version 2 converts the old custom coverage selection into a named view. Unversioned saves use the version 1 upgrade path. Add future migrations by destination version and increase `currentVersion`. If a save is newer than this add-on supports or fails structural validation, the add-on reports the problem in chat and skips startup to preserve the save.
 
 ## Tests
 
 Run each file in `tests/` from the add-on directory with Lua 5.1, for example `lua tests/guild_sync.lua`. Each script uses its own Lua process and stubs the WoW APIs it needs. The guild sync test loads the files in manifest order and replays messages locally.
+
+### Guild sync follow-up
+
+When expanding guild features, extend `tests/guild_sync.lua` to cover interrupted and out-of-order transfers, throttling and retry limits, simultaneous edits to the same revision, and permission changes while messages are queued or in transit. Check that private drafts stay restricted and that a later sync can recover an interrupted update.

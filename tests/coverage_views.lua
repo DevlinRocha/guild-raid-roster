@@ -68,8 +68,9 @@ end
 UIParent = { GetWidth = function() return 1920 end, GetHeight = function() return 1080 end }
 UISpecialFrames, GameTooltip, CreateColor = {}, widget(), noop
 local ns = { CreateBoard = widget }
-for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "Model/Composition",
-    "UI/Style", "UI/Widgets", "UI/CoverageOptions", "UI/GuildFilters", "UI/Summary", "UI/Window" }) do
+for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "Model/Composition",
+    "UI/Style", "UI/Widgets", "UI/CoverageOptions", "UI/GuildFilters", "UI/Summary", "UI/Window",
+    "UI/PlanActions", "UI/PlanMenu", "UI/RosterMenu", "UI/DragAndDrop" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 local W = ns.Widgets
@@ -124,12 +125,12 @@ function ns.CreateDialogs(window)
 end
 
 time, date = os.time, os.date
-local db = ns.Plans.Initialize()
-local settings = ns.Coverage.Initialize()
-db.coverage = settings
+-- A partial save must still reach Window:Fit and allow new plans.
+local db = assert(ns.Database.Initialize({ version = 1 }))
+local settings = db.coverage
 local window = ns.CreateWindow(db)
 local dropdown, teams = panes.Coverage, panes.Composition
-local scope = ns.Plans.GetScope(db, "personal")
+local scope = ns.Database.GetScope(db, "personal")
 local first = ns.Plans.New(db, scope, "Tuesday", 20, 10)
 window.scope = scope
 window:SelectPlan(first.id)
@@ -782,7 +783,9 @@ expectView("All", #ns.effects.Buffs)
 assert(settings.ranks[6673] == 5)
 
 -- A pre-upgrade selection applies to existing plans only, even on later logins.
-local upgraded = ns.Coverage.Initialize({ mode = "custom", custom = { [6673] = true } }, db.scopes)
+local upgraded = ns.Database.Initialize({
+    version = 1, scopes = db.scopes, coverage = { mode = "custom", custom = { [6673] = true } },
+}).coverage
 assert(upgraded.planModes[first.id] == "Custom" and upgraded.planModes[saved.id] == "Custom")
 local fresh = ns.Plans.New(db, scope, "Friday", 20)
 ns.Coverage.Initialize(upgraded, db.scopes)

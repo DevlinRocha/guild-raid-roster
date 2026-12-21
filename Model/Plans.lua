@@ -7,10 +7,6 @@ function Plans.IsGuildKind(kind)
     return kind == Kind.drafts or kind == Kind.published
 end
 
-local function scopeTemplate()
-    return { order = {}, plans = {}, people = {} }
-end
-
 Plans.deletedDays = 30
 local retention = Plans.deletedDays * 24 * 60 * 60
 
@@ -21,30 +17,6 @@ function Plans.RecentlyDeleted(scope)
         if deleted[index].deletedAt <= cutoff then table.remove(deleted, index) end
     end
     return deleted
-end
-
-function Plans.Initialize(saved)
-    local database = saved or { version = 1, nextId = 1, scopes = {}, window = {} }
-    for _, scope in pairs(database.scopes) do
-        if scope.deleted then Plans.RecentlyDeleted(scope) end
-    end
-    return database
-end
-
-function Plans.GetScope(database, key, fallback)
-    if not key then return end
-    local scopes = database.scopes
-    if not scopes[key] then
-        scopes[key] = fallback and scopes[fallback] or scopeTemplate()
-        if fallback and fallback ~= key then scopes[fallback] = nil end
-    end
-    return scopes[key]
-end
-
-local function nextId(database)
-    local id = database.nextId
-    database.nextId = id + 1
-    return tostring(id)
 end
 
 function Plans.CleanName(text)
@@ -80,7 +52,7 @@ local function isSplitSize(capacity, raidSize)
     return count >= 2 and count <= limit and count % 1 == 0
 end
 
-local function validLayout(size, teamSize)
+function Plans.ValidLayout(size, teamSize)
     if type(size) ~= "number" or size <= 0 or size > Plans.maxPlayers or size % ns.groupSize ~= 0 then return false end
     if teamSize then return type(teamSize) == "number" and isSplitSize(size, teamSize) end
     return Plans.MaxRaidCount(size) > 0
@@ -88,7 +60,7 @@ end
 
 function Plans.Validate(scope, name, size, currentId, teamSize)
     if name == "" then return "Enter a name for the plan." end
-    if not validLayout(size, teamSize) then return "Choose a raid size and count." end
+    if not Plans.ValidLayout(size, teamSize) then return "Choose a raid size and count." end
     for _, id in ipairs(scope.order) do
         if id ~= currentId and scope.plans[id].name:lower() == name:lower() then
             return "A plan with that name already exists."
@@ -167,7 +139,7 @@ function Plans.RenameTeam(scope, plan, team, name)
 end
 
 function Plans.New(database, scope, name, size, teamSize)
-    local id = nextId(database)
+    local id = ns.Database.NextId(database)
     local plan = { id = id, name = name, size = size, slots = {}, bench = {}, groupNames = {} }
     plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
     scope.plans[id] = plan
@@ -370,9 +342,8 @@ end
 
 function Plans.SaveHistory(database, scope, plan, savedAt)
     local record = Plans.Snapshot(scope, plan)
-    record.id, record.savedAt = nextId(database), savedAt
+    record.id, record.savedAt = ns.Database.NextId(database), savedAt
     ns.Coverage.CopyPlanView(database.coverage, plan, record)
-    scope.history = scope.history or {}
     scope.history[#scope.history + 1] = record
     return record
 end
@@ -395,7 +366,7 @@ end
 
 function Plans.ValidateSnapshot(source)
     if type(source) ~= "table" or not Plans.ValidText(source.name, planNameBytes)
-        or not validLayout(source.size, source.teamSize)
+        or not Plans.ValidLayout(source.size, source.teamSize)
         or type(source.slots) ~= "table" or type(source.bench) ~= "table"
         or type(source.people) ~= "table" or type(source.groupNames) ~= "table" then return end
 
@@ -584,7 +555,7 @@ function Plans.NewGuest(database, scope, name, class, plan, level)
     if not Plans.ValidGuestLevel(level) then return end
     local people = Plans.People(scope, plan)
     local id
-    repeat id = "guest:" .. nextId(database) until not people[id]
+    repeat id = "guest:" .. ns.Database.NextId(database) until not people[id]
     local guest = Plans.SavePerson(scope, { id = id, name = name, class = class, level = level }, plan)
     guest.guest = true
     return guest

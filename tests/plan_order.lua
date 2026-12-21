@@ -99,15 +99,15 @@ function W.CompactDropdown()
     dropdown.Text = widget()
     return dropdown
 end
-for _, file in ipairs({ "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "GuildPlans",
-    "UI/Window", "UI/PlanLibrary", "UI/Dialogs" }) do
+for _, file in ipairs({ "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "GuildPlans",
+    "UI/Window", "UI/PlanActions", "UI/PlanMenu", "UI/RosterMenu", "UI/DragAndDrop",
+    "UI/PlanLibrary", "UI/Dialogs" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 
 local Plans = ns.Plans
-local database = Plans.Initialize()
-database.coverage = ns.Coverage.Initialize()
-local scope = Plans.GetScope(database, "personal")
+local database = ns.Database.Initialize()
+local scope = ns.Database.GetScope(database, "personal")
 local a = Plans.New(database, scope, "Raid A", 20, 10)
 local b = Plans.New(database, scope, "Raid B", 20)
 local c = Plans.New(database, scope, "Other", 20)
@@ -226,7 +226,7 @@ expect(copy, a, b, c)
 assert(copy.updatedAt == now and b.updatedAt ~= now)
 now = now + 60
 assert(Plans.Delete(scope, b) and Plans.RestoreDeleted(scope, b))
-window.scope = Plans.GetScope(Plans.Initialize(database), "personal")
+window.scope = ns.Database.GetScope(ns.Database.Initialize(database), "personal")
 expect(b, copy, a, c)
 assert(b.updatedAt == now and showRow(1) == "Today, 12:16 PM  ·  10 players")
 library:Open("history")
@@ -517,8 +517,8 @@ print("Passed per-team group numbering, rename dialog, snapshots and roster expo
 
 -- The editor, snapshots and roster must agree on every offered layout.
 do
-    local db = Plans.Initialize()
-    local roster = Plans.GetScope(db, "personal")
+    local db = ns.Database.Initialize()
+    local roster = ns.Database.GetScope(db, "personal")
     for _, option in ipairs(Plans.raidOptions) do
         for count = 1, option.maxCount do
             local size, teamSize = count * option.size, count > 1 and option.size or nil
@@ -543,3 +543,46 @@ do
     end
 end
 print("Passed raid layout validation and seat mapping for every raid size")
+
+-- Dragging a named group keeps focus attached to it, even across teams.
+do
+    local plan = Plans.New(database, scope, "Swaps", 40, 10)
+    Plans.RenameGroup(scope, plan, 1, "Melee")
+    window:SelectPlan(plan.id)
+    window:SetGroup(1)
+    local owner = widget()
+    function IsMouseButtonDown() return true end
+    function GetCursorPosition() return 100, 100 end
+    function window.ghost:GetEffectiveScale() return 1 end
+    function window.dialogs.overlay:IsShown() return false end
+    function window.board:FindDropTarget(drag)
+        if drag.group then return nil, "groups", 4 end
+        if drag.team then return nil, "teams", 4 end
+    end
+    window:BeginGroupDrag(1, owner)
+    assert(window.drag.group == 1 and not window:CanClick(owner))
+    window:EndDrag()
+    assert(window.focusGroup == 4 and window.team == 2 and plan.groupNames[4] == "Melee")
+    window:BeginTeamDrag(2, owner)
+    window:EndDrag()
+    assert(window.focusGroup == 8 and window.team == 4 and plan.groupNames[8] == "Melee")
+    local menu, actions = widget(), {}
+    function menu:CreateButton(label, action)
+        actions[label] = action
+        return self
+    end
+    menu.CreateRedHighlightButton = menu.CreateButton
+    function W.Menu(_, build) build(menu) end
+    window:OpenGroupMenu(owner, 8)
+    assert(not actions["Rename group"], "Ignore mouse-up immediately after a drag")
+    now = now + 1
+    window:OpenGroupMenu(owner, 8)
+    assert(actions["Rename group"])
+    window:PopulatePlanMenu(menu, plan, "plans", "options")
+    assert(actions["Lock plan"])()
+    assert(plan.locked and not window:CanEditPlan())
+    window:SelectPlan(a.id)
+    actions["Rename group"]()
+    assert(window.dialogs.group.plan ~= plan, "An old menu cannot edit another plan")
+end
+print("Passed drag focus, click suppression, roster menus, plan locking and stale callbacks")

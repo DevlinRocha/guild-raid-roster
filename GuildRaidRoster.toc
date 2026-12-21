@@ -11,6 +11,7 @@ Data\Keys.lua
 Data\Labels.lua
 Data\Classes.lua
 Data\Effects.lua
+Data\Database.lua
 Model\Plans.lua
 Model\Coverage.lua
 Model\Composition.lua
@@ -29,5 +30,9 @@ UI\GuildList.lua
 UI\Board.lua
 UI\Summary.lua
 UI\Window.lua
+UI\PlanActions.lua
+UI\PlanMenu.lua
+UI\RosterMenu.lua
+UI\DragAndDrop.lua
 Bindings.lua
 Core.lua

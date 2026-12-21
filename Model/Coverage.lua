@@ -124,15 +124,7 @@ end
 -- The active key is a preset or the unique name of a saved view.
 function Coverage.Initialize(settings, scopes)
     settings = settings or {}
-    if not settings.views then
-        settings.views = {}
-        -- Preserve an inactive or deliberately empty Custom selection too.
-        if type(settings.custom) == "table" then
-            settings.views.Custom = settings.custom
-            if settings.mode == "custom" then settings.mode = "Custom" end
-        end
-        settings.custom = nil
-    end
+    settings.views = settings.views or {}
     if not Coverage.presets[settings.mode] and not settings.views[settings.mode] then
         settings.mode = Preset.recommended
     end

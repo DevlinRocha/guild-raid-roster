@@ -364,9 +364,7 @@ end
 
 local function planId(database, base)
     if base then return base.id end
-    local id = ("%s:%d:%d"):format(context.self.guid, time(), database.nextId)
-    database.nextId = database.nextId + 1
-    return id
+    return ("%s:%d:%s"):format(context.self.guid, time(), ns.Database.NextId(database))
 end
 
 function GuildPlans.MovePersonal(database, scope, plan, kind)
