@@ -294,6 +294,16 @@ do
     assert(expect(3, "Unassigned", 1):find("UI-CharacterCreate-Classes", 1, true))
     assert(lines[3][1]:find(":256:256:0:64:64:128|t", 1, true))
     assert(lines[5][1]:find("Shift") and lines[6][1]:find("Click"))
+    -- Auto-expand takes the same path as Shift, including after a modifier release.
+    db.options.expandTooltips, db.options.showSpecIcons = true, false
+    window:Refresh()
+    assert(expect(3, "Marksmanship", 2, "arlen", "Zinn"):find("UI-CharacterCreate-Classes", 1, true))
+    hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+    expectLocation(4, "Group 1")
+    assert(lines[9][1]:find("Click") and not lines[10])
+    db.options.expandTooltips, db.options.showSpecIcons = false, true
+    window:Refresh()
+    assert(expect(2, "Marksmanship", 2) == "12345" and lines[5][1]:find("Shift"))
     hunter:OnClick()
     assert(filters:IsSelected("classes", "HUNTER"))
     hunter:OnClick()
@@ -372,6 +382,10 @@ do
         window.drag = nil
         unassigned:OnEnter()
         assert(GameTooltip:GetText() == "1 unassigned role" and #lines == 1 and lines[1][1]:find("Shift"))
+        db.options.expandTooltips = true
+        unassigned:OnEnter()
+        expect(1, "Hunter · Unassigned spec", 1, "Vale")
+        db.options.expandTooltips = false
         assert(colorFor("Vale", "UNKNOWN") and not colorFor("Rune", "TANK") and not colorFor("Birch", "UNKNOWN"))
         shift = true
         unassigned:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)

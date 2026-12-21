@@ -2,10 +2,41 @@ local _, ns = ...
 local W = ns.Widgets
 
 local levelModes = {
-    { label = "Exactly", matches = function(level, limit) return level == limit end },
-    { label = "At least", matches = function(level, limit) return level >= limit end },
-    { label = "At most", matches = function(level, limit) return level <= limit end },
+    { key = "exact", label = "Exactly", matches = function(level, limit) return level == limit end },
+    { key = "min", label = "At least", matches = function(level, limit) return level >= limit end },
+    { key = "max", label = "At most", matches = function(level, limit) return level <= limit end },
 }
+
+-- Filters contain only saved IDs. Resolve comparison functions and spells locally.
+local comparisons, effects = {}, {}
+for _, mode in ipairs(levelModes) do comparisons[mode.key] = mode.matches end
+for _, list in pairs(ns.Coverage.choices) do
+    for _, effect in ipairs(list) do effects[effect.id] = effect end
+end
+
+local function loadFilters(saved)
+    local filters = { classes = {}, roles = {}, onlineOnly = false, hideAssigned = false }
+    if type(saved) ~= "table" then return filters end
+    filters.onlineOnly = saved.onlineOnly == true
+    filters.hideAssigned = saved.hideAssigned == true
+    if comparisons[saved.levelMode] and ns.Plans.ValidIndex(saved.level, ns.maxLevel) then
+        filters.levelMode, filters.level = saved.levelMode, saved.level
+    end
+    if type(saved.roles) == "table" then
+        for _, role in ipairs(ns.roleOrder) do
+            if saved.roles[role] == true then filters.roles[role] = true end
+        end
+    end
+    if type(saved.classes) == "table" then
+        for _, class in ipairs(ns.classOrder) do
+            local value = saved.classes[class]
+            if value == true or (effects[value] and ns.Coverage.HasClass(effects[value], class)) then
+                filters.classes[class] = value
+            end
+        end
+    end
+    return filters
+end
 
 local function roleName(role)
     return ns.roles[role].name
@@ -49,9 +80,9 @@ local function addLevelMenu(menu, filters, members, changed)
     end)
     local choices = levelChoices(members, filters.level)
     for _, mode in ipairs(levelModes) do
-        local selected = filters.levelMode == mode and filters.level
+        local selected = filters.levelMode == mode.key and filters.level
         W.Choices(menu:CreateButton(mode.label), choices, selected, function(level)
-            filters.levelMode, filters.level = mode, level
+            filters.levelMode, filters.level = mode.key, level
             changed()
         end)
     end
@@ -65,8 +96,9 @@ end
 -- A class selection can be unrestricted (true) or narrowed to one coverage effect.
 local function includesClass(player, selected, choice)
     if not next(selected) then return true end
-    local effect = selected[player.class]
-    if type(effect) ~= "table" then return effect == true end
+    local value = selected[player.class]
+    local effect = effects[value]
+    if not effect then return value == true end
     if choice then return ns.CoverageEstimate(effect, player, choice) ~= nil end
     return ns.CoverageCandidate(effect, player) ~= nil
 end
@@ -77,7 +109,7 @@ local function includesRole(person, selected)
 end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
-    local filters = { classes = {}, roles = {}, onlineOnly = false, hideAssigned = false }
+    local filters = loadFilters()
     local button = W.CompactDropdown(parent, width, "Filter")
 
     local clear
@@ -86,6 +118,16 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         button:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
         if clear then clear:SetEnabled(count > 0) end
         if not refreshing then onChange() end
+    end
+
+    function button:Remember(scope)
+        if scope then scope.rosterFilters = filters end
+    end
+
+    function button:SetScope(scope, remember)
+        filters = loadFilters(remember and scope and scope.rosterFilters)
+        if remember then self:Remember(scope) end
+        changed(true)
     end
 
     function button:IsSelected(group, value)
@@ -102,12 +144,12 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         local selected = filters.classes
         local active = true
         for _, class in ipairs(ns.classOrder) do
-            if ns.Coverage.HasClass(effect, class) and selected[class] ~= effect then active = false end
+            if ns.Coverage.HasClass(effect, class) and selected[class] ~= effect.id then active = false end
         end
         -- Replace the previous ability filter as a unit, preserving other manual class filters.
         for _, class in ipairs(ns.classOrder) do
-            if type(selected[class]) == "table" then selected[class] = nil end
-            if not active and ns.Coverage.HasClass(effect, class) then selected[class] = effect end
+            if effects[selected[class]] then selected[class] = nil end
+            if not active and ns.Coverage.HasClass(effect, class) then selected[class] = effect.id end
         end
         changed()
     end
@@ -115,7 +157,7 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     function button:ClearHiddenCoverage(settings, refreshing)
         local removed
         for class, value in pairs(filters.classes) do
-            if type(value) == "table" and not ns.Coverage.Enabled(value, settings) then
+            if effects[value] and not ns.Coverage.Enabled(effects[value], settings) then
                 filters.classes[class], removed = nil, true
             end
         end
@@ -123,9 +165,9 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     end
 
     local function classLabel(class)
-        local selected = filters.classes[class]
+        local selected = effects[filters.classes[class]]
         local name = ns.ClassName(class)
-        if type(selected) == "table" then return name .. " (" .. selected.name .. ")" end
+        if selected then return name .. " (" .. selected.name .. ")" end
         return name
     end
 
@@ -157,7 +199,7 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     function button:Matches(member, person, assigned)
         return (not filters.onlineOnly or member.online)
             and (not filters.hideAssigned or not assigned)
-            and (not filters.levelMode or (member.level and filters.levelMode.matches(member.level, filters.level)))
+            and (not filters.levelMode or (member.level and comparisons[filters.levelMode](member.level, filters.level)))
             and includesClass(person, filters.classes)
             and includesRole(person, filters.roles)
     end

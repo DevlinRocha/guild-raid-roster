@@ -60,7 +60,7 @@ function Window:StartDrag(owner, source, label, player)
         icon:SetTexture(ns.iconPath .. "INV_Misc_Book_09")
         icon:SetTexCoord(unpack(W.iconCrop))
     else
-        W.PlayerIcon(icon, player, owner.plannedChoice)
+        W.PlayerIcon(icon, player, owner.plannedChoice, self.database.options)
     end
     self.ghost.text:SetText(label)
     self:UpdateDrag()

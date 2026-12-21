@@ -634,7 +634,7 @@ local function login()
     SlashCmdList = {}
     assert(loadfile("Core.lua"))("GuildRaidRoster", {
         Database = ns.Database, Coverage = ns.Coverage,
-        InitializeBindings = function() end, GuildPlans = { Start = function() end },
+        InitializeOptions = function() end, GuildPlans = { Start = function() end },
     })
     frame:OnEvent("ADDON_LOADED", "GuildRaidRoster")
     if frame.PLAYER_LOGIN then frame:OnEvent("PLAYER_LOGIN") end

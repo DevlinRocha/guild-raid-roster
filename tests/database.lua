@@ -8,6 +8,22 @@ local first = assert(Database.Initialize())
 local second = assert(Database.Initialize({}))
 assert(first.version == 2 and first.nextId == 1 and first.coverage.mode == "recommended")
 assert(first.scopes ~= second.scopes and first.window ~= second.window and first.coverage.views ~= second.coverage.views)
+assert(first.options ~= second.options and first.options.showSpecIcons and first.options.expandTooltips == false)
+assert(not first.options.rememberFilters and first.options.defaultRaidSize == 20 and first.options.defaultTeamCount == 1)
+second.options.defaultRaidSize, second.options.defaultTeamCount = 10, 4
+second.options.showSpecIcons, second.options.expandTooltips = false, true
+assert(Database.Initialize(second) == second and not second.options.showSpecIcons and second.options.expandTooltips)
+assert(second.options.defaultRaidSize == 10 and second.options.defaultTeamCount == 4)
+for _, size in ipairs({ 10, 20, 40 }) do
+    local db = Database.Initialize({ options = { defaultRaidSize = size, defaultTeamCount = 4 } })
+    assert(db.options.defaultTeamCount == Plans.MaxRaidCount(size))
+end
+local bad = Database.Initialize({ options = { defaultRaidSize = 15, defaultTeamCount = 1.5, rememberFilters = "true" },
+    scopes = { personal = { rosterFilters = { onlineOnly = true } } } })
+assert(bad.options.defaultRaidSize == 20 and bad.options.defaultTeamCount == 1)
+assert(bad.options.rememberFilters == false and not bad.scopes.personal.rosterFilters)
+local repaired = assert(Database.Initialize({ options = { showSpecIcons = 1, expandTooltips = "false" } }))
+assert(repaired.options.showSpecIcons == true and repaired.options.expandTooltips == false)
 assert(Database.GetScope(first, nil) == nil)
 local personal = Database.GetScope(first, "personal")
 assert(Plans.New(first, personal, "Fresh", 10).id == "1")
@@ -74,6 +90,7 @@ local future = { version = 999, scopes = { personal = {} } }
 rejected(future)
 assert(future.version == 999 and not future.scopes.personal.plans)
 rejected({ scopes = "damaged" })
+rejected({ options = "damaged" })
 rejected({ scopes = { personal = { plans = "damaged" } } })
 rejected({ scopes = { personal = { deleted = { {} } } } })
 rejected({ version = 1, coverage = { views = false } })

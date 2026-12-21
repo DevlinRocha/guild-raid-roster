@@ -103,9 +103,11 @@ function Window:Refresh(reset)
     if self.plan ~= previous and self.drag then self:CancelDrag() end
     refreshFocus(self, previous)
     local assignedCount = indexPositions(self)
-    if self.plan and self.plan ~= previous and ns.Coverage.LoadPlanView(self.database.coverage, self.plan) then
+    local viewChanged = self.plan and self.plan ~= previous and ns.Coverage.LoadPlanView(self.database.coverage, self.plan)
+    if viewChanged or self.filtersRestored then
         -- The board still has the previous lineup. Refresh all panes together below.
         self.guildList.filters:ClearHiddenCoverage(self.database.coverage, true)
+        self.filtersRestored = nil
     end
     self:AnalyzeCoverage()
     refreshToolbar(self, assignedCount)
@@ -193,12 +195,23 @@ function Window:ClearHover()
     self.summary:ClearHover()
 end
 
+function Window:SetOptionsShown(shown)
+    if shown then
+        if self.drag or self.dialogs.overlay:IsShown() then return end
+        self:ClearHover()
+    end
+    self.planner:SetShown(not shown)
+    self.options:SetShown(shown)
+end
+
 function Window:SetRoster(key, name, scope, members, byId, onlineCount)
     if self.scope ~= scope then
         self.history, self.sharedKind, self.sharedId, self.guildDraft, self.draftWork = nil, nil, nil, nil, nil
         self.dialogs.overlay:Hide()
         self:CancelDrag()
         self.members, self.byId, self.onlineCount = {}, {}, 0
+        self.filtersRestored = self.database.options.rememberFilters
+        self.guildList.filters:SetScope(scope, self.filtersRestored)
     end
     if self.guildName ~= name then
         self.frame.TitleContainer.TitleText:SetText(name and (labels.title .. "  ·  " .. name) or labels.title)
@@ -219,8 +232,8 @@ end
 
 local function createToolbar(frame, window)
     local dragBar = CreateFrame("Frame", nil, frame)
-    dragBar:SetPoint("TOPLEFT", 6, 2)
-    dragBar:SetPoint("TOPRIGHT", -32, 2)
+    dragBar:SetPoint("LEFT", frame, "TOPLEFT", 6, -10)
+    dragBar:SetPoint("RIGHT", window.options.gear, "LEFT", -2, 0)
     dragBar:SetHeight(23)
     dragBar:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
     dragBar:EnableMouse(true)
@@ -237,7 +250,7 @@ local function createToolbar(frame, window)
     end)
 
     local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 260, 82, 96, 22, 8
-    local toolbar = CreateFrame("Frame", nil, frame)
+    local toolbar = CreateFrame("Frame", nil, window.planner)
     toolbar:SetSize(boardWidth, controlHeight)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
 
@@ -328,22 +341,28 @@ function ns.CreateWindow(database)
         sidePaneHeight = height - sidePaneTop - padding,
     }, Window)
 
+    -- The two pages share the title bar, but never draw or receive input together.
+    window.planner = CreateFrame("Frame", nil, frame)
+    window.planner:SetPoint("TOPLEFT", padding, -sidePaneTop)
+    window.planner:SetPoint("BOTTOMRIGHT", -padding, padding)
     local function pane(x, size, top, inset)
-        local surface = inset and W.Inset(frame) or CreateFrame("Frame", nil, frame)
+        local surface = inset and W.Inset(window.planner) or CreateFrame("Frame", nil, window.planner)
         surface:SetPoint("TOPLEFT", x, -top)
-        surface:SetPoint("BOTTOMLEFT", x, padding)
+        surface:SetPoint("BOTTOMLEFT", x, 0)
         surface:SetWidth(size)
         return surface
     end
-    local boardX = padding + rosterWidth + paneGap
-    window.guildList = ns.CreateGuildList(pane(padding, rosterWidth, sidePaneTop, true), window)
-    window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop, false), window, height - boardTop - padding)
-    window.summary = ns.CreateSummary(pane(boardX + boardWidth + paneGap, summaryWidth, sidePaneTop, true), window)
+    local boardX = rosterWidth + paneGap
+    window.guildList = ns.CreateGuildList(pane(0, rosterWidth, 0, true), window)
+    window.board = ns.CreateBoard(pane(boardX, boardWidth, boardTop - sidePaneTop, false), window, height - boardTop - padding)
+    window.summary = ns.CreateSummary(pane(boardX + boardWidth + paneGap, summaryWidth, 0, true), window)
+    window.options = ns.CreateOptions(window, close, width - 2 * padding)
     createToolbar(frame, window)
     window.ghost = ns.CreateDragGhost(frame, window)
     window.dialogs = ns.CreateDialogs(window)
     frame:SetScript("OnHide", function()
         frame:StopMovingOrSizing()
+        window:SetOptionsShown(false)
         window:CancelDrag()
         window:ClearHover()
         window.dialogs.overlay:Hide()

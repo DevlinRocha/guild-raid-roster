@@ -71,8 +71,9 @@ function ns.CreatePlanDialog(overlay, window)
         back:SetShown(not plan)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
-        self.raidCount = math.max(1, Plans.TeamCount(plan))
-        self:SetRaidSize(plan and (plan.teamSize or plan.size) or 20)
+        local options = window.database.options
+        self.raidCount = plan and math.max(1, Plans.TeamCount(plan)) or options.defaultTeamCount
+        self:SetRaidSize(plan and (plan.teamSize or plan.size) or options.defaultRaidSize)
         overlay:ShowPanel(self, input)
     end
 

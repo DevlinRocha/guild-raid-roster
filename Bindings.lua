@@ -1,9 +1,70 @@
 local _, ns = ...
 local action = "GUILDRAIDROSTER_TOGGLE"
 local defaultKey = "CTRL-J"
+local Bindings = { label = "Toggle " .. ns.labels.title }
+ns.Bindings = Bindings
 
 BINDING_HEADER_GUILDRAIDROSTER = ns.labels.title
-_G["BINDING_NAME_" .. action] = "Toggle " .. ns.labels.title
+_G["BINDING_NAME_" .. action] = Bindings.label
+
+local function context()
+    return C_KeyBindings.GetBindingContextForAction(action)
+end
+
+function Bindings.GetKeys()
+    return GetBindingKey(action, nil, context())
+end
+
+local function occupied(key, allowed)
+    local bindingContext = context()
+    local binding = GetBindingAction(key, nil, bindingContext) or ""
+    local override = GetBindingAction(key, true, bindingContext) or ""
+    return (binding ~= "" and binding ~= allowed) or (override ~= "" and override ~= allowed)
+end
+
+-- WoW appends keys. When editing the first slot, put the second back after it.
+local function replaceKeys(slot, before, after)
+    local bindingContext = context()
+    for i = slot, #before do
+        if not SetBinding(before[i], nil, bindingContext) then return false end
+    end
+    for i = slot, #after do
+        if not SetBinding(after[i], action, bindingContext) then return false end
+    end
+    return true
+end
+
+local function saveKeys(slot, keys, desired)
+    if not replaceKeys(slot, keys, desired) then
+        replaceKeys(slot, { Bindings.GetKeys() }, keys)
+        return false, "WoW could not change that shortcut."
+    end
+    SaveBindings(GetCurrentBindingSet())
+    return true
+end
+
+function Bindings.SetKey(slot, key)
+    if InCombatLockdown() then return false, "Shortcuts cannot be changed in combat." end
+    local keys = { Bindings.GetKeys() }
+    if keys[slot] == key then return true end
+    if key and occupied(key) then return false, "That shortcut is already in use." end
+
+    slot = math.min(slot, #keys + 1)
+    local desired = { unpack(keys) }
+    if key then desired[slot] = key else table.remove(desired, slot) end
+    return saveKeys(slot, keys, desired)
+end
+
+-- An explicit reset replaces both GRR slots together, even if the default is in slot two.
+function Bindings.RestoreDefault()
+    local keys = { Bindings.GetKeys() }
+    if keys[1] == defaultKey and not keys[2] then return true end
+    if InCombatLockdown() then return false, "Shortcuts unchanged during combat." end
+    if occupied(defaultKey, action) then
+        return false, GetBindingText(defaultKey) .. " is already in use. Shortcuts unchanged."
+    end
+    return saveKeys(1, keys, { defaultKey })
+end
 
 local function applyDefault(database)
     if InCombatLockdown() then return false end
@@ -21,22 +82,17 @@ local function applyDefault(database)
     if checked[scope] then return true end
 
     -- Only seed an unused key. Remember the check so clearing a binding stays intentional.
-    local existingAction = GetBindingAction(defaultKey)
-    if GetBindingKey(action) or (existingAction and existingAction ~= "") then
-        checked[scope] = true
-        return true
-    end
-    if not SetBinding(defaultKey, action) then return false end
     checked[scope] = true
-    SaveBindings(bindingSet)
-    return true
+    if Bindings.GetKeys() or occupied(defaultKey) then return true end
+    if Bindings.SetKey(1, defaultKey) then return true end
+    checked[scope] = nil
+    return false
 end
 
-local function registerOptions(bindingIndex)
-    local category = Settings.RegisterVerticalLayoutCategory(BINDING_HEADER_GUILDRAIDROSTER)
+local function registerBinding(category, bindingIndex)
     -- Use the same native editor and binding action as the Keybindings menu.
     local entry = CreateKeybindingEntryInitializer(bindingIndex, true)
-    entry:AddSearchTags(_G["BINDING_NAME_" .. action])
+    entry:AddSearchTags(Bindings.label)
     entry:AddShownPredicate(function()
         local index = C_KeyBindings.GetBindingIndex(action)
         if not index then return false end
@@ -44,10 +100,9 @@ local function registerOptions(bindingIndex)
         return true
     end)
     Settings.RegisterInitializer(category, entry)
-    Settings.RegisterAddOnCategory(category)
 end
 
-function ns.InitializeBindings(database)
+function Bindings.Initialize(database, category)
     local loader = CreateFrame("Frame")
     local registered = false
     local function initialize(frame)
@@ -56,7 +111,7 @@ function ns.InitializeBindings(database)
         if not bindingIndex then return end
 
         if not registered then
-            registerOptions(bindingIndex)
+            registerBinding(category, bindingIndex)
             registered = true
         end
         if applyDefault(database) then frame:UnregisterAllEvents() end

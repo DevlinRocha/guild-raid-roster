@@ -9,6 +9,7 @@
 
 Data\Keys.lua
 Data\Labels.lua
+Data\Options.lua
 Data\Classes.lua
 Data\Effects.lua
 Data\Database.lua
@@ -45,4 +46,5 @@ UI\PlanMenu.lua
 UI\RosterMenu.lua
 UI\DragAndDrop.lua
 Bindings.lua
+UI\Options.lua
 Core.lua

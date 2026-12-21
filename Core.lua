@@ -86,7 +86,19 @@ events:SetScript("OnEvent", function(self, event, arg)
         SLASH_GUILDRAIDROSTER2 = "/guildraidroster"
         SLASH_GUILDRAIDROSTER3 = "/rr"
         SlashCmdList.GUILDRAIDROSTER = handleSlashCommand
-        ns.InitializeBindings(database)
+        ns.InitializeOptions(database, function(key)
+            if key == "rememberFilters" then
+                if not database.options.rememberFilters then
+                    for _, scope in pairs(database.scopes) do scope.rosterFilters = nil end
+                elseif window then
+                    window.guildList.filters:Remember(window.scope)
+                end
+            end
+            if window and window.frame:IsShown() then
+                window.options:Refresh()
+                if key == "showSpecIcons" or key == "expandTooltips" then window:Refresh() end
+            end
+        end)
         ns.GuildPlans.Start(function()
             if window then window:RefreshGuildPlans() end
         end)

@@ -63,9 +63,19 @@ Drag one team header onto another team to swap their lineups. Drag characters be
 
 Reuse a plan for each recurring raid team. When a lineup is ready to keep, choose **Options → Save to history**. This takes a dated snapshot of the planned groups, bench, specs, and roles. Open the plan browser’s **History** tab to search or view saved rosters. **Back to plan** returns to the live roster. You can copy or delete a history entry from its Options menu.
 
-## Keyboard shortcut
+## Add-on settings
 
-Ctrl+J opens the planner if the shortcut is free when the addon first checks your current binding set. To change or clear it, use **Esc → Options → Keybindings → Guild Raid Roster** or **Esc → Options → AddOns → Guild Raid Roster**. Both menus edit the same WoW binding.
+Click the gear beside the close button to switch the planner to **Settings**. Click the gear again to return to the same plan, team, and group. Changes apply immediately and also appear under **Esc → Options → AddOns → Guild Raid Roster**. The toolbar’s **Options** menu still manages the current plan.
+
+Choose **Defaults → Reset** in GRR or confirm **Defaults** for the **Guild Raid Roster** category in WoW’s AddOns settings. Both restore the settings on this page and clear saved roster filters for all guilds. GRR replaces its shortcuts with Ctrl+J in the current binding set. If another action uses Ctrl+J or you’re in combat, your shortcuts stay unchanged. Plans, player profiles, and Coverage views stay intact.
+
+- **Show spec icons** starts on. It uses the planned spec in the guild list, raid groups, bench, drag preview, and Composition tooltips. Players without a known spec keep their class icon. Turn it off to use class icons throughout these views.
+- **Automatically expand tooltips** starts off. Turn it on to see names when hovering over a class, role, or unassigned role count in Composition, just as if you were holding Shift.
+- **Remember roster filters** starts off. Turning it on saves the current class, role, level, Online, Unassigned, and Coverage filters separately for each guild between sessions. Search text stays temporary. Turning it off clears the saved filters for all guilds and keeps your current selection until you switch guilds or reload.
+- **Default raid size** and **Default team count** set the starting layout for **New Plan**. The initial default is one team of 20 players. Choose up to four teams of 10, two teams of 20, or one team of 40. If you increase raid size, GRR reduces the team count as needed. You can change the layout for an individual plan without changing your defaults. Existing plans keep their layouts.
+- **Toggle Guild Raid Roster** opens or closes the planner. GRR assigns Ctrl+J only if it’s free and the action has no shortcut when first checked. Click either shortcut slot and press a key combination, or press Esc to cancel. Right-click a slot to clear it. The settings page leaves shortcuts used by other actions alone.
+
+Roster preferences and new plan defaults apply to all characters on this account. Shortcuts use WoW’s current account or character binding set and also appear under **Esc → Options → Keybindings → Guild Raid Roster**. You can change them outside combat.
 
 ## Guild data and coverage
 
@@ -89,9 +99,9 @@ The gold number beside the yellow question mark counts players without a planned
 
 Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses its raid board icon. Missing specs appear as **Unassigned** with the class icon. Click the class or role to toggle its guild roster filter.
 
-Hold **Shift** to see players under each spec in raid board order, first by team, then by group number, then alphabetically within each group. Renaming a group replaces **Group 3** with its name, such as **Casters**, without changing its position. **All Teams** also shows the team name, as in **Dusk · Casters**. Focusing a group hides the locations.
+Hold **Shift** or enable **Automatically expand tooltips** to see players under each spec in raid board order, first by team, then by group number, then alphabetically within each group. Renaming a group replaces **Group 3** with its name, such as **Casters**, without changing its position. **All Teams** also shows the team name, as in **Dusk · Casters**. Focusing a group hides the locations.
 
-If the list needs two columns, read down the left column first, then the right. Within each spec, players from the same group stay together unless the tooltip would otherwise be too tall for the screen. Release **Shift** to return to counts.
+If the list needs two columns, read down the left column first, then the right. Within each spec, players from the same group stay together unless the tooltip would otherwise be too tall for the screen. With automatic expansion off, release **Shift** to return to counts.
 
 Party-only effects need a provider in each five-player group. Their status shows how many groups are covered, such as **2/4 groups**. In **All Teams**, other rows count teams with a provider. Individually targeted spells and debuffs also use team counts.
 
@@ -171,7 +181,8 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 | --- | --- |
 | `GuildRaidRoster.toc`, `Core.lua` | Load order, startup, events, and slash commands |
 | `Data/Database.lua` | Saved data defaults, validation, migrations, guild scopes, and ID allocation |
-| `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
+| `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, conflict checks, and key changes |
+| `Data/Options.lua`, `UI/Options.lua` | Shared display preferences, defaults, in-window menu, and AddOns settings |
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
 | `Data/Keys.lua` | Shared identifiers for saved plans, permissions, roster selections, and coverage statuses |
@@ -209,7 +220,7 @@ Version 2 converts the old custom coverage selection into a named view. Unversio
 
 Run each top-level `tests/*.lua` file from the add-on directory in a separate Lua 5.1 process, for example `lua tests/window.lua`. The shared loader in `tests/support/` follows the add-on manifest. Tests that need startup events supply their own WoW stubs.
 
-`tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported raid layouts. `tests/guild_sync.lua` replays guild messages locally.
+`tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported raid layouts. `tests/options.lua` checks page navigation, menu synchronization, new plan defaults, and both shortcut slots. `tests/roster_filters.lua` checks saved filter restoration and clearing. `tests/guild_sync.lua` replays guild messages locally.
 
 ### Guild sync follow-up
 

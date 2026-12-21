@@ -158,7 +158,7 @@ function Database.Initialize(saved)
     if version == nil then version = 1 end
     if type(version) ~= "number" or version < 1 or version % 1 ~= 0 then return nil, "Invalid saved data version." end
     if version > currentVersion then return nil, "This save needs a newer version of Guild Raid Roster." end
-    if not validTables(saved, { "scopes", "window", "coverage", "bindingDefaultsChecked" })
+    if not validTables(saved, { "scopes", "window", "coverage", "options", "bindingDefaultsChecked" })
         or not validTables(saved.coverage or {}, { "views", "ranks", "planModes", "custom" }) then
         return nil, "Invalid saved settings."
     end
@@ -171,6 +171,8 @@ function Database.Initialize(saved)
     saved.scopes = saved.scopes or {}
     saved.window = saved.window or {}
     saved.coverage = saved.coverage or {}
+    saved.options = saved.options or {}
+    ns.InitializeOptionValues(saved.options)
     saved.bindingDefaultsChecked = saved.bindingDefaultsChecked or {}
     for _, axis in ipairs({ "x", "y" }) do
         if type(saved.window[axis]) ~= "number" then saved.window[axis] = nil end
@@ -179,6 +181,7 @@ function Database.Initialize(saved)
     saved.nextId = nextId
     for _, scope in pairs(saved.scopes) do
         prepareScope(scope)
+        if not saved.options.rememberFilters then scope.rosterFilters = nil end
         if scope.deleted then ns.Plans.RecentlyDeleted(scope) end
     end
     saved.coverage = ns.Coverage.Initialize(saved.coverage, saved.scopes)

@@ -10,6 +10,7 @@ end
 
 function W.PlayerRow(parent, width, height, window)
     local row = W.ListButton(parent, width, height)
+    row.options = window.database.options
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -66,7 +67,7 @@ function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
         row.presence:SetVertexColor(color[1], color[2], color[3], 1)
     end
     if person then
-        W.PlayerIcon(row.icon, person, choice)
+        W.PlayerIcon(row.icon, person, choice, row.options)
         local color = W.ClassColor(person.class)
         if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.cream) end
         row.name:SetText(person.name)

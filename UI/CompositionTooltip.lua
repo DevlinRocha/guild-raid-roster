@@ -1,7 +1,7 @@
 local _, ns = ...
 local W = ns.Widgets
 
-local function addSpecLine(tip, row, role)
+local function addSpecLine(tip, row, role, options)
     local spec = row.spec and row.spec[2]
     local label = spec or ns.roles[ns.unassignedRole].name
     if role then
@@ -9,7 +9,7 @@ local function addSpecLine(tip, row, role)
         label = spec and (spec .. " " .. name) or (name .. " · Unassigned spec")
     end
     local color = role and W.ClassColor(row.class)
-    local text = W.SpecIconText(row.class, row.spec) .. " " .. label
+    local text = W.SpecIconText(row.class, options.showSpecIcons and row.spec) .. " " .. label
     local fallback = W.colors.tooltipText
     tip:AddDoubleLine(text, tostring(#row.players), color and color.r or fallback[1],
         color and color.g or fallback[2], color and color.b or fallback[3], unpack(W.colors.cream))
@@ -108,14 +108,15 @@ function ns.CreateCompositionTooltip(parent, window)
         local unassigned = role == ns.unassignedRole
         local title = unassigned and (total == 1 and "1 unassigned role" or total .. " unassigned roles")
             or ("%s · %d"):format(label, total)
-        local showNames = total > 0 and IsShiftKeyDown()
+        local options = window.database.options
+        local showNames = total > 0 and (options.expandTooltips or IsShiftKeyDown())
         local rows = (showNames or not unassigned) and ns.CompositionRows(window.analysis, class, role) or {}
         if showNames then setPlayerLocations(rows, window) end
 
         local function render(columnText)
             local tip = W.Tooltip(owner, title)
             for _, row in ipairs(rows) do
-                addSpecLine(tip, row, role)
+                addSpecLine(tip, row, role, options)
                 if showNames then addNameLines(tip, row, columnText) end
             end
             if total > 0 and not unassigned then tip:AddLine(" ") end

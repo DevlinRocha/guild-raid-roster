@@ -303,7 +303,8 @@ W.iconCrop = { 0.07, 0.93, 0.07, 0.93 }
 
 -- Texture widgets and inline tooltip icons share the same artwork and crop.
 local function iconArt(class, spec)
-    if spec then return ns.SpecIcons(class)[spec[1]], W.specCrop end
+    local specIcon = spec and ns.SpecIcons(class)[spec[1]]
+    if specIcon then return specIcon, W.specCrop end
     local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if coords then return "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", coords end
     local icon = ns.classes[class] and "ClassIcon_" .. class or "INV_Misc_QuestionMark"
@@ -316,9 +317,9 @@ function W.ClassIcon(texture, class, spec)
     texture:SetTexCoord(unpack(coords))
 end
 
-function W.PlayerIcon(texture, person, choice)
+function W.PlayerIcon(texture, person, choice, options)
     texture:SetSize(style.playerIconSize, style.playerIconSize)
-    W.ClassIcon(texture, person.class, ns.Spec(person, choice))
+    W.ClassIcon(texture, person.class, options.showSpecIcons and ns.Spec(person, choice))
 end
 
 function W.SpecIconText(class, spec)
