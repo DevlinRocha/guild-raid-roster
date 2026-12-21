@@ -1,0 +1,217 @@
+local _, ns = ...
+local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
+local Kind = ns.planKind
+
+function ns.CreatePlanDialog(overlay, window)
+    local width, height, inset = 368, 210, 18
+    local sizeTop, countTop, messageTop = 88, 114, 143
+    local choiceLeft, choiceHeight = 86, 22
+    local panel = Dialogs.Create(overlay, width, height, ns.labels.save)
+    local back = W.Button(panel, 80, 24, "Back", function() overlay:ReturnToLibrary() end)
+    back:SetPoint("BOTTOMLEFT", 12, 11)
+
+    Dialogs.FieldLabel(panel, "Plan name", inset, 40)
+    local input = Dialogs.Input(panel, overlay, width - 2 * inset, Plans.maxNameLength)
+    input:SetPoint("TOPLEFT", inset, -55)
+
+    local function choiceLabel(text, top)
+        local label = W.Text(panel, W.fonts.smallHeading, W.colors.muted, text)
+        label:SetPoint("LEFT", panel, "TOPLEFT", inset, -(top + choiceHeight / 2))
+    end
+    choiceLabel("Raid size", sizeTop)
+    choiceLabel("Raid count", countTop)
+
+    local total = W.Text(panel, nil, W.colors.muted)
+    total:SetPoint("TOPRIGHT", -inset, -messageTop)
+    local resizeHint = Dialogs.FieldLabel(panel, "Overflow moves to the bench.", inset, messageTop)
+    local errorText = Dialogs.ErrorLabel(panel)
+
+    local sizeButtons, countButtons = {}, {}
+    local function choice(index, top, choiceWidth, label, onClick)
+        local button = W.RadioButton(panel, choiceWidth, choiceHeight, label, onClick)
+        button:SetPoint("TOPLEFT", choiceLeft + (index - 1) * choiceWidth, -top)
+        return button
+    end
+
+    for index, option in ipairs(Plans.raidOptions) do
+        local size = option.size
+        sizeButtons[size] = choice(index, sizeTop, 86, size .. " players", function()
+            panel:SetRaidSize(size)
+        end)
+    end
+    for count = 1, Plans.maxTeams do
+        local button = choice(count, countTop, 66, ("%d %s"):format(count, count == 1 and "raid" or "raids"), function(self)
+            panel:SetRaidCount(self.raidCount)
+        end)
+        button.raidCount = count
+        countButtons[count] = button
+    end
+
+    function panel:SetRaidCount(count)
+        self.raidCount = count
+        self.capacity = self.raidSize * count
+        for index, button in ipairs(countButtons) do button:SetChecked(index == count) end
+        total:SetText(count > 1 and ("%d total players"):format(self.capacity) or "")
+        resizeHint:SetShown(self.plan ~= nil and self.capacity < self.plan.size)
+    end
+
+    function panel:SetRaidSize(size)
+        self.raidSize = size
+        local limit = Plans.MaxRaidCount(size)
+        for count, button in ipairs(countButtons) do button:SetShown(count <= limit) end
+        for value, button in pairs(sizeButtons) do button:SetChecked(value == size) end
+        self:SetRaidCount(math.min(self.raidCount, limit))
+    end
+
+    function panel:Open(plan)
+        if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
+        self.plan = plan
+        self.title:SetText(plan and "Edit raid plan" or "New raid plan")
+        self.action:SetText(plan and ns.labels.save or "Create")
+        back:SetShown(not plan)
+        errorText:SetText("")
+        input:SetText(plan and plan.name or "")
+        self.raidCount = math.max(1, Plans.TeamCount(plan))
+        self:SetRaidSize(plan and (plan.teamSize or plan.size) or 20)
+        overlay:ShowPanel(self, input)
+    end
+
+    function panel:Submit()
+        local name = Plans.CleanName(input:GetText())
+        local plan = self.plan
+        local teamSize = self.raidCount > 1 and self.raidSize or false
+        if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
+        local scope = plan and window:PlanScope() or window.scope
+        local problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, teamSize)
+        if problem then errorText:SetText(problem) return end
+        local editingDraft = plan and window.guildDraft
+        if plan then
+            Plans.Edit(scope, plan, name, self.capacity, teamSize)
+        else
+            plan = Plans.New(window.database, scope, name, self.capacity, teamSize)
+        end
+        overlay:Hide()
+        if editingDraft then window:Refresh() else window:SelectPlan(plan.id) end
+    end
+
+    return panel
+end
+
+function ns.CreateDeleteDialog(overlay, window)
+    local panel = Dialogs.Create(overlay, 370, 128, ns.labels.delete)
+    local message = W.Text(panel, W.fonts.text, W.colors.cream)
+    message:SetPoint("TOPLEFT", 18, -45)
+    message:SetPoint("TOPRIGHT", -18, -45)
+    message:SetWordWrap(true)
+
+    function panel:Open(plan, kind, fromLibrary, operation)
+        self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
+        self.kind = kind or (plan.savedAt and Kind.history or Kind.personal)
+        self.operation, self.restoreBase = operation, nil
+        self:SetHeight(166)
+        self.action:SetText(ns.labels.delete)
+        if operation == ns.planOperation.restore then
+            self.title:SetText("Restore raid plan?")
+            self.action:SetText("Restore")
+            if plan.deletedFrom == Kind.published then
+                message:SetText(("Restore %s as a new published plan visible to the entire guild?"):format(plan.name))
+            elseif plan.deletedFrom == Kind.drafts then
+                if not (window.draftWork and window.draftWork[plan.id]) then
+                    self.restoreBase = ns.GuildPlans.DeletedDraftBase(plan)
+                end
+                if self.restoreBase then
+                    message:SetText(("Restore %s as a draft of its published plan? The published lineup will stay unchanged."):format(plan.name))
+                else
+                    message:SetText(("Restore %s as a new guild draft visible to ranks with draft access?"):format(plan.name))
+                end
+            elseif plan.deletedFrom == Kind.history then
+                message:SetText(("Restore %s to History with its original save date?"):format(plan.name))
+            else
+                message:SetText(("Restore %s to My Plans?"):format(Plans.RestoredName(self.scope, plan)))
+            end
+        elseif self.kind == Kind.deleted then
+            self.title:SetText("Delete permanently?")
+            message:SetText(("Permanently remove %s from Recently Deleted? This cannot be undone."):format(plan.name))
+        elseif operation == ns.planOperation.unpublish then
+            self.action:SetText(ns.labels.unpublish)
+            self:SetHeight(148)
+            self.title:SetText("Unpublish guild plan?")
+            message:SetText(("Move %s out of Published and into Drafts?"):format(plan.name))
+        elseif self.kind == Kind.published then
+            self.title:SetText("Delete published guild plan?")
+            message:SetText(("Delete the published version of %s for the guild?"):format(plan.name))
+        elseif self.kind == Kind.drafts then
+            self.title:SetText("Delete guild draft?")
+            message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
+        elseif self.kind == Kind.history then
+            self.title:SetText("Delete history entry?")
+            message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
+        else
+            self.title:SetText("Delete raid plan?")
+            message:SetText(("Delete %s and its group assignments?"):format(plan.name))
+        end
+        if self.kind ~= Kind.deleted and operation ~= ns.planOperation.unpublish then
+            message:SetText(message:GetText() .. ("\nYou can recover it for %d days in Recently Deleted."):format(Plans.deletedDays))
+        end
+        overlay:ShowPanel(self)
+    end
+
+    function panel:Cancel()
+        if self.fromLibrary and window.scope == self.scope then
+            overlay:ReturnToLibrary()
+        else
+            overlay:Hide()
+        end
+    end
+
+    function panel:Submit()
+        local scope, plan = self.scope, self.plan
+        if window.scope ~= scope then overlay:Hide() return end
+        if self.kind == Kind.deleted then
+            if not window:HasDeletedPlan(plan) then
+                W.ShowError("This deleted plan is no longer available.")
+                window:Refresh()
+            elseif self.operation == ns.planOperation.restore then
+                local kind = plan.deletedFrom
+                local restored, problem
+                if Plans.IsGuildKind(kind) then
+                    restored, problem = ns.GuildPlans.RestoreDeleted(window.database, scope, plan, self.restoreBase)
+                else
+                    restored = Plans.RestoreDeleted(scope, plan)
+                end
+                if restored then
+                    window:OpenLibraryPlan(kind, restored)
+                    return
+                end
+                W.ShowError(problem or "This plan could not be restored.")
+            elseif Plans.ForgetDeleted(scope, plan) and window.history == plan then
+                window:SelectPlan(scope.active)
+            end
+        elseif self.kind == Kind.published then
+            local action = self.operation == ns.planOperation.unpublish and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
+            local removed, problem = action(plan.id, plan)
+            if not removed then
+                W.ShowError(problem)
+            elseif self.operation == ns.planOperation.unpublish then
+                if self.fromLibrary then
+                    window.dialogs.library:Open(Kind.drafts)
+                else
+                    window:ViewGuildPlan(Kind.drafts, plan.id)
+                end
+                return
+            end
+        elseif self.kind == Kind.drafts then
+            local deleted, problem = ns.GuildPlans.DeleteDraft(plan.id, plan)
+            if not deleted then W.ShowError(problem) end
+        elseif self.kind == Kind.history then
+            if Plans.DeleteHistory(scope, plan) and window.history == plan then
+                window:SelectPlan(scope.active)
+            end
+        elseif scope.plans[plan.id] == plan and not plan.locked then
+            Plans.Delete(scope, plan)
+            window:Refresh()
+        end
+        self:Cancel()
+    end
+    return panel
+end

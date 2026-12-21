@@ -3,244 +3,15 @@ local W, style = ns.Widgets, ns.style.summary
 local Status, statusColors = ns.coverageStatus, W.coverageColors
 local headerInset, countGap = 7, 4
 
--- Group identical requirements once, even if many players or reserves need the same check.
-local function checkDetails(report)
-    local lines, checks = {}, {}
-    local function collect(providers)
-        for _, provider in ipairs(providers) do
-            if provider.estimate == Status.check then
-                for _, spell in ipairs(provider.checkSpells) do
-                    local names = checks[spell] or {}
-                    checks[spell] = names
-                    if provider.unknownLevel then
-                        names[#names + 1] = provider.name
-                    end
-                end
-            end
-        end
-    end
-    collect(report.providers)
-    collect(report.benchProviders)
-    for _, spell in ipairs(report.effect.sources or { report.effect }) do
-        local names = checks[spell]
-        if names and #names > 0 then
-            local shown = math.min(style.checkNameLimit, #names)
-            local who = table.concat(names, ", ", 1, shown)
-            if #names > shown then who = who .. (" and %d more"):format(#names - shown) end
-            lines[#lines + 1] = ("Level unknown for %s. %s requires level %d or higher."):format(who, spell.name, spell.level)
-        end
-        if names and spell.unverified then
-            lines[#lines + 1] = ("The game client could not verify %s (spell ID %d)."):format(spell.name, spell.id)
-        end
-        if names and (spell.pet or spell.trained) then
-            local note = spell.note or (spell.pet and "Check the active pet." or "Check spell training.")
-            lines[#lines + 1] = report.effect.sources and spell.name .. " · " .. note or note
-        end
-    end
-    return lines
-end
-
-local function addStatusLine(tip, label, status, color)
-    local text = W.colors.tooltipText
-    tip:AddDoubleLine(label, status, text[1], text[2], text[3], unpack(color))
-end
-
-local function addProviderLines(tip, title, providers, plan)
-    tip:AddLine(" ")
-    tip:AddLine(title, unpack(W.colors.tooltipAccent))
-    for index = 1, math.min(style.providerLimit, #providers) do
-        local provider = providers[index]
-        local name = provider.name
-        if provider.group then name = name .. " (" .. W.FullGroupLabel(plan, provider.group) .. ")" end
-        if provider.spells and #provider.spells > 0 then
-            name = name .. "  ·  " .. table.concat(provider.spells, ", ")
-        end
-        addStatusLine(tip, name, provider.estimate, statusColors[provider.estimate])
-    end
-    if #providers > style.providerLimit then tip:AddLine(("+ %d more"):format(#providers - style.providerLimit)) end
-end
-
-local function showEffect(row, window)
-    local report = row.report
-    if not report then return end
-    local effect = report.effect
-    local settings = window.database.coverage
-    local details = checkDetails(report)
-    local tip = W.CoverageTooltip(row, effect, settings and settings.ranks, #details > 0)
-    if #details > 0 then
-        tip:AddLine(" ")
-        tip:AddLine("What to verify", unpack(statusColors[Status.check]))
-        for _, line in ipairs(details) do W.AddWrappedLine(tip, line) end
-    end
-    if report.units and #report.units > 1 then
-        tip:AddLine(" ")
-        tip:AddLine(effect.party and "Coverage by group" or "Providers by team", unpack(W.colors.tooltipAccent))
-        for _, unit in ipairs(report.units) do
-            local label = effect.party and W.FullGroupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
-            local color = W.ReachColor(unit.status)
-            addStatusLine(tip, label, unit.status, color)
-        end
-    elseif window.focusGroup and effect.raidWide then
-        W.AddWrappedLine(tip, "Includes providers in other groups of this raid.", W.colors.tooltipAccent)
-    end
-    if #report.providers > 0 then
-        addProviderLines(tip, "Active group providers", report.providers, row.plan)
-    else
-        W.AddWrappedLine(tip, "No eligible provider in the active groups.", W.colors.tooltipNote)
-    end
-    if #report.benchProviders > 0 then
-        addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
-    end
-    if report.assumed > 0 then
-        tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)
-    end
-    W.AddWrappedLine(tip, "Click to filter the roster by eligible providers.", W.colors.muted)
-    if effect.spec then
-        W.AddWrappedLine(tip, "Includes matching main or off-specs and incomplete spec profiles.", W.colors.muted)
-    end
-    W.ShowTooltip(tip, window.frame)
-end
-
 local function createFilterCell(parent, width, height)
-    local cell = CreateFrame("Button", nil, parent)
-    cell:SetSize(width, height)
+    local cell = W.ListButton(parent, width, height)
     cell:RegisterForClicks("LeftButtonUp")
-    W.Highlight(cell)
     cell.selectionTint = cell:CreateTexture(nil, "BACKGROUND")
     cell.selectionTint:SetPoint("TOPLEFT", 1, -1)
     cell.selectionTint:SetPoint("BOTTOMRIGHT", -1, 1)
     cell.selectionTint:SetColorTexture(0.94, 0.75, 0.46, 0.19)
     cell.selectionTint:Hide()
     return cell
-end
-
-local function addSpecLine(tip, row, role)
-    local spec = row.spec and row.spec[2]
-    local label = spec or ns.roles[ns.unassignedRole].name
-    if role then
-        local name = ns.ClassName(row.class)
-        label = spec and (spec .. " " .. name) or (name .. " · Unassigned spec")
-    end
-    local color = role and W.ClassColor(row.class)
-    local text = W.SpecIconText(row.class, row.spec) .. " " .. label
-    local fallback = W.colors.tooltipText
-    tip:AddDoubleLine(text, tostring(#row.players), color and color.r or fallback[1],
-        color and color.g or fallback[2], color and color.b or fallback[3], unpack(W.colors.cream))
-end
-
-local function setPlayerLocations(rows, window)
-    if window.focusGroup then return end
-    local label = window.team and ns.Plans.GroupLabel or W.FullGroupLabel
-    for _, row in ipairs(rows) do
-        for _, player in ipairs(row.players) do
-            player.location = label(window.plan, player.group)
-        end
-    end
-end
-
--- Groups are contiguous in board order. Pick the shortest intact layout,
--- preferring a longer left column on ties. A single group stays on the left.
-local function groupBoundary(players)
-    local count = #players
-    local split, height = count, count
-    for i = 1, count - 1 do
-        local lines = math.max(i, count - i)
-        if players[i].group ~= players[i + 1].group and lines <= height then
-            split, height = i, lines
-        end
-    end
-    return split
-end
-
--- Each spec has one column break. Move just one break at a time, choosing
--- the largest line saving so we split as few groups as possible.
-local function shortenColumns(rows)
-    local best, saved = nil, 0
-    for _, row in ipairs(rows) do
-        local count = #row.players
-        local gain = math.max(row.split, count - row.split) - math.ceil(count / 2)
-        if gain > saved or (best and gain == saved and count > #best.players) then
-            best, saved = row, gain
-        end
-    end
-    if not best then return false end
-    best.split = math.ceil(#best.players / 2)
-    return true
-end
-
--- In two columns each half of AddDoubleLine holds a complete name and location.
--- Measure in the tooltip font so the locations line up even with proportional text.
-local function playerColumns(rows, measure)
-    local function width(text)
-        measure:SetText(text)
-        return measure:GetUnboundedStringWidth()
-    end
-    local space = math.max(1, (width("A        A") - width("AA")) / 8)
-    local widest = { 0, 0 }
-    for _, row in ipairs(rows) do
-        for i, player in ipairs(row.players) do
-            local column = i <= row.split and 1 or 2
-            player.width = player.width or width(player.name .. (player.location or ""))
-            widest[column] = math.max(widest[column], player.width)
-        end
-    end
-    return function(player, column)
-        if not player.location then return player.name end
-        local padding = 3 + math.floor((widest[column] - player.width) / space + 0.5)
-        return player.name .. string.rep(" ", padding) .. "|cffa6b0bd" .. player.location .. "|r"
-    end
-end
-
-local function addNameLines(tip, row, columnText)
-    local players = row.players
-    local leftCount = row.split or #players
-    local r, g, b = 0.78, 0.81, 0.86
-    for i = 1, math.max(leftCount, #players - leftCount) do
-        local left = i <= leftCount and players[i]
-        local right = players[i + leftCount]
-        local name = " "
-        if left then name = "     " .. (columnText and columnText(left, 1) or left.name) end
-        if right then
-            tip:AddDoubleLine(name, columnText(right, 2), r, g, b, r, g, b)
-        elseif left.location and not columnText then
-            tip:AddDoubleLine(name, left.location, r, g, b, unpack(W.colors.muted))
-        else
-            tip:AddLine(name, r, g, b, true)
-        end
-    end
-end
-
-local function showFilterTooltip(owner, window, measure)
-    local class, role = owner.class, owner.filterRole
-    local label = class and ns.ClassName(class) or ns.roles[role].name
-    local totals = class and window.analysis.classes or window.analysis.roles
-    local total = totals[class or role] or 0
-    local unassigned = role == ns.unassignedRole
-    local title = unassigned and (total == 1 and "1 unassigned role" or total .. " unassigned roles")
-        or ("%s · %d"):format(label, total)
-    local showNames = total > 0 and IsShiftKeyDown()
-    local rows = (showNames or not unassigned) and ns.CompositionRows(window.analysis, class, role) or {}
-    if showNames then setPlayerLocations(rows, window) end
-
-    local function render(columnText)
-        local tip = W.Tooltip(owner, title)
-        for _, row in ipairs(rows) do
-            addSpecLine(tip, row, role)
-            if showNames then addNameLines(tip, row, columnText) end
-        end
-        if total > 0 and not unassigned then tip:AddLine(" ") end
-        if total > 0 and not showNames then tip:AddLine("Hold Shift to show player names.", unpack(W.colors.tooltipAccent)) end
-        if not unassigned then tip:AddLine("Click to toggle this guild roster filter.", unpack(W.colors.muted)) end
-        return W.ShowTooltip(tip, window.frame)
-    end
-
-    local fits = render()
-    if fits or not showNames then return end
-
-    for _, row in ipairs(rows) do row.split = groupBoundary(row.players) end
-    while not render(playerColumns(rows, measure)) do
-        if not shortenColumns(rows) then break end
-    end
 end
 
 local function createClassCell(parent, class, width)
@@ -371,8 +142,7 @@ function ns.CreateSummary(panel, window)
         return row, status
     end
 
-    local playerMeasure = W.Text(panel, "GameTooltipText")
-    playerMeasure:Hide()
+    local showFilterTooltip = ns.CreateCompositionTooltip(panel, window)
     local filters = window.guildList.filters
     local roleCells, classCells, coverageRows = {}, {}, {}
     local hovered, hoveredPlayerId
@@ -441,7 +211,7 @@ function ns.CreateSummary(panel, window)
 
     local function refreshFilterTooltip()
         if hovered and (hovered.class or hovered.filterRole) and GameTooltip:IsOwned(hovered) then
-            showFilterTooltip(hovered, window, playerMeasure)
+            showFilterTooltip(hovered)
         end
     end
 
@@ -454,7 +224,7 @@ function ns.CreateSummary(panel, window)
         trackHover(cell, function(owner)
             highlight(value)
             owner:RegisterEvent("MODIFIER_STATE_CHANGED")
-            showFilterTooltip(owner, window, playerMeasure)
+            showFilterTooltip(owner)
         end)
         cell:SetScript("OnEvent", function(_, _, key)
             if key == "LSHIFT" or key == "RSHIFT" then refreshFilterTooltip() end
@@ -574,13 +344,7 @@ function ns.CreateSummary(panel, window)
 
     local coverageHeader, effectCount = headerRow(header, 0, W.colors.muted)
     effectCount.value:SetPoint("RIGHT")
-    local function showEffectCount(owner)
-        if window.drag or not window.plan then return end
-        local category = window.category == "Utility" and "utility effects" or window.category:lower()
-        local label = ("%d of %d %s available"):format(owner.available, #window.analysis.effects, category)
-        W.ShowTooltip(W.Tooltip(owner, label), window.frame)
-    end
-    W.TooltipOn(effectCount, showEffectCount)
+    W.TooltipOn(effectCount, function(owner) W.ShowCoverageCount(owner, window) end)
     local dropdown = W.CoverageDropdown(coverageHeader, window, layout)
     dropdown:SetPoint("LEFT")
 
@@ -602,7 +366,7 @@ function ns.CreateSummary(panel, window)
         trackHover(row, function(owner)
             if not owner.report then return end
             highlightEffect(owner.report)
-            showEffect(owner, window)
+            W.ShowCoverageReport(owner, window)
         end)
         return row
     end, function(row, report)
@@ -632,7 +396,7 @@ function ns.CreateSummary(panel, window)
             updateLinkedHighlights()
             highlightEffect(report)
         end
-        if GameTooltip:IsOwned(row) then showEffect(row, window) end
+        if GameTooltip:IsOwned(row) then W.ShowCoverageReport(row, window) end
     end, stepCategory)
 
     local empty = W.Text(coverage, nil, W.colors.muted, ns.labels.noPlan)
@@ -672,7 +436,7 @@ function ns.CreateSummary(panel, window)
         effectCount.available = count
         setHeaderCount(effectCount, plan and ("%d/%d"):format(count, #result.effects) or "")
         effectCount:SetShown(plan ~= nil)
-        if GameTooltip:IsOwned(effectCount) then showEffectCount(effectCount) end
+        if GameTooltip:IsOwned(effectCount) then W.ShowCoverageCount(effectCount, window) end
         dropdown:Refresh()
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
         empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or ns.labels.noPlan)

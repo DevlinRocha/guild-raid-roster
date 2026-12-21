@@ -22,11 +22,6 @@ function W.ShowError(message)
     UIErrorsFrame:AddMessage(message, 1, 0.35, 0.28)
 end
 
-function W.AddWrappedLine(tip, text, color)
-    color = color or W.colors.tooltipText
-    tip:AddLine(text, color[1], color[2], color[3], true)
-end
-
 function W.Color(label, color)
     label:SetTextColor(unpack(color))
 end
@@ -101,13 +96,11 @@ function W.Button(parent, width, height, label, onClick)
 end
 
 function W.ToggleButton(parent, width, height, label, onClick)
-    local button = CreateFrame("Button", nil, parent)
-    button:SetSize(width, height)
+    local button = W.ListButton(parent, width, height)
     local background = W.Fill(button, "BACKGROUND", unpack(W.colors.toggle))
     local text = W.Text(button, W.fonts.small, W.colors.cream, label)
     text:SetPoint("CENTER")
     button:SetFontString(text)
-    W.Highlight(button)
     button:SetScript("OnClick", onClick)
 
     function button:SetSelected(selected)
@@ -301,119 +294,6 @@ function W.Input(parent, width, maxLetters)
     return input
 end
 
-function W.Menu(owner, populate)
-    W.HideTooltip(owner)
-    MenuUtil.CreateContextMenu(owner, function(_, root) populate(root) end)
-end
-
--- The native menu hides its own tooltip on leave. Only override how it opens.
-function W.MenuTooltipOn(item, render)
-    item:SetOnEnter(function(row, description)
-        local tip = description:GetTooltipFrame()
-        tip:SetOwner(row, "ANCHOR_NONE")
-        tip:SetWindow(row:GetWindow())
-        render(tip)
-        W.ShowTooltip(tip, row:GetParent())
-    end)
-end
-
-function W.DisableMenuItem(item, reason)
-    item:SetEnabled(false)
-    W.MenuTooltipOn(item, function(tip) W.AddWrappedLine(tip, reason, W.colors.hint) end)
-end
-
-function W.Dropdown(parent, width, label, populate)
-    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-    button:SetSize(width, 23)
-    button.Text:SetFontObject(W.fonts.small)
-    button:OverrideText(label)
-    button:SetupMenu(populate)
-    return button
-end
-
-function W.CompactDropdown(parent, width, label, textOffset)
-    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
-    button.resizeToText = false
-    button.baseFontObject = _G[W.fonts.smallHeading]
-    button.Text:SetFontObject(button.baseFontObject)
-    button.Text:ClearAllPoints()
-    button.Text:SetPoint("CENTER", textOffset or -4, 0)
-    button:SetSize(width, style.compactDropdownHeight)
-    button:SetText(label)
-    button:EnableMouseWheel(false)
-    return button
-end
-
--- Keep the arrow clear while using a smaller left inset on the pane buttons.
-local paneLeft, paneRight = 4, 16
-
-function W.PaneDropdownLayout(parent, width)
-    local measure = W.Text(parent, W.fonts.smallHeading)
-    measure:Hide()
-    return { measure = measure, textWidth = width - paneLeft - paneRight, buttonWidth = width }
-end
-
-function W.PaneCaptionFits(layout, text)
-    layout.measure:SetText(text)
-    return layout.measure:GetUnboundedStringWidth() <= layout.textWidth
-end
-
--- Keep full names for the menu and tooltip, even if the button needs an ellipsis.
-local function fitPaneCaption(layout, text, suffix)
-    local full = text .. (suffix or "")
-    if W.PaneCaptionFits(layout, full) then return full end
-
-    -- Measure the suffix with each candidate so the group number stays visible.
-    local ending = "…" .. (suffix or "")
-    local fitted = "…"
-    -- Only cut at the beginning of a UTF-8 character.
-    for offset in text:gmatch("()[^\128-\191]") do
-        local candidate = text:sub(1, offset - 1) .. ending
-        if not W.PaneCaptionFits(layout, candidate) then break end
-        fitted = candidate
-    end
-    return fitted
-end
-
-function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
-    local button = W.CompactDropdown(parent, layout.buttonWidth, "", (paneLeft - paneRight) / 2)
-    button.Text:SetJustifyH("CENTER")
-    button.Text:SetWordWrap(false)
-    button.Text:SetWidth(layout.textWidth)
-    local lastCaption, lastSuffix
-
-    local function showTooltip(owner)
-        if window.drag or owner:IsMenuOpen() then return end
-        local tip = W.Tooltip(owner, title .. " · " .. selection(true))
-        addDetails(tip)
-        W.ShowTooltip(tip, window.frame)
-    end
-    W.TooltipOn(button, showTooltip)
-    button:HookScript("OnMouseDown", W.HideTooltip)
-
-    function button:Refresh(reset)
-        local shown = self:IsShown()
-        if (reset or not shown or self.plan ~= window.plan) and self:IsMenuOpen() then self:CloseMenu() end
-        self.plan = window.plan
-        if not shown then return end
-        local caption, suffix = selection()
-        if caption ~= lastCaption or suffix ~= lastSuffix then
-            local fitted = fitPaneCaption(layout, caption, suffix)
-            if self.OverrideText then self:OverrideText(fitted) else self:SetText(fitted) end
-            lastCaption, lastSuffix = caption, suffix
-        end
-        if GameTooltip:IsOwned(self) then showTooltip(self) end
-    end
-    return button
-end
-
-function W.Choices(root, items, current, change)
-    if #items > 12 then root:SetScrollMode(style.menuScrollHeight) end
-    for _, item in ipairs(items) do
-        root:CreateRadio(item.label, function(value) return value == current end, change, item.value)
-    end
-end
-
 function W.ClassColor(class)
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 end
@@ -448,196 +328,10 @@ function W.SpecIconText(class, spec)
         coords[1] * atlasSize, coords[2] * atlasSize, coords[3] * atlasSize, coords[4] * atlasSize)
 end
 
-function W.Tooltip(frame, title)
-    GameTooltip:SetOwner(frame, "ANCHOR_NONE")
-    GameTooltip:SetText(title, unpack(W.colors.tooltipTitle))
-    return GameTooltip
-end
-
-local function horizontalBounds(frame)
-    local scale = frame:GetEffectiveScale()
-    return frame:GetLeft() * scale, frame:GetRight() * scale
-end
-
--- Measure the completed tooltip. Use physical pixels since each frame can have a different scale.
--- A seat and its spec button share a row so moving between them never changes sides.
--- Return whether the content fits vertically so long lists can switch to columns.
-function W.ShowTooltip(tip, panel, board, row)
-    row = row or tip:GetOwner()
-    tip:ClearAllPoints()
-    tip:SetPoint("TOPLEFT", row, "RIGHT")
-    tip:Show()
-
-    local margin = 4 -- Screen edge only. Tooltips sit flush against the panel or row.
-    local scale, rowScale = tip:GetEffectiveScale(), row:GetEffectiveScale()
-    local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale()
-    local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale()
-    local width, height = tip:GetWidth() * scale, tip:GetHeight() * scale
-    local rowX, rowY = row:GetCenter()
-    local left, right = horizontalBounds(panel)
-    local innerLeft, innerRight = left, right
-    if board then innerLeft, innerRight = horizontalBounds(board) end
-
-    -- Prefer the nearest outer edge. For assignments, allow the tooltip to overlap
-    -- a side pane if it still clears the entire grid. Centered rows open right.
-    local onLeft = rowX * rowScale < (innerLeft + innerRight) / 2 - 1
-    local point, x, top
-    if onLeft then
-        -- DefaultPanelTemplate has unequal background insets. Mirror the right
-        -- edge around the background's center to match its visible spacing.
-        local bgX = panel.Bg and panel.Bg:GetCenter()
-        if bgX then left = 2 * bgX * panel:GetEffectiveScale() - right end
-        if (board and innerLeft or left) >= width + margin then
-            point, x = "TOPRIGHT", math.max(width + margin, left)
-        end
-    elseif screenWidth - innerRight >= width + margin then
-        point, x = "TOPLEFT", math.min(screenWidth - width - margin, right)
-    end
-    if point then
-        local title = tip.GetLeftLine and tip:GetLeftLine(1) or GameTooltipTextLeft1
-        local titleY = title and select(2, title:GetCenter())
-        local inset = titleY and (tip:GetTop() - titleY) or 18
-        top = rowY * rowScale + inset * scale
-    else
-        -- Anchor to the full highlight, including when a child control owns the tooltip.
-        point = "TOPLEFT"
-        x = math.max(margin, math.min(rowX * rowScale - width / 2, screenWidth - width - margin))
-        local rowBottom, rowTop = row:GetBottom() * rowScale, row:GetTop() * rowScale
-        top = rowBottom
-        if rowBottom - height < margin and screenHeight - rowTop > rowBottom then
-            top = rowTop + height
-        end
-    end
-    top = math.min(screenHeight - margin, math.max(top, height + margin))
-    tip:ClearAllPoints()
-    tip:SetPoint(point, UIParent, "BOTTOMLEFT", x / scale, top / scale)
-    return height <= screenHeight - 2 * margin
-end
-
-function W.HideTooltip(frame)
-    if GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
-end
-
-function W.HookHoverEnd(frame, clear)
-    frame:HookScript("OnLeave", clear)
-    frame:HookScript("OnHide", clear)
-end
-
-function W.TooltipOn(frame, render)
-    frame:SetScript("OnEnter", render)
-    W.HookHoverEnd(frame, W.HideTooltip)
-end
-
-function W.PlayerTooltipOn(frame, window, row, instruction)
-    W.TooltipOn(frame, function(owner)
-        if row.playerId and not window.drag then window:ShowPlayerTooltip(owner, row, instruction) end
-    end)
-    function frame:ClearCoverageHover()
-        if window.summary then window.summary:ClearPlayerCoverage(self) end
-    end
-    W.HookHoverEnd(frame, frame.ClearCoverageHover)
-end
-
-function W.PlayerTooltip(row, person, member, entry, location, instruction)
-    local color = W.ClassColor(person.class)
-    local tip = W.Tooltip(row, person.name)
-    if color then tip:SetText(person.name, color.r, color.g, color.b) end
-    local detail = ns.ClassName(person.class)
-    local level = ns.Plans.PlayerLevel(person)
-    if level then detail = "Level " .. level .. " " .. detail end
-    if member and member.rank then detail = detail .. " · " .. member.rank end
-    W.AddWrappedLine(tip, detail)
-    if member then
-        tip:AddLine(member.online and ns.labels.online or "Offline", unpack(W.colors.tooltipNote))
-    elseif person.guest then
-        tip:AddLine(person.level and "Guest" or "Guest · Default level", unpack(W.colors.tooltipNote))
-    end
-    if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
-    local choice = entry and ns.Plans.SpecChoice(person, entry)
-    tip:AddLine(" ")
-    tip:AddDoubleLine(choice == ns.specChoice.main and "Main spec (planned)" or ns.labels.mainSpec, ns.SpecText(person, ns.specChoice.main))
-    tip:AddDoubleLine(choice == ns.specChoice.off and "Off-spec (planned)" or ns.labels.offSpec, ns.SpecText(person, ns.specChoice.off))
-    W.AddWrappedLine(tip, instruction or "Click for options", W.colors.tooltipNote)
-    return tip
-end
-
-local function applyCircleMask(row, texture)
-    local mask = row:CreateMaskTexture(nil, "OVERLAY")
-    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    mask:SetAllPoints(texture)
-    texture:AddMaskTexture(mask)
-end
-
 function W.RosterDrag(frame, window, beginDrag)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", beginDrag)
     frame:SetScript("OnDragStop", function() window:EndDrag() end)
-end
-
-function W.PlayerRow(parent, width, height, window)
-    local row = W.ListButton(parent, width, height)
-    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetPoint("CENTER", row, "LEFT", style.playerTextInset / 2, 0)
-    row.presenceBorder = row:CreateTexture(nil, "OVERLAY")
-    row.presenceBorder:SetSize(7, 7)
-    row.presenceBorder:SetPoint("CENTER", row.icon, "CENTER", 7, -7)
-    row.presenceBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
-    applyCircleMask(row, row.presenceBorder)
-    row.presenceBorder:Hide()
-
-    row.presence = row:CreateTexture(nil, "OVERLAY", nil, 1)
-    row.presence:SetSize(5, 5)
-    row.presence:SetPoint("CENTER", row.presenceBorder, "CENTER")
-    row.presence:SetColorTexture(1, 1, 1, 1)
-    applyCircleMask(row, row.presence)
-    row.presence:Hide()
-    row.name = W.Text(row, W.fonts.text, W.colors.cream)
-    row.name:SetPoint("TOPLEFT", style.playerTextInset, -2)
-    row.name:SetPoint("TOPRIGHT", -7, -2)
-    row.detail = W.Text(row, nil, W.colors.muted)
-    row.detail:SetPoint("BOTTOMLEFT", style.playerTextInset, 2)
-    row.detail:SetPoint("BOTTOMRIGHT", -7, 2)
-    row.empty = W.Text(row, nil, W.colors.faint)
-    row.empty:SetPoint("LEFT", 8, 0)
-
-    W.RosterDrag(row, window, function(self)
-        if self.playerId then window:BeginDrag(self.playerId, self) end
-    end)
-    row:SetScript("OnClick", function(self)
-        if self.playerId then window:OpenPlayerMenu(self, self.playerId) end
-    end)
-    W.PlayerTooltipOn(row, window, row)
-    return row
-end
-
-function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
-    if row.playerId ~= id then
-        W.HideTooltip(row)
-        row:ClearCoverageHover()
-    end
-    row.playerId = id
-    row.plannedChoice = choice
-    row.empty:SetShown(not person)
-    row.empty:SetText(empty or "")
-    row.name:SetShown(person ~= nil)
-    row.detail:SetShown(person ~= nil)
-    row.icon:SetShown(person ~= nil)
-    local showPresence = person ~= nil and online ~= nil
-    row.presenceBorder:SetShown(showPresence)
-    row.presence:SetShown(showPresence)
-    if showPresence then
-        local color = online and W.colors.green or W.colors.faint
-        row.presence:SetVertexColor(color[1], color[2], color[3], 1)
-    end
-    if person then
-        W.PlayerIcon(row.icon, person, choice)
-        local color = W.ClassColor(person.class)
-        if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.cream) end
-        row.name:SetText(person.name)
-        row.detail:SetText(detail)
-    end
 end
 
 function W.ScrollList(parent, top, minRowHeight, createRow, updateRow, wheelStep)

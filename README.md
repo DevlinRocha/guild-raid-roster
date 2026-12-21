@@ -177,13 +177,23 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 | `Data/Keys.lua` | Shared identifiers for saved plans, permissions, roster selections, and coverage statuses |
 | `Data/Labels.lua` | Shared display text for controls, plan tabs, permissions, and roster exports |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
-| `Model/Plans.lua`, `Model/Composition.lua`, `Model/Coverage.lua` | Plan operations, export, composition, and provider estimates |
+| `Model/Plans.lua` | Shared plan records, naming, validation, edit ordering, player assignments, and export |
+| `Model/PlanLayout.lua` | Raid sizes, team and group numbering, renaming, and swaps |
+| `Model/PlanSnapshots.lua`, `Model/PlanHistory.lua` | Snapshot copying and validation, locks, history, deletion, and restoration |
+| `Model/Composition.lua`, `Model/Coverage.lua` | Composition and provider estimates |
 | `UI/Style.lua` | Shared visual defaults for colors, fonts, list spacing, icons, and summary headers |
-| `UI/Widgets.lua`, `UI/Dialogs.lua`, `UI/CoverageOptions.lua` | Shared controls, lists, tooltips, dialogs, and coverage settings |
+| `UI/Widgets.lua` | Shared controls, icons, buttons, tabs, inputs, and scrolling lists |
+| `UI/Dropdowns.lua`, `UI/Tooltips.lua`, `UI/PlayerRow.lua` | Menu controls, tooltip positioning and hover behavior, and reusable player rows |
+| `UI/Dialogs.lua` | Dialog frames, shared fields, overlay navigation, renaming, and copying text |
+| `UI/PlanDialog.lua`, `UI/PlayerDialog.lua` | Plan creation, editing and confirmations, plus guest and player editing |
+| `UI/PlanLibrary.lua`, `UI/GuildPermissions.lua`, `UI/CoverageOptions.lua` | Plan browsing, permissions, and coverage settings |
+| `UI/CompositionTooltip.lua`, `UI/CoverageTooltip.lua` | Composition columns, spell previews, and coverage reports |
 | `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua` | Roster, raid board, composition, and coverage panels |
 | `UI/Window.lua` | Window construction, toolbar, roster updates, and panel refreshes |
 | `UI/PlanActions.lua`, `UI/PlanMenu.lua` | Plan selection, editing, publishing, and plan menus |
 | `UI/RosterMenu.lua`, `UI/DragAndDrop.lua` | Player, group, and team menus, tooltips, and drag interactions |
+
+Load each shared module before its extensions in `GuildRaidRoster.toc`. Keep helpers used across extensions on `ns.Plans`, `ns.Widgets`, or `ns.Dialogs`. Keep helpers used by only one file local to it. `UI/Summary.lua` owns hover state and highlighting for both panes, so tooltip renderers can focus on their content.
 
 Use the identifiers in `Data/Keys.lua` for comparisons. Changes to saved keys or guild message codes need a compatibility review. To adjust the composition and coverage dropdowns or the unassigned role indicator, edit `style.summary` in `UI/Style.lua`.
 
@@ -197,7 +207,9 @@ Version 2 converts the old custom coverage selection into a named view. Unversio
 
 ## Tests
 
-Run each file in `tests/` from the add-on directory with Lua 5.1, for example `lua tests/guild_sync.lua`. Each script uses its own Lua process and stubs the WoW APIs it needs. The guild sync test loads the files in manifest order and replays messages locally.
+Run each top-level `tests/*.lua` file from the add-on directory in a separate Lua 5.1 process, for example `lua tests/window.lua`. The shared loader in `tests/support/` follows the add-on manifest. Tests that need startup events supply their own WoW stubs.
+
+`tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported raid layouts. `tests/guild_sync.lua` replays guild messages locally.
 
 ### Guild sync follow-up
 

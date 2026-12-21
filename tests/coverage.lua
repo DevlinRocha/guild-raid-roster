@@ -1,8 +1,5 @@
 -- Run from the addon directory with Lua 5.1. This file is not loaded by WoW.
-local ns = {}
-for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "Model/Composition" }) do
-    assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
-end
+local ns = dofile("tests/support/load_addon.lua")
 
 local catalog, count = {}, 0
 for _, category in ipairs(ns.effectOrder) do
@@ -406,9 +403,6 @@ function tip:SetText(title)
     self[1] = title
 end
 GameTooltip = tip
-assert(loadfile("UI/Style.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/CoverageOptions.lua"))("GuildRaidRoster", ns)
 C_Spell = { GetSpellName = function(id) return "Spell " .. id end }
 local function hover(effect, ranks)
     return table.concat(ns.Widgets.CoverageTooltip({}, effect, ranks), "\n")

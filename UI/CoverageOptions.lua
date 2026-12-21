@@ -2,70 +2,6 @@ local _, ns = ...
 local EditorMode = { new = "new", edit = "edit", ranks = "ranks" }
 local W, Coverage = ns.Widgets, ns.Coverage
 
-local function addSources(tip, effect)
-    for _, class in ipairs(ns.classOrder) do
-        if effect.classes[class] then
-            local names = {}
-            for _, source in ipairs(effect.sources) do
-                if source.class == class then names[#names + 1] = source.name end
-            end
-            W.AddWrappedLine(tip, ns.ClassName(class) .. "  ·  " .. table.concat(names, ", "), W.colors.requirement)
-        end
-    end
-    W.AddWrappedLine(tip, "Each player counts once. Check talents, pets and training where indicated.", W.colors.muted)
-end
-
--- Menu items preview exactly the hovered rank. Saved preferences can fall back downward.
-local function addSpellPreview(tip, effect, preferred, exact)
-    local spellID, rank, description = ns.CoveragePreviewID(effect, preferred, exact)
-    if not spellID then
-        local message = exact and ("Rank %d unavailable."):format(preferred) or "Spell details are unavailable."
-        W.AddWrappedLine(tip, message, W.colors.muted)
-        return
-    end
-    if tip.SetSpellByID and not description then
-        tip:SetSpellByID(spellID)
-        if not exact then tip:AddLine(" ") end
-    else
-        description = description or (C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID))
-        if description and description ~= "" then W.AddWrappedLine(tip, description, W.colors.gold) end
-    end
-    if rank < preferred then
-        W.AddWrappedLine(tip, ("Rank %d unavailable. Showing Rank %d."):format(preferred, rank), W.colors.muted)
-    end
-end
-
-function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
-    local tip = W.Tooltip(owner, effect.name)
-    if effect.sources then
-        addSources(tip, effect)
-        return tip
-    end
-
-    -- Native spell tooltips include rank, current wording and deferred data loading.
-    if effect.unverified then
-        if not hasCheckDetails then
-            W.AddWrappedLine(tip, "The client could not verify this spell. Check its availability.", W.colors.gold)
-        end
-    elseif C_Spell then
-        addSpellPreview(tip, effect, Coverage.PinnedRank(effect, ranks) or effect.tooltipRank)
-    end
-    local requirement = ns.ClassName(effect.class)
-    if effect.spec then
-        for _, spec in ipairs(ns.classes[effect.class].specs) do
-            if spec[1] == effect.spec then requirement = spec[2] .. " " .. requirement .. " talent" end
-        end
-    end
-    local scope = effect.raidWide and "  ·  Raid-wide" or effect.party and "  ·  Party only" or ""
-    local level = #effect.rankIDs > 1 and ("Coverage from level " .. effect.level) or ("Level " .. effect.level .. "+")
-    W.AddWrappedLine(tip, requirement .. "  ·  " .. level .. scope, W.colors.requirement)
-    if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
-        tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
-    end
-    return tip
-end
-
-
 local function byName(a, b) return a:lower() < b:lower() end
 
 function W.CoverageDropdown(parent, window, layout)
@@ -173,7 +109,7 @@ local function createRankDropdown(row, panel)
             local rank = value == 0 and effect.tooltipRank or value
             local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
             local item = root:CreateRadio(label, selected, choose, value)
-            W.MenuTooltipOn(item, function(tip) addSpellPreview(tip, effect, rank, true) end)
+            W.MenuTooltipOn(item, function(tip) W.AddSpellPreview(tip, effect, rank, true) end)
         end
         addRank(0)
         root:CreateDivider()
@@ -184,15 +120,13 @@ end
 
 local editorTitles = { new = "New coverage view", edit = "Edit coverage view", ranks = "Edit tooltip ranks" }
 
-function ns.CreateCoverageOptions(overlay, window, createDialog)
+function ns.CreateCoverageOptions(overlay, window)
     local width, height = 484, 446
-    local panel = createDialog(overlay, width, height, ns.labels.save)
+    local panel = ns.Dialogs.Create(overlay, width, height, ns.labels.save)
     local label = W.Text(panel, nil, W.colors.muted)
     label:SetPoint("TOPLEFT", 16, -40)
-    local input = W.Input(panel, width - 104, 32)
+    local input = ns.Dialogs.Input(panel, overlay, width - 104, 32)
     input:SetPoint("TOPRIGHT", -16, -34)
-    input:SetScript("OnEnterPressed", function() panel:Submit() end)
-    input:SetScript("OnEscapePressed", function() overlay:Hide() end)
     local hint = W.Text(panel, nil, W.colors.muted)
     hint:SetPoint("TOPLEFT", 16, -64)
     local function showHint(problem)
@@ -337,7 +271,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         overlay:Hide()
     end
 
-    local confirm = createDialog(overlay, 370, 148, ns.labels.delete)
+    local confirm = ns.Dialogs.Create(overlay, 370, 148, ns.labels.delete)
     confirm.title:SetText("Delete coverage view?")
     local message = W.Text(confirm, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -42)

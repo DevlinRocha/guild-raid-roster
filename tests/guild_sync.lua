@@ -1,6 +1,6 @@
 -- Run from the addon directory with Lua 5.1. Exercise the actual load order and
 -- replay locally captured addon messages between two simulated guild members.
-local ns, listener = {}
+local listener
 function CreateFrame()
     return {
         RegisterEvent = function() end,
@@ -10,10 +10,7 @@ function CreateFrame()
     }
 end
 
-for line in io.lines("GuildRaidRoster.toc") do
-    local file = line:match("^%s*([^#%s]+%.lua)%s*$")
-    if file then assert(loadfile((file:gsub("\\", "/"))))("GuildRaidRoster", ns) end
-end
+local ns = assert(loadfile("tests/support/load_addon.lua"))(true)
 assert(BINDING_HEADER_GUILDRAIDROSTER == "Guild Raid Roster")
 local guild, plans = ns.GuildPlans, ns.Plans
 local leader = { fullName = "Leader-Realm", guid = "leader", rankIndex = 0, online = true }

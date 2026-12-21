@@ -27,15 +27,10 @@ local created = os.time({ year = 2026, month = 12, day = 31, hour = 20, min = 42
 local now = created
 time = function(fields) return fields and os.time(fields) or now end
 date = os.date
-local ns = {
-    AnalyzePlan = noop,
-    CreateBoard = widget, CreateSummary = widget, CreateGuildList = widget,
-    CreateGuildPermissions = widget, CreateCoverageOptions = widget,
-}
-assert(loadfile("Data/Keys.lua"))("GuildRaidRoster", ns)
-assert(loadfile("Data/Labels.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/Style.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
+local ns = dofile("tests/support/load_addon.lua")
+ns.AnalyzePlan = noop
+ns.CreateBoard, ns.CreateSummary, ns.CreateGuildList = widget, widget, widget
+ns.CreateGuildPermissions, ns.CreateCoverageOptions = widget, widget
 local W = ns.Widgets
 W.Text, W.Dropdown, W.LockButton = widget, widget, widget
 local toggles, talentRows = {}, {}
@@ -98,11 +93,6 @@ function W.CompactDropdown()
     local dropdown = widget()
     dropdown.Text = widget()
     return dropdown
-end
-for _, file in ipairs({ "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "GuildPlans",
-    "UI/Window", "UI/PlanActions", "UI/PlanMenu", "UI/RosterMenu", "UI/DragAndDrop",
-    "UI/PlanLibrary", "UI/Dialogs" }) do
-    assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 
 local Plans = ns.Plans
@@ -169,7 +159,7 @@ window:OpenLibraryPlan("plans", b)
 window.dialogs.plan:Open(b)
 window.dialogs.plan.input:SetText("Raid B2")
 window.dialogs.plan:SetRaidSize(10)
-window.dialogs.plan:Submit()
+window.dialogs.plan.input:OnEnterPressed()
 expect(b, a, c)
 search:SetText("rAiD")
 library:Refresh()
@@ -523,6 +513,11 @@ do
         for count = 1, option.maxCount do
             local size, teamSize = count * option.size, count > 1 and option.size or nil
             local name = count .. " x " .. option.size
+            local editor = window.dialogs.plan
+            editor:Open()
+            editor:SetRaidSize(option.size)
+            editor:SetRaidCount(count)
+            assert(editor.capacity == size and editor.raidCount == count)
             assert(not Plans.Validate(roster, name, size, nil, teamSize))
             local plan = Plans.New(db, roster, name, size, teamSize)
             local snapshot = assert(Plans.ValidateSnapshot(Plans.Snapshot(roster, plan)))

@@ -20,9 +20,9 @@ local function planDetail(plan, view, includeDate)
     return detail
 end
 
-function ns.CreatePlanLibrary(overlay, window, createDialog)
+function ns.CreatePlanLibrary(overlay, window)
     local width, height = 556, 329
-    local panel, done = createDialog(overlay, width, height)
+    local panel, done = ns.Dialogs.Create(overlay, width, height)
     panel.title:SetText(ns.labels.raidPlans)
 
     local tabTop, tabHeight = 33, 22

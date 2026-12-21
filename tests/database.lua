@@ -1,9 +1,5 @@
 -- Run from the add-on directory with Lua 5.1. All saves are in-memory fixtures.
-local ns = {}
-for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Data/Database",
-    "Model/Plans", "Model/Coverage" }) do
-    assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
-end
+local ns = dofile("tests/support/load_addon.lua")
 local Database, Plans = ns.Database, ns.Plans
 local now = 1800000000
 time = function() return now end

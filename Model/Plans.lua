@@ -3,59 +3,26 @@ local Kind, Location = ns.planKind, ns.planLocation
 local Plans = {}
 ns.Plans = Plans
 
+Plans.maxNameLength = 72
+Plans.maxAssignmentNameLength = 32
+Plans.maxPlayerNameLength = 48
+Plans.maxGuestLevel = ns.maxLevel
+Plans.maxIdentifierBytes = 120
+
 function Plans.IsGuildKind(kind)
     return kind == Kind.drafts or kind == Kind.published
-end
-
-Plans.deletedDays = 30
-local retention = Plans.deletedDays * 24 * 60 * 60
-
-function Plans.RecentlyDeleted(scope)
-    local deleted = scope.deleted or {}
-    local cutoff = time() - retention
-    for index = #deleted, 1, -1 do
-        if deleted[index].deletedAt <= cutoff then table.remove(deleted, index) end
-    end
-    return deleted
 end
 
 function Plans.CleanName(text)
     return (text:gsub("[%c|]", ""):match("^%s*(.-)%s*$"))
 end
 
-Plans.maxNameLength = 72
-Plans.maxAssignmentNameLength = 32
-Plans.maxPlayerNameLength = 48
-Plans.maxGuestLevel = ns.maxLevel
-Plans.raidOptions = {
-    { size = 10, maxCount = 4 },
-    { size = 20, maxCount = 2 },
-    { size = 40, maxCount = 1 },
-}
-
-local raidLimits = {}
-Plans.maxPlayers = 0
-for _, option in ipairs(Plans.raidOptions) do
-    raidLimits[option.size] = option.maxCount
-    Plans.maxPlayers = math.max(Plans.maxPlayers, option.size * option.maxCount)
-end
-Plans.maxGroups = Plans.maxPlayers / ns.groupSize
-
-function Plans.MaxRaidCount(size)
-    return raidLimits[size] or 0
+function Plans.ValidText(value, length)
+    return type(value) == "string" and #value > 0 and #value <= length and not value:find("[%c|]")
 end
 
-local function isSplitSize(capacity, raidSize)
-    local limit = Plans.MaxRaidCount(raidSize)
-    if limit < 2 then return false end
-    local count = capacity / raidSize
-    return count >= 2 and count <= limit and count % 1 == 0
-end
-
-function Plans.ValidLayout(size, teamSize)
-    if type(size) ~= "number" or size <= 0 or size > Plans.maxPlayers or size % ns.groupSize ~= 0 then return false end
-    if teamSize then return type(teamSize) == "number" and isSplitSize(size, teamSize) end
-    return Plans.MaxRaidCount(size) > 0
+function Plans.ValidIndex(value, limit)
+    return type(value) == "number" and value >= 1 and value <= limit and value % 1 == 0
 end
 
 function Plans.Validate(scope, name, size, currentId, teamSize)
@@ -68,82 +35,36 @@ function Plans.Validate(scope, name, size, currentId, teamSize)
     end
 end
 
-function Plans.TeamCount(plan)
-    return plan and plan.teamSize and plan.size / plan.teamSize or 0
-end
-
-function Plans.TeamBounds(plan, team)
-    if type(team) ~= "number" or team % 1 ~= 0 or team < 1 or team > Plans.TeamCount(plan) then return end
-    return (team - 1) * plan.teamSize + 1, team * plan.teamSize
-end
-
-function Plans.TeamForSlot(plan, index)
-    if plan.teamSize then return math.ceil(index / plan.teamSize) end
-end
-
-function Plans.GroupCount(plan)
-    return plan.size / ns.groupSize
-end
-
-function Plans.SlotForGroup(group, seat)
-    return (group - 1) * ns.groupSize + seat
-end
-
-function Plans.GroupForSlot(index)
-    return math.ceil(index / ns.groupSize)
-end
-
-function Plans.GroupsPerTeam(plan)
-    return (plan.teamSize or plan.size) / ns.groupSize
-end
-
-function Plans.TeamForGroup(plan, group)
-    return Plans.TeamForSlot(plan, Plans.SlotForGroup(group, 1))
-end
-
-function Plans.TeamName(plan, team)
-    local names = plan.teamNames and plan.teamNames[plan.teamSize]
-    return names and names[team]
-end
-
-function Plans.TeamLabel(plan, team)
-    return Plans.TeamName(plan, team) or "Team " .. team
+local function removeFromOrder(order, id)
+    for index, current in ipairs(order) do
+        if current == id then
+            table.remove(order, index)
+            return index
+        end
+    end
 end
 
 -- The saved order breaks ties between updates in the same second.
-local function markUpdated(scope, plan)
+function Plans.MarkUpdated(scope, plan)
     if scope.plans[plan.id] ~= plan then return end
     plan.updatedAt = time()
     local order = scope.order
     if order[#order] == plan.id then return end
-    for index, id in ipairs(order) do
-        if id == plan.id then
-            table.remove(order, index)
-            break
-        end
-    end
+    removeFromOrder(order, plan.id)
     order[#order + 1] = plan.id
 end
 
-function Plans.RenameTeam(scope, plan, team, name)
-    if plan.locked then return end
-    if not Plans.TeamBounds(plan, team) then return end
-    name = Plans.CleanName(name)
-    name = name ~= "" and name or nil
-    if Plans.TeamName(plan, team) == name then return end
-    plan.teamNames = plan.teamNames or {}
-    local names = plan.teamNames[plan.teamSize] or {}
-    plan.teamNames[plan.teamSize] = names
-    names[team] = name
-    markUpdated(scope, plan)
+-- Personal plans and snapshots start with independent assignment tables.
+function Plans.NewRecord(name, size, teamSize)
+    return { name = name, size = size, teamSize = teamSize, slots = {}, bench = {}, groupNames = {} }
 end
 
 function Plans.New(database, scope, name, size, teamSize)
     local id = ns.Database.NextId(database)
-    local plan = { id = id, name = name, size = size, slots = {}, bench = {}, groupNames = {} }
-    plan.teamSize = isSplitSize(size, teamSize) and teamSize or nil
+    local plan = Plans.NewRecord(name, size, Plans.SplitTeamSize(size, teamSize))
+    plan.id = id
     scope.plans[id] = plan
-    markUpdated(scope, plan)
+    Plans.MarkUpdated(scope, plan)
     scope.active = id
     return plan
 end
@@ -151,7 +72,7 @@ end
 function Plans.Edit(scope, plan, name, size, teamSize)
     if plan.locked then return end
     if teamSize == nil then teamSize = plan.teamSize end
-    teamSize = isSplitSize(size, teamSize) and teamSize or nil
+    teamSize = Plans.SplitTeamSize(size, teamSize)
     if plan.name == name and plan.size == size and plan.teamSize == teamSize then return end
     for index = size + 1, plan.size do
         local entry = plan.slots[index]
@@ -163,91 +84,7 @@ function Plans.Edit(scope, plan, name, size, teamSize)
     plan.name = name
     plan.size = size
     plan.teamSize = teamSize
-    markUpdated(scope, plan)
-end
-
-function Plans.IsGroup(plan, number)
-    return plan and type(number) == "number" and number % 1 == 0 and number >= 1 and number <= Plans.GroupCount(plan)
-end
-
--- Slots and custom names use the group index across the whole plan.
--- Only the displayed number starts over for each team.
-function Plans.DisplayGroupNumber(plan, number)
-    if not plan.teamSize then return number end
-    local groupsPerTeam = Plans.GroupsPerTeam(plan)
-    return (number - 1) % groupsPerTeam + 1
-end
-
-function Plans.DefaultGroupLabel(plan, number)
-    return ("Group %d"):format(Plans.DisplayGroupNumber(plan, number))
-end
-
-function Plans.GroupName(plan, number)
-    return plan.groupNames and plan.groupNames[number]
-end
-
-function Plans.GroupLabel(plan, number)
-    return Plans.GroupName(plan, number) or Plans.DefaultGroupLabel(plan, number)
-end
-
-function Plans.RenameGroup(scope, plan, number, name)
-    if plan.locked then return end
-    if not Plans.IsGroup(plan, number) then return end
-    name = Plans.CleanName(name)
-    name = name ~= "" and name or nil
-    if Plans.GroupName(plan, number) == name then return end
-    plan.groupNames = plan.groupNames or {}
-    plan.groupNames[number] = name
-    markUpdated(scope, plan)
-end
-
-function Plans.SwapGroups(scope, plan, first, second)
-    if plan.locked then return end
-    if first == second or not Plans.IsGroup(plan, first) or not Plans.IsGroup(plan, second) then return end
-    local names = plan.groupNames
-    local changed = names and names[first] ~= names[second]
-    for seat = 1, ns.groupSize do
-        local a, b = Plans.SlotForGroup(first, seat), Plans.SlotForGroup(second, seat)
-        if plan.slots[a] ~= plan.slots[b] then changed = true end
-        plan.slots[a], plan.slots[b] = plan.slots[b], plan.slots[a]
-    end
-    if names then names[first], names[second] = names[second], names[first] end
-    if changed then markUpdated(scope, plan) end
-    return true
-end
-
-function Plans.SwapTeams(scope, plan, first, second)
-    if plan.locked then return end
-    if first == second or not Plans.TeamBounds(plan, first) or not Plans.TeamBounds(plan, second) then return end
-
-    local groupsPerTeam = Plans.GroupsPerTeam(plan)
-    local source, target = (first - 1) * groupsPerTeam, (second - 1) * groupsPerTeam
-    for group = 1, groupsPerTeam do Plans.SwapGroups(scope, plan, source + group, target + group) end
-
-    local names = plan.teamNames and plan.teamNames[plan.teamSize]
-    if names and names[first] ~= names[second] then
-        names[first], names[second] = names[second], names[first]
-        markUpdated(scope, plan)
-    end
-    return true
-end
-
-local function copyLayout(source, target, keepOffSpec)
-    local function copyEntry(entry)
-        return { id = entry.id, useOff = keepOffSpec and entry.useOff or nil }
-    end
-    for index, entry in pairs(source.slots) do target.slots[index] = copyEntry(entry) end
-    for index, entry in ipairs(source.bench) do target.bench[index] = copyEntry(entry) end
-    for number, name in pairs(source.groupNames or {}) do target.groupNames[number] = name end
-    target.teamSize = source.teamSize
-    if source.teamNames then
-        target.teamNames = {}
-        for size, names in pairs(source.teamNames) do
-            local copy = {}
-            for team, name in pairs(names) do copy[team] = name end
-            target.teamNames[size] = copy
-        end
-    end
+    Plans.MarkUpdated(scope, plan)
 end
 
 local function namePrefix(name, limit)
@@ -278,7 +115,7 @@ end
 
 -- Only store explicit answers for the selected build. Missing keys mean assumed.
 -- Copy by spell ID so drafts, locked plans and guild snapshots never share edits.
-local function copyTalents(target, source, choice)
+local function talentsForSpec(target, source, choice)
     local field = choice .. "Talents"
     local values = source[field]
     if type(values) ~= "table" then return end
@@ -290,239 +127,25 @@ local function copyTalents(target, source, choice)
     if next(copy) then return copy end
 end
 
+function Plans.CopyTalents(target, source)
+    target.mainTalents = talentsForSpec(target, source, ns.specChoice.main)
+    target.offTalents = talentsForSpec(target, source, ns.specChoice.off)
+end
+
 function Plans.CopySpecs(target, source)
     target.mainSpec, target.mainRole = source.mainSpec, source.mainRole
     target.offSpec, target.offRole = source.offSpec, source.offRole
-    target.mainTalents = copyTalents(target, source, ns.specChoice.main)
-    target.offTalents = copyTalents(target, source, ns.specChoice.off)
-end
-
-local function copyPeople(plan, people)
-    local profiles = {}
-    local function savePlayer(entry)
-        local id = entry.id
-        local person = people[id]
-        if not person or profiles[id] then return end
-        profiles[id] = {
-            id = id, name = person.name, fullName = person.fullName, guid = person.guid,
-            class = person.class, level = person.level, guest = person.guest,
-        }
-        Plans.CopySpecs(profiles[id], person)
-    end
-    for _, entry in pairs(plan.slots) do savePlayer(entry) end
-    for _, entry in ipairs(plan.bench) do savePlayer(entry) end
-    return profiles
-end
-
-function Plans.SetLocked(scope, plan, locked)
-    if scope.plans[plan.id] ~= plan or plan.savedAt or plan.deletedAt then return end
-    locked = locked or nil
-    if plan.locked == locked then return end
-    -- Personal plans normally share profiles. Freeze only assigned players while locked.
-    plan.lockedPeople = locked and not plan.people and copyPeople(plan, scope.people) or nil
-    plan.locked = locked
-    return true
-end
-
-function Plans.Duplicate(database, scope, plan)
-    local name = Plans.CopyName(plan.name, scope.plans)
-    local copy = Plans.New(database, scope, name, plan.size, plan.teamSize)
-    copyLayout(plan, copy, plan.savedAt ~= nil)
-    if plan.people then copy.people = copyPeople(plan, plan.people) end
-    ns.Coverage.CopyPlanView(database.coverage, plan, copy)
-    return copy
-end
-
-function Plans.Snapshot(scope, plan)
-    local record = { name = plan.name, size = plan.size, slots = {}, bench = {}, groupNames = {} }
-    copyLayout(plan, record, true)
-    record.people = copyPeople(plan, Plans.People(scope, plan))
-    return record
-end
-
-function Plans.SaveHistory(database, scope, plan, savedAt)
-    local record = Plans.Snapshot(scope, plan)
-    record.id, record.savedAt = ns.Database.NextId(database), savedAt
-    ns.Coverage.CopyPlanView(database.coverage, plan, record)
-    scope.history[#scope.history + 1] = record
-    return record
-end
-
--- Name inputs count characters. Snapshot fields are bounded in UTF-8 bytes.
-local maxBytesPerCharacter = 4
-local planNameBytes = Plans.maxNameLength * maxBytesPerCharacter
-local assignmentNameBytes = Plans.maxAssignmentNameLength * maxBytesPerCharacter
-local playerFieldBytes = Plans.maxPlayerNameLength * maxBytesPerCharacter
-local maxSnapshotLevel = 200
-Plans.maxIdentifierBytes = 120
-
-function Plans.ValidText(value, length)
-    return type(value) == "string" and #value > 0 and #value <= length and not value:find("[%c|]")
-end
-
-local function validIndex(value, limit)
-    return type(value) == "number" and value >= 1 and value <= limit and value % 1 == 0
-end
-
-function Plans.ValidateSnapshot(source)
-    if type(source) ~= "table" or not Plans.ValidText(source.name, planNameBytes)
-        or not Plans.ValidLayout(source.size, source.teamSize)
-        or type(source.slots) ~= "table" or type(source.bench) ~= "table"
-        or type(source.people) ~= "table" or type(source.groupNames) ~= "table" then return end
-
-    local snapshot = {
-        name = source.name, size = source.size, teamSize = source.teamSize or nil,
-        slots = {}, bench = {}, groupNames = {}, teamNames = {}, people = {},
-    }
-    local seen = {}
-    local function readEntry(entry)
-        if type(entry) ~= "table" or not Plans.ValidText(entry.id, Plans.maxIdentifierBytes) or seen[entry.id] then return end
-        local id = entry.id
-        local player = source.people[id]
-        if type(player) ~= "table" or not Plans.ValidText(player.name, playerFieldBytes) then return end
-        seen[id] = true
-        local person = { id = id, name = player.name, guest = player.guest == true or nil }
-        for _, key in ipairs({ "fullName", "guid", "class", "mainSpec", "mainRole", "offSpec", "offRole" }) do
-            if Plans.ValidText(player[key], playerFieldBytes) then person[key] = player[key] end
-        end
-        if validIndex(player.level, maxSnapshotLevel) then person.level = player.level end
-        person.mainTalents = copyTalents(person, player, ns.specChoice.main)
-        person.offTalents = copyTalents(person, player, ns.specChoice.off)
-        snapshot.people[id] = person
-        return { id = id, useOff = entry.useOff == true or nil }
-    end
-    for index, entry in pairs(source.slots) do
-        if not validIndex(index, source.size) then return end
-        snapshot.slots[index] = readEntry(entry)
-        if not snapshot.slots[index] then return end
-    end
-    for index, entry in pairs(source.bench) do
-        if not validIndex(index, #source.bench) then return end
-        snapshot.bench[index] = readEntry(entry)
-        if not snapshot.bench[index] then return end
-    end
-    for index = 1, #source.bench do if not snapshot.bench[index] then return end end
-    for index, name in pairs(source.groupNames) do
-        if validIndex(index, Plans.maxGroups) and Plans.ValidText(name, assignmentNameBytes) then snapshot.groupNames[index] = name end
-    end
-    if type(source.teamNames) == "table" then
-        for size, names in pairs(source.teamNames) do
-            if type(size) == "number" and Plans.MaxRaidCount(size) > 1 and type(names) == "table" then
-                snapshot.teamNames[size] = {}
-                for index, name in pairs(names) do
-                    if validIndex(index, Plans.MaxRaidCount(size)) and Plans.ValidText(name, assignmentNameBytes) then snapshot.teamNames[size][index] = name end
-                end
-            end
-        end
-    end
-    return snapshot
-end
-
-local function formatDate(timestamp, short)
-    return date(short and "%b %d, %Y" or "%b %d, %Y  %H:%M", timestamp)
-end
-
-function Plans.LibraryDate(stamp, short)
-    if not stamp then return end
-    local day = formatDate(stamp, true)
-    local clock = date("%I:%M %p", stamp):gsub("^0", "")
-    if not short then return day .. " at " .. clock end
-
-    local now = time()
-    if day == formatDate(now, true) then return "Today, " .. clock end
-    -- The second before local midnight is yesterday even across daylight saving changes.
-    local today = date("*t", now)
-    local midnight = time({ year = today.year, month = today.month, day = today.day, hour = 0 })
-    if day == formatDate(midnight - 1, true) then return "Yesterday, " .. clock end
-    return day
-end
-
-function Plans.HistoryDate(record, short)
-    return formatDate(record.savedAt, short)
-end
-
-function Plans.DeletedDate(plan, short)
-    return formatDate(plan.deletedAt, short)
-end
-
-function Plans.ExpiresDate(plan)
-    return Plans.LibraryDate(plan.deletedAt + retention)
-end
-
-function Plans.KeepDeleted(scope, kind, plan)
-    local deleted = Plans.RecentlyDeleted(scope)
-    plan.deletedFrom, plan.deletedAt = kind, time()
-    deleted[#deleted + 1] = plan
-    scope.deleted = deleted
-end
-
-function Plans.DeletedIndex(scope, plan)
-    if not plan.deletedAt or plan.deletedAt <= time() - retention then return end
-    for index, entry in ipairs(scope.deleted or {}) do
-        if entry == plan then return index end
-    end
-end
-
-function Plans.ForgetDeleted(scope, plan)
-    local index = Plans.DeletedIndex(scope, plan)
-    if not index then return end
-    table.remove(scope.deleted, index)
-    return true
-end
-
-function Plans.RestoredName(scope, plan)
-    for _, current in pairs(scope.plans) do
-        if current.name:lower() == plan.name:lower() then return Plans.CopyName(plan.name, scope.plans) end
-    end
-    return plan.name
-end
-
-function Plans.RestoreDeleted(scope, plan)
-    local kind = plan.deletedFrom
-    if kind ~= Kind.personal and kind ~= Kind.history then return end
-    if kind == Kind.personal and scope.plans[plan.id] then return end
-    if not Plans.ForgetDeleted(scope, plan) then return end
-    plan.deletedFrom, plan.deletedAt = nil, nil
-    if kind == Kind.history then
-        local history = scope.history
-        local index = #history + 1
-        while index > 1 and history[index - 1].savedAt > plan.savedAt do index = index - 1 end
-        table.insert(history, index, plan)
-    else
-        plan.name = Plans.RestoredName(scope, plan)
-        scope.plans[plan.id] = plan
-        markUpdated(scope, plan)
-    end
-    return plan
-end
-
-function Plans.DeleteHistory(scope, record)
-    for index, saved in ipairs(scope.history or {}) do
-        if saved == record then
-            table.remove(scope.history, index)
-            Plans.KeepDeleted(scope, Kind.history, record)
-            return true
-        end
-    end
+    Plans.CopyTalents(target, source)
 end
 
 -- Moving a plan into the guild library also removes it from My Plans.
 function Plans.RemovePersonal(scope, plan)
     if plan.locked then return end
     if scope.plans[plan.id] ~= plan then return end
-    for index, id in ipairs(scope.order) do
-        if id == plan.id then
-            table.remove(scope.order, index)
-            scope.plans[id] = nil
-            if scope.active == id then scope.active = scope.order[index] or scope.order[index - 1] end
-            return true
-        end
-    end
-end
-
-function Plans.Delete(scope, plan)
-    if not Plans.RemovePersonal(scope, plan) then return end
-    Plans.KeepDeleted(scope, Kind.personal, plan)
+    local index = removeFromOrder(scope.order, plan.id)
+    if not index then return end
+    scope.plans[plan.id] = nil
+    if scope.active == plan.id then scope.active = scope.order[index] or scope.order[index - 1] end
     return true
 end
 
@@ -546,7 +169,7 @@ function Plans.PlayerLevel(player)
 end
 
 function Plans.ValidGuestLevel(level)
-    return validIndex(level, Plans.maxGuestLevel)
+    return Plans.ValidIndex(level, Plans.maxGuestLevel)
 end
 
 function Plans.NewGuest(database, scope, name, class, plan, level)
@@ -596,7 +219,7 @@ function Plans.SetSpecs(scope, plan, person, draft)
     end
     Plans.CopySpecs(person, draft)
     -- A shared profile edit only counts for the current lineup if the player is on it.
-    if plan and Plans.Find(plan, person.id) then markUpdated(scope, plan) end
+    if plan and Plans.Find(plan, person.id) then Plans.MarkUpdated(scope, plan) end
 end
 
 function Plans.SetOffSpec(scope, plan, player, enabled)
@@ -606,7 +229,7 @@ function Plans.SetOffSpec(scope, plan, player, enabled)
     local useOff = enabled and true or nil
     if entry.useOff == useOff then return end
     entry.useOff = useOff
-    markUpdated(scope, plan)
+    Plans.MarkUpdated(scope, plan)
     return true
 end
 
@@ -633,7 +256,7 @@ function Plans.Remove(scope, plan, id)
     local list, index = Plans.Find(plan, id)
     if not list then return end
     removeAt(plan, list, index)
-    markUpdated(scope, plan)
+    Plans.MarkUpdated(scope, plan)
 end
 
 -- A new player dropped on an occupied seat sends its occupant to the bench.
@@ -647,7 +270,7 @@ function Plans.Move(scope, plan, id, to, index)
 
     if to == Location.bench and not from then
         plan.bench[#plan.bench + 1] = { id = id }
-        markUpdated(scope, plan)
+        Plans.MarkUpdated(scope, plan)
         return true
     end
 
@@ -667,7 +290,7 @@ function Plans.Move(scope, plan, id, to, index)
         if from == Location.bench and to == Location.bench then index = index - 1 end
     end
     plan[to][index] = entry or { id = id }
-    markUpdated(scope, plan)
+    Plans.MarkUpdated(scope, plan)
     return true
 end
 

@@ -1,9 +1,5 @@
 -- Run from the addon directory with Lua 5.1. This file is not loaded by WoW.
-local ns = {}
-assert(loadfile("Data/Keys.lua"))("GuildRaidRoster", ns)
-assert(loadfile("Data/Labels.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/Style.lua"))("GuildRaidRoster", ns)
-assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
+local ns = dofile("tests/support/load_addon.lua")
 local W = ns.Widgets
 
 local function scale() return 1 end

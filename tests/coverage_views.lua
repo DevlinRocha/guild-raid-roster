@@ -1,78 +1,9 @@
 -- Run from the addon directory with Lua 5.1. Stub drawing and exercise the real menu and editor.
-local function noop() end
--- Simulate proportional type with fractional widths.
-local advance = 6.5
-local function textWidth(text)
-    local _, letters = text:gsub("[^\128-\191]", "")
-    local _, wide = text:gsub("m", "")
-    return letters * advance + wide * 3.5
-end
-local function widget()
-    return setmetatable({
-        CreateTexture = widget, GetFontString = widget,
-        CreateFontString = function(self)
-            self.label = widget()
-            return self.label
-        end,
-        GetHeight = function() return 500 end, GetFrameLevel = function() return 1 end,
-        GetWidth = function(self) return self.width or 216 end,
-        SetSize = function(self, width, height) self.width, self.height = width, height end,
-        SetWidth = function(self, width) self.width = width end,
-        SetWordWrap = function(self, wrap) self.wrap = wrap end,
-        SetPoint = function(self, ...) self.point = { ... } end,
-        SetScale = function(self, scale) self.scale = scale end,
-        SetTextScale = function(self, scale) self.textScale = scale end,
-        GetUnboundedStringWidth = function(self) return textWidth(self:GetText()) * (self.textScale or 1) end,
-        GetStringWidth = function(self) return self:GetUnboundedStringWidth() end,
-        GetText = function(self) return self.text or "" end,
-        SetText = function(self, text) self.text = tostring(text) end,
-        SetTexture = function(self, file) self.texture = file end,
-        SetBlendMode = function(self, mode) self.blendMode = mode end,
-        SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
-        SetScript = function(self, event, callback) self[event] = callback end,
-        HookScript = function(self, event, callback)
-            local previous = rawget(self, event)
-            if not previous then self[event] = callback return end
-            self[event] = function(...) previous(...) callback(...) end
-        end,
-        RegisterEvent = function(self, event) self[event] = true end,
-        UnregisterEvent = function(self, event) self[event] = false end,
-        SetupMenu = function(self, populate) self.populate = populate end,
-        IsShown = function(self) return self.shown ~= false end,
-        SetShown = function(self, shown) self.shown = shown end,
-    }, { __index = function(_, key) if key:match("^%u") then return noop end end })
-end
-
-local input, rows, coverageRows
-function CreateFrame(_, name, parent, template)
-    local frame = widget()
-    frame.parent = parent
-    frame.GetName = function() return name end
-    frame.TitleContainer, frame.Text = widget(), widget()
-    frame.TitleContainer.TitleText = widget()
-    if template == "WowStyle1FilterDropdownTemplate" then
-        frame.OverrideText = false -- Compact dropdowns use SetText directly.
-        frame.resizeToText = true
-        function frame:UpdateText()
-            self.Text:SetText(self.caption)
-            if self.resizeToText then self:SetWidth(self.Text:GetUnboundedStringWidth() + 60) end
-        end
-        function frame:SetText(text)
-            self.caption = text
-            self:UpdateText()
-        end
-    end
-    if template == "InputBoxTemplate" then input = frame end
-    return frame
-end
-UIParent = { GetWidth = function() return 1920 end, GetHeight = function() return 1080 end }
-UISpecialFrames, GameTooltip, CreateColor = {}, widget(), noop
-local ns = { CreateBoard = widget }
-for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Data/Database", "Model/Plans", "Model/Coverage", "Model/Composition",
-    "UI/Style", "UI/Widgets", "UI/CoverageOptions", "UI/GuildFilters", "UI/Summary", "UI/Window",
-    "UI/PlanActions", "UI/PlanMenu", "UI/RosterMenu", "UI/DragAndDrop" }) do
-    assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
-end
+local ui = dofile("tests/support/ui.lua")
+local noop, widget, textWidth = ui.noop, ui.widget, ui.textWidth
+local rows, coverageRows
+local ns = dofile("tests/support/load_addon.lua")
+ns.CreateBoard = widget
 local W = ns.Widgets
 local placeTooltip = W.ShowTooltip
 W.LockButton, W.ShowTooltip = widget, noop
@@ -83,11 +14,7 @@ function W.TooltipOn(owner, render)
     elseif owner.value then cells[owner.parent] = owner end
     tooltipOn(owner, render)
 end
-local panes, createDropdown = {}, W.PaneDropdown
-function W.PaneDropdown(parent, window, title, ...)
-    panes[title] = createDropdown(parent, window, title, ...)
-    return panes[title]
-end
+local panes = ui.trackPanes(W)
 function W.ScrollList(parent, top, height, create, update)
     return { SetItems = function(_, items, _, viewport)
         if items[1] and items[1].effect then
@@ -116,12 +43,7 @@ local overlay = {}
 function overlay:ShowPanel(panel) self.active = panel end
 function overlay:Hide() self.active = nil end
 function ns.CreateDialogs(window)
-    local function dialog()
-        local panel = widget()
-        panel.title = widget()
-        return panel
-    end
-    return { overlay = overlay, coverage = ns.CreateCoverageOptions(overlay, window, dialog) }
+    return { overlay = overlay, coverage = ns.CreateCoverageOptions(overlay, window) }
 end
 
 time, date = os.time, os.date
@@ -129,6 +51,7 @@ time, date = os.time, os.date
 local db = assert(ns.Database.Initialize({ version = 1 }))
 local settings = db.coverage
 local window = ns.CreateWindow(db)
+local input = ui.lastInput
 local dropdown, teams = panes.Coverage, panes.Composition
 local scope = ns.Database.GetScope(db, "personal")
 local first = ns.Plans.New(db, scope, "Tuesday", 20, 10)
@@ -157,7 +80,7 @@ local function menu(button)
 end
 local function submit(name)
     input:SetText(name)
-    editor:Submit()
+    input:OnEnterPressed()
 end
 
 -- Updating native menu text must not widen either column or restore a long caption.
@@ -351,6 +274,18 @@ do
     assign(-2, "Backup", "WARRIOR", "protection")
     window:Refresh()
 
+    -- Recycling a player row must clear the previous player's tooltip and presence.
+    local seat = W.PlayerRow(widget(), 130, ns.style.seatHeight, window)
+    seat.isPlanSeat = true
+    W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, "off", "Marksmanship", nil, true)
+    assert(seat.icon.texture == 12345 and seat.presence:IsShown() and not seat.empty:IsShown())
+    seat:OnEnter()
+    assert(GameTooltip:IsOwned(seat) and GameTooltip:GetText() == "Zinn")
+    assert(lines[2][1] == first.teamNames[10][1] .. " · Group 1" and lines[5][1] == "Off-spec (planned)")
+    W.UpdatePlayerRow(seat, nil, nil, nil, nil, "Open slot")
+    assert(not GameTooltip:IsOwned(seat) and not seat.presence:IsShown() and not seat.icon:IsShown())
+    assert(seat.empty:IsShown() and seat.empty:GetText() == "Open slot")
+
     local hunter, tank = cells.HUNTER, cells.TANK
     hunter:OnEnter()
     assert(GameTooltip:GetText() == "Hunter · 4" and hunter.MODIFIER_STATE_CHANGED == true)
@@ -520,7 +455,7 @@ do
         for column = 1, 2 do
             local width = expectColumn(i + 1, column, order[column == 1 and i or i + 20])
             widths[column] = widths[column] or width
-            assert(math.abs(width - widths[column]) <= advance, "Locations should line up within a space")
+            assert(math.abs(width - widths[column]) <= ui.advance, "Locations should line up within a space")
         end
     end
     GameTooltip:SetScale(0.9)
@@ -628,8 +563,8 @@ menu()["New view..."]()
 assert(input:GetText() == "" and editor.selection[1766] and not editor.selection[6673])
 rows[6673]:OnClick()
 editor.ranks[6673] = 3
-overlay:Hide()
-assert(not mc[6673] and settings.ranks[6673] == 6)
+input:OnEscapePressed()
+assert(not overlay.active and not mc[6673] and settings.ranks[6673] == 6)
 menu()["New view..."]()
 submit("Blackwing Lair")
 assert(settings.views["Blackwing Lair"] ~= mc and menu().active == "Blackwing Lair")
@@ -795,7 +730,7 @@ print("Passed automatic plan views, visible labels, filters, upgrade, history, c
 -- Wide fonts truncate the preset just like a custom name. Window and pane
 -- dimensions stay fixed, including when switching between split and single plans.
 for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
-    advance = glyphWidth
+    ui.advance = glyphWidth
     local other = ns.CreateWindow(db)
     other.scope = scope
     other:SelectPlan(second.id)
