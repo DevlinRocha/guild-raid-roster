@@ -17,7 +17,19 @@ end
 local db = assert(ns.Database.Initialize())
 local scope = ns.Database.GetScope(db, "personal")
 local window = ns.CreateWindow(db)
+window.frame:Show()
 window:SetRoster("personal", nil, scope, {}, {}, 0)
+assert(window.selector:GetText() == "Plan library")
+-- The board creates numbered team headers on demand and reuses them across plans.
+local boardButtons, createFrame = {}, CreateFrame
+function CreateFrame(kind, name, parent, ...)
+    local frame = createFrame(kind, name, parent, ...)
+    if kind == "Button" and parent == window.board then
+        boardButtons[#boardButtons + 1] = frame
+    end
+    return frame
+end
+
 local groups = {}
 for _, inset in ipairs(insets) do
     if inset.rows and inset.title then groups[#groups + 1] = inset end
@@ -37,7 +49,8 @@ end
 -- Check that the selection, board and analysis agree, including identical group
 -- labels on different teams. The last seat is the only occupied one.
 local layouts, choices = 0, 0
-for _, option in ipairs(Plans.raidOptions) do
+assert(Plans.TeamCount(nil) == 0)
+for _, option in ipairs(Plans.teamSizeOptions) do
     for count = 1, option.maxCount do
         local name = count .. " x " .. option.size
         local plan = Plans.New(db, scope, name, count * option.size, option.size)
@@ -45,6 +58,15 @@ for _, option in ipairs(Plans.raidOptions) do
         player.mainSpec = "holy"
         plan.slots[plan.size] = { id = player.id }
         window:SelectPlan(plan.id)
+        assert(window.team == (count > 1 and 1 or nil))
+        local headers = 0
+        for _, button in ipairs(boardButtons) do
+            if button.teamDropZone and button:IsShown() then headers = headers + 1 end
+        end
+        assert(headers == (count > 1 and count or 0), "Wrong team headers for " .. name)
+        window.dialogs.plan:Open(plan)
+        assert(window.dialogs.plan.teamSize == option.size and window.dialogs.plan.teamCount == count)
+        window.dialogs.overlay:Hide()
         local last = groups[Plans.GroupCount(plan)]
         assert(last.rows[ns.groupSize].name:GetText() == player.name)
 
@@ -74,6 +96,46 @@ for _, option in ipairs(Plans.raidOptions) do
 end
 
 local dialogs = window.dialogs
+-- Edit a single team into a split plan and back without changing total capacity.
+local plan = Plans.New(db, scope, "Resize", 40)
+local player = Plans.NewGuest(db, scope, "Reserve", "PRIEST", plan)
+player.mainSpec, player.offSpec = "holy", "shadow"
+plan.slots[1] = { id = player.id }
+window:SelectPlan(plan.id)
+dialogs.plan:Open(plan)
+dialogs.plan:SetTeamSize(20)
+dialogs.plan:SetTeamCount(2)
+dialogs.plan:Submit()
+assert(plan.size == 40 and plan.teamSize == 20 and window.team == 1)
+
+-- Both controls describe the plan because the choice follows the assignment across teams.
+do
+    local seat, menu, openMenu = groups[1].rows[1], ui.widget(), W.Menu
+    local hint, toggle
+    function window:ShowPlayerTooltip(_, _, instruction) hint = instruction end
+    seat.specToggle:OnEnter()
+    window.ShowPlayerTooltip = nil
+    assert(hint == "Click to switch specs for this plan.")
+    function menu:CreateButton() return self end
+    function menu:CreateCheckbox(label, checked, choose)
+        assert(label == "Use off-spec for this plan" and not checked())
+        toggle = choose
+    end
+    function W.Menu(_, populate) populate(menu) end
+    window:OpenPlayerMenu(seat, player.id)
+    W.Menu = openMenu
+    assert(toggle)()
+    window:Move(player.id, "slots", 21)
+    assert(plan.slots[21].useOff)
+end
+window:SetTeam(2)
+dialogs.plan:Open(plan)
+dialogs.plan:SetTeamSize(40)
+dialogs.plan:Submit()
+assert(plan.size == 40 and not plan.teamSize and not window.team)
+assert(plan.slots[21].useOff)
+assert(Plans.TeamCount(plan) == 1 and panes.Composition.caption == "Entire Team")
+
 dialogs.player:Open()
 assert(dialogs.overlay.active == dialogs.player)
 dialogs.plan:Open(window.plan)

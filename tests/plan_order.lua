@@ -9,7 +9,7 @@ local function widget()
         SetShown = function(self, shown) self.shown = shown end, IsShown = function(self) return self.shown end,
     }, { __index = function(_, key) if key:match("^%u") then return noop end end })
 end
-local search, rows, showRow, tip, listReset
+local search, rows, showRow, tip, listReset, empty
 function CreateFrame(kind, name, parent, template)
     local frame = widget()
     frame.parent = parent
@@ -32,7 +32,11 @@ ns.AnalyzePlan = noop
 ns.CreateBoard, ns.CreateSummary, ns.CreateGuildList = widget, widget, widget
 ns.CreateGuildPermissions, ns.CreateCoverageOptions = widget, widget
 local W = ns.Widgets
-W.Text, W.Dropdown, W.LockButton = widget, widget, widget
+W.Dropdown, W.LockButton = widget, widget
+function W.Text(parent)
+    parent.label = widget()
+    return parent.label
+end
 local toggles, talentRows = {}, {}
 function W.ToggleButton(parent, _, _, label, click)
     local button = widget()
@@ -76,6 +80,7 @@ function W.Tooltip()
     return tip
 end
 function W.ScrollList(parent, _, height, create, update)
+    empty = parent.label
     local row = create(parent, 528, height)
     showRow = function(index)
         update(row, rows[index])
@@ -105,6 +110,7 @@ a.updatedAt = nil -- Existing plans have no recorded edit time.
 local window = ns.CreateWindow(database)
 window.scope = scope
 local library = window.dialogs.library
+assert(library.title:GetText() == "Plan library")
 local function expect(...)
     library:Open("plans")
     assert(#rows == select("#", ...), "Unexpected plan count")
@@ -125,6 +131,7 @@ expect(c, b, a)
 window:OpenLibraryPlan("plans", a)
 assert(window.plan == a and scope.active == a.id)
 window.dialogs.plan:Open(a)
+assert(window.dialogs.plan.title:GetText() == "Edit plan")
 assert(not window.dialogs.plan.buttons.Back:IsShown())
 window.dialogs.plan:Submit()
 Plans.RenameGroup(scope, a, 1, " ")
@@ -158,7 +165,7 @@ assert(a.updatedAt == now, "Edits to the first row still update the timestamp")
 window:OpenLibraryPlan("plans", b)
 window.dialogs.plan:Open(b)
 window.dialogs.plan.input:SetText("Raid B2")
-window.dialogs.plan:SetRaidSize(10)
+window.dialogs.plan:SetTeamSize(10)
 window.dialogs.plan.input:OnEnterPressed()
 expect(b, a, c)
 search:SetText("rAiD")
@@ -167,6 +174,7 @@ assert(#rows == 2 and rows[1] == b and rows[2] == a)
 search:SetText("Raid .")
 library:Refresh()
 assert(#rows == 0, "Search treats punctuation literally")
+assert(empty:IsShown() and empty:GetText() == "No matching plans.")
 window:OpenLibraryPlan("plans", a)
 Plans.RenameTeam(scope, a, 1, " Alpha ")
 Plans.Remove(scope, a, "absent")
@@ -231,6 +239,7 @@ searchFor("Yesterday", saved)
 searchFor("Jan 01, 2027", saved)
 searchFor("00:05", saved)
 searchFor("Today", nil)
+assert(empty:IsShown() and empty:GetText() == "No matching history entries.")
 assert(Plans.DeleteHistory(scope, saved))
 library:Open("deleted")
 assert(showRow(1) == "History  ·  Today, 12:16 PM  ·  2 × 10")
@@ -262,6 +271,7 @@ searchFor("raid", draft.plan)
 local overlay, planDialog = window.dialogs.overlay, window.dialogs.plan
 local planCount, active = #scope.order, window.plan
 library.buttons["New Plan"].click()
+assert(planDialog.title:GetText() == "New Plan")
 assert(overlay.active == planDialog and planDialog.buttons.Back:IsShown())
 planDialog.input:SetText("Unsaved plan")
 planDialog.buttons.Back.click()
@@ -513,17 +523,24 @@ print("Passed per-team group numbering, rename dialog, snapshots and roster expo
 do
     local db = ns.Database.Initialize()
     local roster = ns.Database.GetScope(db, "personal")
-    for _, option in ipairs(Plans.raidOptions) do
+    for _, option in ipairs(Plans.teamSizeOptions) do
         for count = 1, option.maxCount do
             local size, teamSize = count * option.size, count > 1 and option.size or nil
             local name = count .. " x " .. option.size
             local editor = window.dialogs.plan
             editor:Open()
-            editor:SetRaidSize(option.size)
-            editor:SetRaidCount(count)
-            assert(editor.capacity == size and editor.raidCount == count)
+            editor:SetTeamSize(option.size)
+            editor:SetTeamCount(count)
+            assert(editor.capacity == size and editor.teamCount == count)
             assert(not Plans.Validate(roster, name, size, nil, teamSize))
             local plan = Plans.New(db, roster, name, size, teamSize)
+            assert(Plans.TeamCount(plan) == count and Plans.TeamSize(plan) == option.size)
+            local firstSlot, lastSlot = Plans.TeamBounds(plan, count)
+            if count == 1 then
+                assert(not firstSlot and not lastSlot, "Only split plans have selectable numbered teams")
+            else
+                assert(firstSlot == size - option.size + 1 and lastSlot == size)
+            end
             local title = ("# %s (%d-player plan)"):format(name, size)
             assert(Plans.Export(roster, plan):match("^[^\n]+") == title)
             local snapshot = assert(Plans.ValidateSnapshot(Plans.Snapshot(roster, plan)))
@@ -580,6 +597,7 @@ do
     window:OpenGroupMenu(owner, 8)
     assert(actions["Rename group"])
     window:PopulatePlanMenu(menu, plan, "plans", "options")
+    assert(actions["Delete plan"])
     assert(actions["Lock plan"])()
     assert(plan.locked and not window:CanEditPlan())
     window:SelectPlan(a.id)

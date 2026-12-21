@@ -1,8 +1,9 @@
 local _, ns = ...
+local OptionKey = ns.optionKey
 
 local function teamSizes()
     local choices = {}
-    for _, layout in ipairs(ns.Plans.raidOptions) do
+    for _, layout in ipairs(ns.Plans.teamSizeOptions) do
         choices[#choices + 1] = { value = layout.size, label = ns.TeamSizeLabel(layout.size) }
     end
     return choices
@@ -10,7 +11,7 @@ end
 
 local function teamCounts(options)
     local choices = {}
-    for count = 1, ns.Plans.MaxRaidCount(options.defaultRaidSize) do
+    for count = 1, ns.Plans.MaxTeamCount(options.defaultTeamSize) do
         choices[count] = { value = count, label = ns.TeamCountLabel(count) }
     end
     return choices
@@ -20,30 +21,29 @@ end
 -- Size comes first because it determines the available team counts.
 ns.optionDefinitions = {
     {
-        section = "Roster", key = "showSpecIcons", default = true,
+        section = "Roster", key = OptionKey.showSpecIcons, default = true,
         label = "Show spec icons",
         hint = "Replace class icons with spec icons when a player’s spec is known.",
     },
     {
-        key = "expandTooltips", default = false,
+        key = OptionKey.expandTooltips, default = false,
         label = "Automatically expand tooltips",
         hint = "Show names in Composition without holding Shift.",
     },
     {
-        key = "rememberFilters", default = false,
+        key = OptionKey.rememberFilters, default = false,
         label = "Remember roster filters",
         hint = "Keep each guild’s filters between sessions. Search text stays temporary.",
     },
     {
-        -- Keep the existing SavedVariables and WoW setting key for team size.
-        section = "New plans", key = "defaultRaidSize", default = 20, choices = teamSizes,
+        section = "New plans", key = OptionKey.defaultTeamSize, default = 20, choices = teamSizes,
         label = "Default team size",
         hint = "Choose the number of players on each team in a new plan.",
     },
     {
-        key = "defaultTeamCount", default = 1, choices = teamCounts,
+        key = OptionKey.defaultTeamCount, default = 1, choices = teamCounts,
         label = "Default team count",
-        hint = "Choose how many teams to start with, up to 40 players total.",
+        hint = "Choose how many teams to start with. Team size determines the limit.",
     },
 }
 
@@ -51,11 +51,11 @@ function ns.InitializeOptionValues(values)
     for _, option in ipairs(ns.optionDefinitions) do
         local value = values[option.key]
         if type(value) ~= type(option.default) then value = option.default end
-        if option.key == "defaultRaidSize" and ns.Plans.MaxRaidCount(value) == 0 then
+        if option.key == OptionKey.defaultTeamSize and ns.Plans.MaxTeamCount(value) == 0 then
             value = option.default
-        elseif option.key == "defaultTeamCount" then
+        elseif option.key == OptionKey.defaultTeamCount then
             if not ns.Plans.ValidIndex(value, ns.Plans.maxTeams) then value = option.default end
-            value = math.min(value, ns.Plans.MaxRaidCount(values.defaultRaidSize))
+            value = math.min(value, ns.Plans.MaxTeamCount(values.defaultTeamSize))
         end
         values[option.key] = value
     end

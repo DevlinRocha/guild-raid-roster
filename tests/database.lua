@@ -6,21 +6,39 @@ time = function() return now end
 
 local first = assert(Database.Initialize())
 local second = assert(Database.Initialize({}))
-assert(first.version == 2 and first.nextId == 1 and first.coverage.mode == "recommended")
+assert(first.version == 3 and first.nextId == 1 and first.coverage.mode == "recommended")
 assert(first.scopes ~= second.scopes and first.window ~= second.window and first.coverage.views ~= second.coverage.views)
 assert(first.options ~= second.options and first.options.showSpecIcons and first.options.expandTooltips == false)
-assert(not first.options.rememberFilters and first.options.defaultRaidSize == 20 and first.options.defaultTeamCount == 1)
-second.options.defaultRaidSize, second.options.defaultTeamCount = 10, 4
+assert(not first.options.rememberFilters and first.options.defaultTeamSize == 20 and first.options.defaultTeamCount == 1)
+second.options.defaultTeamSize, second.options.defaultTeamCount = 10, 4
 second.options.showSpecIcons, second.options.expandTooltips = false, true
 assert(Database.Initialize(second) == second and not second.options.showSpecIcons and second.options.expandTooltips)
-assert(second.options.defaultRaidSize == 10 and second.options.defaultTeamCount == 4)
-for _, size in ipairs({ 10, 20, 40 }) do
-    local db = Database.Initialize({ options = { defaultRaidSize = size, defaultTeamCount = 4 } })
-    assert(db.options.defaultTeamCount == Plans.MaxRaidCount(size))
+assert(second.options.defaultTeamSize == 10 and second.options.defaultTeamCount == 4)
+
+-- Migrate the size before applying defaults or clamping the dependent count.
+local function checkUpgrade(version, oldSize, newSize, expectedSize, expectedCount)
+    local options = { defaultRaidSize = oldSize, defaultTeamSize = newSize, defaultTeamCount = 4 }
+    local db = { version = version, options = options }
+    for login = 1, 2 do
+        db = assert(Database.Initialize(db))
+        assert(db.version == 3 and db.options.defaultRaidSize == nil)
+        assert(db.options.defaultTeamSize == expectedSize and db.options.defaultTeamCount == expectedCount)
+    end
 end
-local bad = Database.Initialize({ options = { defaultRaidSize = 15, defaultTeamCount = 1.5, rememberFilters = "true" },
+checkUpgrade(nil, 10, nil, 10, 4)
+checkUpgrade(1, 40, nil, 40, 1)
+checkUpgrade(2, 10, nil, 10, 4)
+checkUpgrade(2, 10, 40, 40, 1)
+checkUpgrade(2, 10, 15, 10, 4)
+checkUpgrade(2, "bad", nil, 20, 2)
+
+for _, size in ipairs({ 10, 20, 40 }) do
+    local db = Database.Initialize({ options = { defaultTeamSize = size, defaultTeamCount = 4 } })
+    assert(db.options.defaultTeamCount == Plans.MaxTeamCount(size))
+end
+local bad = Database.Initialize({ options = { defaultTeamSize = 15, defaultTeamCount = 1.5, rememberFilters = "true" },
     scopes = { personal = { rosterFilters = { onlineOnly = true } } } })
-assert(bad.options.defaultRaidSize == 20 and bad.options.defaultTeamCount == 1)
+assert(bad.options.defaultTeamSize == 20 and bad.options.defaultTeamCount == 1)
 assert(bad.options.rememberFilters == false and not bad.scopes.personal.rosterFilters)
 local repaired = assert(Database.Initialize({ options = { showSpecIcons = 1, expandTooltips = "false" } }))
 assert(repaired.options.showSpecIcons == true and repaired.options.expandTooltips == false)
@@ -49,7 +67,7 @@ local db = {
     coverage = { mode = "custom", custom = custom, ranks = { [6673] = 6 } },
     bindingDefaultsChecked = { account = true }, extra = { retained = true },
 }
-assert(Database.Initialize(db) == db and db.version == 2 and db.nextId == 31)
+assert(Database.Initialize(db) == db and db.version == 3 and db.nextId == 31)
 assert(db.window and db.extra.retained and db.bindingDefaultsChecked.account)
 assert(db.coverage.views.Custom == custom and db.coverage.custom == nil and db.coverage.ranks[6673] == 6)
 assert(db.coverage.mode == "Custom" and db.coverage.planModes["4"] == "Custom")
@@ -91,6 +109,9 @@ rejected(future)
 assert(future.version == 999 and not future.scopes.personal.plans)
 rejected({ scopes = "damaged" })
 rejected({ options = "damaged" })
+local damaged = { version = 2, options = { defaultRaidSize = 10 }, scopes = { personal = { plans = false } } }
+rejected(damaged)
+assert(damaged.version == 2 and damaged.options.defaultRaidSize == 10 and not damaged.options.defaultTeamSize)
 rejected({ scopes = { personal = { plans = "damaged" } } })
 rejected({ scopes = { personal = { deleted = { {} } } } })
 rejected({ version = 1, coverage = { views = false } })

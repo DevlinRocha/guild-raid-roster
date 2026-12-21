@@ -1,46 +1,54 @@
 local _, ns = ...
 local Plans = ns.Plans
 
-Plans.raidOptions = {
+-- The plan editor, settings menus and save validation all use these limits.
+Plans.teamSizeOptions = {
     { size = 10, maxCount = 4 },
     { size = 20, maxCount = 2 },
     { size = 40, maxCount = 1 },
 }
 
-local raidLimits = {}
+local teamLimits = {}
 Plans.maxPlayers, Plans.maxTeams = 0, 0
-for _, option in ipairs(Plans.raidOptions) do
-    raidLimits[option.size] = option.maxCount
+for _, option in ipairs(Plans.teamSizeOptions) do
+    teamLimits[option.size] = option.maxCount
     Plans.maxTeams = math.max(Plans.maxTeams, option.maxCount)
     Plans.maxPlayers = math.max(Plans.maxPlayers, option.size * option.maxCount)
 end
 Plans.maxGroups = Plans.maxPlayers / ns.groupSize
 
-function Plans.MaxRaidCount(size)
-    return raidLimits[size] or 0
+function Plans.MaxTeamCount(teamSize)
+    return teamLimits[teamSize] or 0
 end
 
 -- Single-team plans use plan.size directly and leave plan.teamSize unset.
-function Plans.SplitTeamSize(capacity, raidSize)
-    local limit = Plans.MaxRaidCount(raidSize)
+function Plans.SplitTeamSize(capacity, teamSize)
+    local limit = Plans.MaxTeamCount(teamSize)
     if limit < 2 then return nil end
-    local count = capacity / raidSize
-    if count >= 2 and Plans.ValidIndex(count, limit) then return raidSize end
+    local count = capacity / teamSize
+    if count >= 2 and Plans.ValidIndex(count, limit) then return teamSize end
     return nil
 end
 
 function Plans.ValidLayout(size, teamSize)
     if type(size) ~= "number" or size <= 0 or size > Plans.maxPlayers or size % ns.groupSize ~= 0 then return false end
     if teamSize then return Plans.SplitTeamSize(size, teamSize) ~= nil end
-    return Plans.MaxRaidCount(size) > 0
+    return Plans.MaxTeamCount(size) > 0
+end
+
+function Plans.TeamSize(plan)
+    return plan.teamSize or plan.size
 end
 
 function Plans.TeamCount(plan)
-    return plan and plan.teamSize and plan.size / plan.teamSize or 0
+    if not plan then return 0 end
+    return plan.size / Plans.TeamSize(plan)
 end
 
+-- Only multi-team plans have numbered teams for focus, renaming and swaps.
 function Plans.TeamBounds(plan, team)
-    if not Plans.ValidIndex(team, Plans.TeamCount(plan)) then return end
+    local count = Plans.TeamCount(plan)
+    if count < 2 or not Plans.ValidIndex(team, count) then return end
     return (team - 1) * plan.teamSize + 1, team * plan.teamSize
 end
 
@@ -61,7 +69,7 @@ function Plans.GroupForSlot(index)
 end
 
 function Plans.GroupsPerTeam(plan)
-    return (plan.teamSize or plan.size) / ns.groupSize
+    return Plans.TeamSize(plan) / ns.groupSize
 end
 
 function Plans.TeamForGroup(plan, group)

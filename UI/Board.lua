@@ -39,7 +39,7 @@ local function newSeat(parent, window)
     end)
     toggle:SetPoint("RIGHT", -seatTextRight, -6)
     toggle:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    W.PlayerTooltipOn(toggle, window, row, "Click to switch specs for this raid.")
+    W.PlayerTooltipOn(toggle, window, row, "Click to switch specs for this plan.")
     toggle:Hide()
     row.specToggle = toggle
     W.DropTint(row)
@@ -214,19 +214,19 @@ local function planLayout(plan, width)
     local teamColumns, groupColumns = 1, columns
     if teamCount == 3 then
         teamColumns, groupColumns = 3, 1
-    elseif teamCount > 0 then
+    elseif teamCount > 1 then
         teamColumns, groupColumns = columns / groupsPerTeam, groupsPerTeam
     end
 
     local teamWidth = (width - (teamColumns - 1) * groupGap) / teamColumns
     local groupWidth = (teamWidth - (groupColumns - 1) * groupGap) / groupColumns
-    local headingSpace = teamCount > 0 and teamHeaderHeight + groupGap or 0
+    local headingSpace = teamCount > 1 and teamHeaderHeight + groupGap or 0
     local teamPitch = headingSpace + math.ceil(groupsPerTeam / groupColumns) * (groupHeight + groupGap)
     return {
         groupCount = groupCount, teamCount = teamCount, groupsPerTeam = groupsPerTeam,
         teamColumns = teamColumns, groupColumns = groupColumns, teamWidth = teamWidth, groupWidth = groupWidth,
         headingSpace = headingSpace, teamPitch = teamPitch,
-        benchTop = math.ceil(math.max(1, teamCount) / teamColumns) * teamPitch,
+        benchTop = math.ceil(teamCount / teamColumns) * teamPitch,
     }
 end
 
@@ -438,25 +438,26 @@ function ns.CreateBoard(panel, window, boardHeight)
         placeholder:SetShown(plan == nil)
         local layout = plan and planLayout(plan, panel:GetWidth())
         local groupCount = layout and layout.groupCount or 0
-        local teamCount = layout and layout.teamCount or 0
+        local multipleTeams = layout and layout.teamCount > 1
+        local headerCount = multipleTeams and layout.teamCount or 0
         for number, group in ipairs(groups) do
             local visible = number <= groupCount
             if visible then drawGroup(group, window, plan, number, layout) end
             group:SetShown(visible)
         end
-        for number = 1, teamCount do
+        for number = 1, headerCount do
             local header = teams[number] or createTeamHeader(panel, window, number)
             teams[number] = header
             local x, y = teamPosition(layout, number - 1)
             drawTeamHeader(header, plan, number, x, y, layout.teamWidth, layout.teamPitch - groupGap)
         end
-        for number = teamCount + 1, #teams do teams[number]:Hide() end
+        for number = headerCount + 1, #teams do teams[number]:Hide() end
         if not plan then return end
         self:RefreshTeamSelection()
 
         local benchTop = layout.benchTop
         local gridHeight = boardHeight - benchTop - headerHeight - 2 * cardInset
-        local minRowHeight = teamCount > 0 and seatHeight or minBenchRowHeight
+        local minRowHeight = multipleTeams and seatHeight or minBenchRowHeight
         local bandCount = math.max(1, math.floor(gridHeight / minRowHeight))
         local pageSize = bandCount * benchColumns
         if pageSize ~= benchPageSize then
@@ -465,7 +466,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         end
 
         bench:SetPoint("TOPLEFT", 0, -benchTop)
-        benchTitle:SetText(teamCount > 0 and "Shared Bench" or ns.labels.bench)
+        benchTitle:SetText(multipleTeams and "Shared Bench" or ns.labels.bench)
         local reserveCount = #plan.bench
         benchCount:SetText(reserveCount > 0 and tostring(reserveCount) or "")
         benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))

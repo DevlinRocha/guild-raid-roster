@@ -10,6 +10,7 @@ local scope = ns.Database.GetScope(db, "club:1")
 local plan = ns.Plans.New(db, scope, "Friday", 20)
 local function open()
     local window = ns.CreateWindow(assert(ns.Database.Initialize(db)))
+    window.frame:Show()
     window:SetRoster("club:1", "Friday Guild", scope, {}, {}, 0)
     return window.guildList.filters
 end

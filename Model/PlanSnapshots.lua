@@ -107,11 +107,14 @@ function Plans.ValidateSnapshot(source)
         if Plans.ValidIndex(index, Plans.maxGroups) and Plans.ValidText(name, assignmentNameBytes) then snapshot.groupNames[index] = name end
     end
     if type(source.teamNames) == "table" then
-        for size, names in pairs(source.teamNames) do
-            if type(size) == "number" and Plans.MaxRaidCount(size) > 1 and type(names) == "table" then
-                snapshot.teamNames[size] = {}
+        for teamSize, names in pairs(source.teamNames) do
+            local limit = Plans.MaxTeamCount(teamSize)
+            if limit > 1 and type(names) == "table" then
+                snapshot.teamNames[teamSize] = {}
                 for index, name in pairs(names) do
-                    if Plans.ValidIndex(index, Plans.MaxRaidCount(size)) and Plans.ValidText(name, assignmentNameBytes) then snapshot.teamNames[size][index] = name end
+                    if Plans.ValidIndex(index, limit) and Plans.ValidText(name, assignmentNameBytes) then
+                        snapshot.teamNames[teamSize][index] = name
+                    end
                 end
             end
         end

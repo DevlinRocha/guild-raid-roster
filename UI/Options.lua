@@ -1,5 +1,6 @@
 local addonName, ns = ...
 local W, Bindings = ns.Widgets, ns.Bindings
+local OptionKey = ns.optionKey
 local settings = {}
 
 local function dropdownChoices(option, options)
@@ -22,11 +23,11 @@ function ns.InitializeOptions(database, onChanged)
             options, type(option.default), option.label, option.default)
         settings[key] = setting
         setting:SetValueChangedCallback(function()
-            if key == "defaultRaidSize" or key == "defaultTeamCount" then
-                local limit = ns.Plans.MaxRaidCount(options.defaultRaidSize)
+            if key == OptionKey.defaultTeamSize or key == OptionKey.defaultTeamCount then
+                local limit = ns.Plans.MaxTeamCount(options.defaultTeamSize)
                 if options.defaultTeamCount > limit then
                     settings.defaultTeamCount:SetValue(limit)
-                elseif key == "defaultRaidSize" then
+                elseif key == OptionKey.defaultTeamSize then
                     -- The saved count still fits, but WoW's dropdown may have different choices.
                     settings.defaultTeamCount:NotifyUpdate()
                 end

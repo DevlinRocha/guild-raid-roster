@@ -3,7 +3,7 @@ local Database = {}
 ns.Database = Database
 
 -- SavedVariables schema version, independent of the add-on release and guild protocol.
-local currentVersion = 2
+local currentVersion = 3
 local maxExactId = 2 ^ 53 - 1 -- Lua numbers are doubles.
 local migrations = {
     -- Version 1 also includes saves made before named coverage views existed.
@@ -14,6 +14,13 @@ local migrations = {
             if coverage.mode == "custom" then coverage.mode = "Custom" end
             coverage.custom = nil
         end
+    end,
+    [3] = function(db)
+        local options = db.options
+        if ns.Plans.MaxTeamCount(options.defaultTeamSize) == 0 then
+            options.defaultTeamSize = options.defaultRaidSize
+        end
+        options.defaultRaidSize = nil
     end,
 }
 
@@ -172,12 +179,13 @@ function Database.Initialize(saved)
     saved.window = saved.window or {}
     saved.coverage = saved.coverage or {}
     saved.options = saved.options or {}
-    ns.InitializeOptionValues(saved.options)
     saved.bindingDefaultsChecked = saved.bindingDefaultsChecked or {}
     for _, axis in ipairs({ "x", "y" }) do
         if type(saved.window[axis]) ~= "number" then saved.window[axis] = nil end
     end
+    -- Migrate saved keys before defaults can mask an old value or reduce the team count.
     for target = version + 1, currentVersion do migrations[target](saved) end
+    ns.InitializeOptionValues(saved.options)
     saved.nextId = nextId
     for _, scope in pairs(saved.scopes) do
         prepareScope(scope)

@@ -15,6 +15,15 @@ ns.guildPermission = { view = "view", edit = "edit", publish = "publish" }
 ns.specChoice = { main = "main", off = "off" }
 ns.unassignedRole = "UNKNOWN"
 
+-- Each preference uses the same key in SavedVariables and both settings menus.
+ns.optionKey = {
+    showSpecIcons = "showSpecIcons",
+    expandTooltips = "expandTooltips",
+    rememberFilters = "rememberFilters",
+    defaultTeamSize = "defaultTeamSize",
+    defaultTeamCount = "defaultTeamCount",
+}
+
 -- The estimator, roster highlights and summary use the same status values.
 ns.coverageStatus = {
     available = "Available", assumed = "Assumed", check = "Check", setSpec = "Set spec",

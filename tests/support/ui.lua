@@ -41,6 +41,8 @@ local function widget()
         SetupMenu = function(self, populate) self.populate = populate end,
         IsShown = function(self) return self.shown ~= false end,
         SetShown = function(self, shown) self.shown = shown end,
+        Show = function(self) self:SetShown(true) end,
+        Hide = function(self) self:SetShown(false) end,
     }, { __index = function(_, key) if key:match("^%u") then return noop end end })
 end
 

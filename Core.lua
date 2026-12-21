@@ -1,4 +1,5 @@
 local addonName, ns = ...
+local OptionKey = ns.optionKey
 local database, window
 local requestTime
 local lastKey, lastFallback
@@ -87,7 +88,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         SLASH_GUILDRAIDROSTER3 = "/rr"
         SlashCmdList.GUILDRAIDROSTER = handleSlashCommand
         ns.InitializeOptions(database, function(key)
-            if key == "rememberFilters" then
+            if key == OptionKey.rememberFilters then
                 if not database.options.rememberFilters then
                     for _, scope in pairs(database.scopes) do scope.rosterFilters = nil end
                 elseif window then
@@ -96,7 +97,7 @@ events:SetScript("OnEvent", function(self, event, arg)
             end
             if window and window.frame:IsShown() then
                 window.options:Refresh()
-                if key == "showSpecIcons" or key == "expandTooltips" then window:Refresh() end
+                if key == OptionKey.showSpecIcons or key == OptionKey.expandTooltips then window:Refresh() end
             end
         end)
         ns.GuildPlans.Start(function()

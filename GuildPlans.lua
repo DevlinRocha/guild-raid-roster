@@ -351,7 +351,7 @@ local function storePlan(kind, id, plan, base, personalPlan)
     record = validRecord(record, isDraft)
     local message = isDraft and Message.draft or Message.publication
     local parts = record and encode(message, record)
-    if not parts then return nil, "This raid plan is too large or contains details that cannot be shared." end
+    if not parts then return nil, "This plan is too large or contains details that cannot be shared." end
 
     if isDraft then
         sendToDraftViewers(message, parts)

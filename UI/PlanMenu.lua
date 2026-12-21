@@ -6,7 +6,7 @@ local labels = ns.labels
 
 local function guildActionProblem(permission)
     if not GuildPlans.IsReady() then
-        if not IsInGuild() then return "Join a guild to use guild plans." end
+        if not IsInGuild() then return labels.joinGuildForPlans end
         return labels.waitingForGuild
     end
     if not GuildPlans.Can(permission) then
@@ -149,7 +149,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     elseif kind == Kind.published then
         deleteLabel = "Delete published plan"
     elseif kind == Kind.personal then
-        deleteLabel = "Delete raid plan"
+        deleteLabel = labels.deletePlan
     elseif kind == Kind.history then
         deleteLabel = "Delete history entry"
     end

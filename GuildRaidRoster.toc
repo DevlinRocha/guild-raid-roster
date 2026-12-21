@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Guild Raid Roster
-## Notes: Plan guild raids, arrange groups, and review class and ability coverage.
+## Notes: Plan guild raids, arrange teams and groups, and review class and ability coverage.
 ## Category: Guild
 ## Version: 1.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Book_09

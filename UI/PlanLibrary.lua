@@ -10,8 +10,8 @@ local dateLabels = { [Kind.history] = "Saved", [Kind.deleted] = "Deleted" }
 local labels = ns.labels.planTabs
 
 local function planDetail(plan, view, includeDate)
-    local teams = Plans.TeamCount(plan)
-    local detail = teams > 0 and ("%d × %d"):format(teams, plan.teamSize) or ns.TeamSizeLabel(plan.size)
+    local count, size = Plans.TeamCount(plan), Plans.TeamSize(plan)
+    local detail = count > 1 and ("%d × %d"):format(count, size) or ns.TeamSizeLabel(size)
     if includeDate then
         local timestamp = Plans.LibraryDate(plan[dateFields[view]], true)
         if timestamp then detail = timestamp .. "  ·  " .. detail end
@@ -23,7 +23,7 @@ end
 function ns.CreatePlanLibrary(overlay, window)
     local width, height = 556, 329
     local panel, done = ns.Dialogs.Create(overlay, width, height)
-    panel.title:SetText(ns.labels.raidPlans)
+    panel.title:SetText(ns.labels.planLibrary)
 
     local tabTop, tabHeight = 33, 22
     local refreshTabs = W.TabBar(panel, tabs, {
@@ -171,23 +171,23 @@ function ns.CreatePlanLibrary(overlay, window)
         list:SetItems(matches, reset ~= false, listHeight - 2 * W.listInset)
         empty:SetShown(#matches == 0)
         if shared and not window.guildName then
-            empty:SetText("Join a guild to use shared raid plans.")
+            empty:SetText(ns.labels.joinGuildForPlans)
         elseif shared and not GuildPlans.IsReady() then
             empty:SetText(ns.labels.waitingForGuild)
         elseif view == Kind.drafts and not GuildPlans.Can(Permission.view) then
             empty:SetText("Draft access is set by the guild leader.")
         elseif search:GetText() ~= "" then
-            empty:SetText("No matching raids.")
+            empty:SetText(view == Kind.history and "No matching history entries." or "No matching plans.")
         elseif view == Kind.deleted then
             empty:SetText("No recently deleted plans.")
         elseif view == Kind.history then
-            empty:SetText("Save a raid plan to history from its Options menu.")
+            empty:SetText("Save a plan to history from its Options menu.")
         elseif view == Kind.drafts then
             empty:SetText("No guild drafts yet.")
         elseif view == Kind.published then
             empty:SetText("No published guild plans yet.")
         else
-            empty:SetText("No raid plans yet.")
+            empty:SetText("No plans yet.")
         end
         local noun = view == Kind.history and "saved" or (#matches == 1 and "plan" or "plans")
         count:SetText(#matches == 0 and "" or ("%d %s"):format(#matches, noun))

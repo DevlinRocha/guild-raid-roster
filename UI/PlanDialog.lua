@@ -34,63 +34,64 @@ function ns.CreatePlanDialog(overlay, window)
         return button
     end
 
-    for index, option in ipairs(Plans.raidOptions) do
+    for index, option in ipairs(Plans.teamSizeOptions) do
         local size = option.size
-        sizeButtons[size] = choice(index, sizeTop, #Plans.raidOptions, ns.TeamSizeLabel(size), function()
-            panel:SetRaidSize(size)
+        sizeButtons[size] = choice(index, sizeTop, #Plans.teamSizeOptions, ns.TeamSizeLabel(size), function()
+            panel:SetTeamSize(size)
         end)
     end
     for count = 1, Plans.maxTeams do
         local button = choice(count, countTop, Plans.maxTeams, ns.TeamCountLabel(count), function(self)
-            panel:SetRaidCount(self.raidCount)
+            panel:SetTeamCount(self.teamCount)
         end)
-        button.raidCount = count
+        button.teamCount = count
         countButtons[count] = button
     end
 
-    function panel:SetRaidCount(count)
-        self.raidCount = count
-        self.capacity = self.raidSize * count
+    function panel:SetTeamCount(count)
+        self.teamCount = count
+        self.capacity = self.teamSize * count
         for index, button in ipairs(countButtons) do button:SetChecked(index == count) end
         total:SetText(count > 1 and ("%d total players"):format(self.capacity) or "")
         resizeHint:SetShown(self.plan ~= nil and self.capacity < self.plan.size)
     end
 
-    function panel:SetRaidSize(size)
-        self.raidSize = size
-        local limit = Plans.MaxRaidCount(size)
+    function panel:SetTeamSize(size)
+        self.teamSize = size
+        local limit = Plans.MaxTeamCount(size)
         for count, button in ipairs(countButtons) do button:SetShown(count <= limit) end
         for value, button in pairs(sizeButtons) do button:SetChecked(value == size) end
-        self:SetRaidCount(math.min(self.raidCount, limit))
+        self:SetTeamCount(math.min(self.teamCount, limit))
     end
 
     function panel:Open(plan)
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         self.plan = plan
-        self.title:SetText(plan and "Edit raid plan" or "New raid plan")
+        self.title:SetText(plan and ns.labels.editPlan or ns.labels.newPlan)
         self.action:SetText(plan and ns.labels.save or "Create")
         back:SetShown(not plan)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
         local options = window.database.options
-        self.raidCount = plan and math.max(1, Plans.TeamCount(plan)) or options.defaultTeamCount
-        self:SetRaidSize(plan and (plan.teamSize or plan.size) or options.defaultRaidSize)
+        self.teamCount = plan and Plans.TeamCount(plan) or options.defaultTeamCount
+        self:SetTeamSize(plan and Plans.TeamSize(plan) or options.defaultTeamSize)
         overlay:ShowPanel(self, input)
     end
 
     function panel:Submit()
         local name = Plans.CleanName(input:GetText())
         local plan = self.plan
-        local teamSize = self.raidCount > 1 and self.raidSize or false
+        -- Edit treats nil as "keep the current layout" and false as "clear the split".
+        local splitTeamSize = self.teamCount > 1 and self.teamSize or false
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         local scope = plan and window:PlanScope() or window.scope
-        local problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, teamSize)
+        local problem = Plans.Validate(scope, name, self.capacity, plan and plan.id, splitTeamSize)
         if problem then errorText:SetText(problem) return end
         local editingDraft = plan and window.guildDraft
         if plan then
-            Plans.Edit(scope, plan, name, self.capacity, teamSize)
+            Plans.Edit(scope, plan, name, self.capacity, splitTeamSize)
         else
-            plan = Plans.New(window.database, scope, name, self.capacity, teamSize)
+            plan = Plans.New(window.database, scope, name, self.capacity, splitTeamSize)
         end
         overlay:Hide()
         if editingDraft then window:Refresh() else window:SelectPlan(plan.id) end
@@ -113,7 +114,7 @@ function ns.CreateDeleteDialog(overlay, window)
         self:SetHeight(166)
         self.action:SetText(ns.labels.delete)
         if operation == ns.planOperation.restore then
-            self.title:SetText("Restore raid plan?")
+            self.title:SetText(plan.deletedFrom == Kind.history and "Restore history entry?" or "Restore plan?")
             self.action:SetText("Restore")
             if plan.deletedFrom == Kind.published then
                 message:SetText(("Restore %s as a new published plan visible to the entire guild?"):format(plan.name))
@@ -149,7 +150,7 @@ function ns.CreateDeleteDialog(overlay, window)
             self.title:SetText("Delete history entry?")
             message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
         else
-            self.title:SetText("Delete raid plan?")
+            self.title:SetText(ns.labels.deletePlan .. "?")
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))
         end
         if self.kind ~= Kind.deleted and operation ~= ns.planOperation.unpublish then

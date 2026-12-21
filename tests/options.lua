@@ -45,6 +45,7 @@ Settings = { VarType = { Boolean = "boolean" } }
 function Settings.RegisterVerticalLayoutCategory(name) return { name = name } end
 function Settings.RegisterAddOnSetting(owner, variable, key, data, kind, label, default)
     assert(variable == "GuildRaidRoster_" .. key and type(default) == kind)
+    assert(not native[key], "Duplicate setting " .. key)
     local setting = { owner = owner, label = label, default = default }
     function setting:GetValue() return data[key] end
     function setting:NotifyUpdate() self.changed(self, self:GetValue()) end
@@ -151,15 +152,22 @@ function ns.CreateWindow(...)
     window = createWindow(...)
     return window
 end
+GuildRaidRosterDB = { version = 2, options = { defaultRaidSize = 10, defaultTeamCount = 4 } }
 startup:OnEvent("ADDON_LOADED", "GuildRaidRoster")
 local db, loader = GuildRaidRosterDB, lastFrame
+assert(not native.defaultRaidSize and not db.options.defaultRaidSize)
+assert(native.defaultTeamSize:GetValue() == 10 and native.defaultTeamCount:GetValue() == 4)
+for name, key in pairs(ns.optionKey) do
+    assert(name == key and native[key], "Missing or mismatched setting " .. name)
+end
 assert(category.name == "Guild Raid Roster" and not entry and not window)
 assert(native.showSpecIcons.label == "Show spec icons" and native.showSpecIcons.hint:find("class icons"))
 assert(native.rememberFilters.label == "Remember roster filters" and native.rememberFilters.hint:find("between sessions"))
 for _, option in ipairs(ns.optionDefinitions) do
     local setting = native[option.key]
+    assert(ns.optionKey[option.key], "Unknown setting " .. option.key)
     assert(setting.owner == category and setting.label == option.label and setting.hint == option.hint)
-    assert(setting.default == option.default and setting:GetValue() == option.default)
+    assert(setting.default == option.default and setting:GetValue() == db.options[option.key])
 end
 loggedIn = true
 loader:OnEvent("PLAYER_LOGIN")
@@ -182,6 +190,9 @@ categoryDefaults({ name = category.name })
 assert(keys[1] == "ALT-G" and db.options.expandTooltips and saves == 1)
 categoryDefaults(category)
 assert(not window and not db.options.expandTooltips and keys[1] == "CTRL-J" and saves == 2)
+for _, option in ipairs(ns.optionDefinitions) do
+    assert(native[option.key]:GetValue() == option.default)
+end
 
 native.expandTooltips:SetValue(true)
 assert(not window and db.options.expandTooltips)
@@ -216,30 +227,30 @@ local function choose(control, setting, value)
     assert(setting:GetValue() == value)
 end
 assert(size.caption == "20 players" and count.caption == "1 team")
-assert(native.defaultRaidSize.label == "Default team size" and labels[panel][native.defaultRaidSize.label])
+assert(native.defaultTeamSize.label == "Default team size" and labels[panel][native.defaultTeamSize.label])
 assert(native.defaultTeamCount.label == "Default team count" and labels[panel][native.defaultTeamCount.label])
-choose(size, native.defaultRaidSize, 10)
+choose(size, native.defaultTeamSize, 10)
 assert(#native.defaultTeamCount.items == 4)
 choose(count, native.defaultTeamCount, 4)
-native.defaultRaidSize:SetValue(20)
+native.defaultTeamSize:SetValue(20)
 assert(size.caption == "20 players" and count.caption == "2 teams")
 assert(#native.defaultTeamCount.items == 2 and db.options.defaultTeamCount == 2)
-choose(size, native.defaultRaidSize, 40)
+choose(size, native.defaultTeamSize, 40)
 assert(#native.defaultTeamCount.items == 1 and native.defaultTeamCount:GetValue() == 1)
-native.defaultRaidSize:SetValue(10)
+native.defaultTeamSize:SetValue(10)
 native.defaultTeamCount:SetValue(3)
 assert(size.caption == "10 players" and count.caption == "3 teams")
 panel.gear:OnClick()
 assert(window.planner:IsVisible() and window.selector.parent:IsVisible() and not panel:IsShown())
 local editor = window.dialogs.plan
 editor:Open()
-assert(editor.raidSize == 10 and editor.raidCount == 3 and editor.capacity == 30)
+assert(editor.teamSize == 10 and editor.teamCount == 3 and editor.capacity == 30)
 assert(labels[editor]["Team size"] and labels[editor]["Team count"])
 local sizes, counts = {}, {}
 for _, button in ipairs(radioButtons) do
     if button.parent == editor then
-        if button.raidCount then
-            counts[button.raidCount] = button.label:GetText()
+        if button.teamCount then
+            counts[button.teamCount] = button.label:GetText()
         else
             sizes[#sizes + 1] = button.label:GetText()
         end
@@ -248,15 +259,15 @@ for _, button in ipairs(radioButtons) do
         assert(inset + button.label:GetStringWidth() <= button:GetWidth(), "Team choice exceeds its button")
     end
 end
-for index, item in ipairs(native.defaultRaidSize.items) do
+for index, item in ipairs(native.defaultTeamSize.items) do
     assert(sizes[index] == item.label, "Team sizes must match both settings menus")
 end
 for _, item in ipairs(native.defaultTeamCount.items) do
     assert(counts[item.value] == item.label, "Team counts must match both settings menus")
 end
-editor:SetRaidSize(40)
+editor:SetTeamSize(40)
 window.dialogs.overlay:Hide()
-assert(db.options.defaultRaidSize == 10 and db.options.defaultTeamCount == 3)
+assert(db.options.defaultTeamSize == 10 and db.options.defaultTeamCount == 3)
 
 local scope = window.scope
 local plan = ns.Plans.New(db, scope, "Tuesday", 10)
@@ -269,7 +280,7 @@ window:SetRoster("personal", nil, scope, { priest }, { mira = priest }, 0)
 window:SelectPlan(plan.id)
 window:SetGroup(1)
 editor:Open(plan)
-assert(editor.raidSize == 10 and editor.raidCount == 1 and editor.capacity == 10)
+assert(editor.teamSize == 10 and editor.teamCount == 1 and editor.capacity == 10)
 window.dialogs.overlay:Hide()
 panel.gear:OnClick()
 assert(panel:IsShown() and not window.planner:IsShown() and not window.planAction:IsVisible())
@@ -429,10 +440,10 @@ keys, taken["CTRL-J"] = { "F8", "ALT-G" }, "OTHER"
 for _, inCombat in ipairs({ false, true }) do
     combat = inCombat
     if combat then taken["CTRL-J"] = nil end
-    native.defaultRaidSize:SetValue(40)
+    native.defaultTeamSize:SetValue(40)
     defaults:OnClick()
     reset:OnClick()
-    assert(native.defaultRaidSize:GetValue() == 20 and size.caption == "20 players")
+    assert(native.defaultTeamSize:GetValue() == 20 and size.caption == "20 players")
     assert(table.concat(keys, ",") == "F8,ALT-G" and saves == previousSaves + 1)
 end
 combat, keys = false, {}
@@ -451,7 +462,7 @@ for _, block in ipairs({ "binding", "override", "combat" }) do
     overrides["CTRL-J"] = block == "override" and "OTHER" or nil
     combat, warning = block == "combat", nil
     native.rememberFilters:SetValue(true)
-    native.defaultRaidSize:SetValue(10)
+    native.defaultTeamSize:SetValue(10)
     native.defaultTeamCount:SetValue(4)
     categoryDefaults(category)
     assert(not checks[3].checked and not scope.rosterFilters)

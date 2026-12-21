@@ -46,7 +46,7 @@ local function refreshFocus(self, previous)
     local teamSize = self.plan and self.plan.teamSize
     if self.plan ~= previous or self.focusTeamSize ~= teamSize
         or (self.team and not Plans.TeamBounds(self.plan, self.team)) then
-        self.team = Plans.TeamCount(self.plan) > 0 and 1 or nil
+        self.team = Plans.TeamCount(self.plan) > 1 and 1 or nil
         self.focusGroup = nil
     end
     self.focusTeamSize = teamSize
@@ -74,7 +74,7 @@ end
 
 local function refreshToolbar(self, assignedCount)
     local plan, history = self.plan, self.history
-    local label = plan and plan.name or labels.raidPlans
+    local label = plan and plan.name or labels.planLibrary
     if self.sharedKind then
         label = (self.sharedKind == Kind.drafts and "Guild draft · " or "Published · ") .. label
     elseif self.guildDraft then
@@ -254,7 +254,7 @@ local function createToolbar(frame, window)
     toolbar:SetSize(boardWidth, controlHeight)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
 
-    window.selector = W.Button(toolbar, selectorWidth, controlHeight, labels.raidPlans, function()
+    window.selector = W.Button(toolbar, selectorWidth, controlHeight, labels.planLibrary, function()
         window.dialogs.library:Open(window:PlanLibraryView())
     end)
     window.selector:SetPoint("LEFT")
@@ -265,7 +265,7 @@ local function createToolbar(frame, window)
     selectorText:SetWordWrap(false)
     W.TooltipOn(window.selector, function(owner)
         local plan = window.plan
-        local tip = W.Tooltip(owner, plan and plan.name or labels.raidPlans)
+        local tip = W.Tooltip(owner, plan and plan.name or labels.planLibrary)
         if plan and plan.deletedAt then
             tip:AddLine("Deleted " .. Plans.DeletedDate(plan), unpack(W.colors.muted))
         elseif window.history then
@@ -276,7 +276,7 @@ local function createToolbar(frame, window)
             tip:AddLine(mode.state, unpack(W.colors.tooltipTitle))
             W.AddWrappedLine(tip, mode.hint)
         end
-        tip:AddLine("Browse raid plans", unpack(W.colors.tooltipText))
+        tip:AddLine("Browse plans", unpack(W.colors.tooltipText))
         W.ShowTooltip(tip, window.frame)
     end)
 

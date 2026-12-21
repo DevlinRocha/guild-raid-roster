@@ -129,7 +129,7 @@ function Window:OpenPlayerMenu(owner, id)
         end)
         if position then
             if ns.HasOffSpec(player) then
-                root:CreateCheckbox("Use off-spec for this raid", function()
+                root:CreateCheckbox("Use off-spec for this plan", function()
                     return Plans.SpecChoice(player, position.entry) == ns.specChoice.off
                 end, function()
                     if current() then self:ToggleOffSpec(id) end
