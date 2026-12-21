@@ -59,7 +59,8 @@ window.scope = scope
 window:SelectPlan(first.id)
 local editor, filters = window.dialogs.coverage, window.guildList.filters
 local function menu(button)
-    local root = { CreateTitle = noop, CreateDivider = noop, actions = {} }
+    local root = { CreateDivider = noop, actions = {} }
+    function root:CreateTitle(label) self.heading = label end
     function root:CreateRadio(label, selected, choose, value)
         local index = #self + 1
         self[index] = label
@@ -557,6 +558,7 @@ end
 
 assert(menu().active == "Recommended" and not menu()["Edit view..."])
 menu()["New view..."]()
+assert(editor.title:GetText() == "New Coverage View")
 assert(editor.selection.interrupt and not editor.selection[1766])
 rows[6673]:OnClick()
 editor:SetCategory("Utility")
@@ -569,6 +571,7 @@ end
 submit("  Molten Core  ")
 local mc = settings.views["Molten Core"]
 assert(not overlay.active and menu().active == "Molten Core")
+assert(menu().heading == "Custom Views")
 assert(mc.interrupt and mc[1766] and not mc[6673] and settings.ranks[6673] == 6)
 assert(#window.analysis.effects == 16)
 
@@ -583,6 +586,7 @@ menu()["New view..."]()
 submit("Blackwing Lair")
 assert(settings.views["Blackwing Lair"] ~= mc and menu().active == "Blackwing Lair")
 menu()["Edit view..."]()
+assert(editor.title:GetText() == "Edit Coverage View")
 assert(input:GetText() == "Blackwing Lair")
 rows[6673]:OnClick()
 submit("molten core")
@@ -605,6 +609,7 @@ assert(#window.analysis.effects == 15)
 menu().All()
 assert(#window.analysis.effects == #ns.effects.Buffs and not menu()["Delete view..."])
 menu()["Edit ranks..."]()
+assert(editor.title:GetText() == "Edit Tooltip Ranks")
 assert(not input.shown and not rows[6673].check.shown and not rows[20217])
 editor.ranks[6673] = 5
 editor:Submit()
@@ -616,6 +621,7 @@ overlay:Hide()
 menu().BWL()
 menu()["Delete view..."]()
 assert(overlay.active ~= editor and settings.views.BWL)
+assert(overlay.active.title:GetText() == "Delete coverage view?")
 overlay:Hide()
 assert(menu().active == "BWL")
 menu()["Delete view..."]()
@@ -876,7 +882,7 @@ do
         row:OnLeave()
         return table.concat(lines, "\n")
     end
-    assert(not hover(1126, "Available", W.colors.green):find("What to verify"))
+    assert(not hover(1126, "Available", W.colors.green):find("What to Verify"))
     assert(not hover(24907, "Assumed", W.colors.orange):find("Level unknown"))
     lines = {}
     W.PlayerTooltip({}, guest)
@@ -889,8 +895,9 @@ do
     hover(24907, "Missing", W.colors.faint)
     guest.level, guest.guest = nil, nil
     window:Refresh()
-    assert(not hover(1126, "Available", W.colors.green):find("What to verify"))
+    assert(not hover(1126, "Available", W.colors.green):find("What to Verify"))
     local reason = hover(24907, "Check", W.colors.orange)
+    assert(reason:find("What to Verify"))
     assert(reason:find("Level unknown for Grove") and reason:find("requires level 40 or higher"))
     local mark = coverageRows[1126].report.effect
     mark.unverified = true

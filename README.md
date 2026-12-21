@@ -5,9 +5,9 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 ## Getting started
 
 1. Keep the `GuildRaidRoster` folder in `_forever_/Interface/AddOns` and enable **Guild Raid Roster** in the character select AddOns menu. If the game was open when the addon was installed, restart the client so it discovers the new addon.
-2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Plan library**, select **New Plan**, and choose **Team size** and **Team count**.
+2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Plan Library**, select **New plan**, and choose **Team size** and **Team count**.
 3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Use **Levels → Level 60** to show just level 60s. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a character to edit their main spec, off-spec, and roles, or to move them using the menu. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that plan. The player menu has the same toggle.
-4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a group slot or the bench back to the left roster to remove them from the plan. Look for **Remove from plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied group slot benches the previous occupant. Use **Add Guest** to add someone outside the guild.
+4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a group slot or the bench back to the left roster to remove them from the plan. Look for **Remove from plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied group slot benches the previous occupant. Click **Add guest** to open the **Add Guest** dialog for someone outside the guild.
 5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename group**. Leave the name blank to restore its default number label.
 6. Right-click a player and choose **Invite** to use WoW’s normal group invite.
 7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Reducing a plan’s capacity moves players from the removed groups to the bench.
@@ -18,24 +18,24 @@ Plans save automatically to WoW's account-wide SavedVariables and are filed by g
 
 ## Locking a plan
 
-Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add Guest** stays visible but disabled. In **My Plans**, a small padlock beside the team layout marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
+Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add guest** stays visible but disabled. In **My Plans**, a small padlock beside the team layout marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
 
 You can still invite players, export, duplicate, or save a history snapshot. Unlock before changing, moving, publishing, or deleting the plan. A lock on an in-progress guild revision applies only to your local work.
 
 ## Guild plans
 
 - In **Drafts** and **Published**, the date beside the team layout shows when that version was last saved or published. Hover over a row for the full local date and time. Saving a draft leaves the published date unchanged.
-- **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
+- **New plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
 - Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
 - Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
-- The guild leader opens **Permissions** from the plan library and chooses which ranks can view drafts, edit drafts, and publish. Edit and Publish both include draft access. The leader has all three permissions.
+- The guild leader selects **Permissions** in **Plan Library** to open **Guild Plan Permissions**. Each rank can have **View drafts**, **Edit drafts**, or **Publish** permission. Both **Edit drafts** and **Publish** include draft access. The leader has all three permissions.
 - **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. Guild plans open read-only. Editors can click **Edit plan** to start a revision or **Edit draft** to resume a draft. The padlock opens when you start editing. Editors can return to their personal lineup from a shared view with **Options → Back to plan**. Viewers have **Back to plan** on the toolbar. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
-- Right-click a row in the plan library to access its Options actions. Draft editors can delete drafts. Members with Publish permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
+- Right-click a row in **Plan Library** to access its Options actions. Draft editors can delete drafts. Members with **Publish** permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
 - The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
 
 ## Recently Deleted
 
-**Plan library → Recently Deleted** keeps plans and history entries you delete on this account for 30 days, grouped by guild. Click a row to preview the lineup. Right-click it or use **Options** while previewing to restore it or delete it permanently.
+**Plan Library → Recently Deleted** keeps plans and history entries you delete on this account for 30 days, grouped by guild. Click a row to preview the lineup. Right-click it or use **Options** while previewing to restore it or delete it permanently.
 
 **History** shows when you saved a snapshot. **Recently Deleted** shows when you deleted it. Both tabs show **Today** or **Yesterday** with the local time, then the calendar date for older entries. Search by either label or date. Hover over a deleted snapshot to see when you saved it, when you deleted it, and when it expires.
 
@@ -57,11 +57,11 @@ Click a group header on the board to focus it. Click it again to see the entire 
 
 For a focused group in a split plan, the dropdown shows both names when they fit, as in **Team 2 · Group 1**. When only one name is custom, the dropdown shortens the default label first. Long custom names can appear as **Midnight Raiders… · G1** or **T2 · Shadow Casters…**. If both names are custom, the dropdown keeps the full group name first, then tries the full team name with a group number, as in **Dusk Vanguard · G1**. If neither fits, it shortens the team to **T2** and shows as much of the group name as fits. Default labels can shorten to **T2 · G1**. Group numbers always refer to the selected team.
 
-Drag one team header onto another team to swap their lineups. Drag characters between teams or to the shared bench. Roster exports and history entries preserve team boundaries.
+Drag one team header onto another team to swap their lineups. Drag characters between teams or to the **Shared Bench**. Roster exports and history entries preserve team boundaries.
 
 ## Plan history
 
-You can reuse a plan for a recurring raid. When a lineup is ready to keep, choose **Options → Save to history**. This takes a dated snapshot of the planned groups, bench, specs, and roles. Open the plan library’s **History** tab to search or view saved rosters. **Back to plan** returns to the live roster. You can copy or delete a history entry from its Options menu.
+You can reuse a plan for a recurring raid. When a lineup is ready to keep, choose **Options → Save to History**. This takes a dated snapshot of the planned groups, bench, specs, and roles. Open the **History** tab in **Plan Library** to search or view saved rosters. **Back to plan** returns to the live roster. You can copy or delete a history entry from its Options menu.
 
 ## Add-on settings
 
@@ -114,7 +114,7 @@ Each planned group or team counts once, including empty ones. A confirmed provid
 - **Gold** indicates partial coverage with no outstanding checks or a missing spec.
 - **Red** on a fraction means no active provider was found.
 
-The coverage dropdown shows the active view beside the availability count. Each plan remembers your last choice and loads it when you return. Fresh plans start on **Recommended**, with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. Your saved views appear alphabetically under **Custom views**.
+The **Coverage** dropdown shows the active view beside the availability count. Each plan remembers your last choice and loads it when you return. Fresh plans start on **Recommended**, with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. Your saved views appear alphabetically under **Custom Views**.
 
 To make a raid-specific checklist, select a starting view and choose **New view…**. Give it a name such as **Molten Core**, adjust the effects on each tab, and click **Save**. This activates the new view for the current plan and leaves the original intact. You can use the same view for any number of plans.
 
@@ -136,7 +136,7 @@ Hover an individual ability in **Coverage** or the editor to see its in-game spe
 
 - **Available** means an assigned player meets the known requirements. Coverage assumes players have learned routine trainer spells once they reach the required level. Every character meets a level 1 requirement, even if their level is unknown.
 - **Assumed** means coverage depends on an unconfirmed talent. It counts toward the team or group fraction.
-- **Check** means a requirement is unresolved. Hover the row and read **What to verify** for unknown player levels, spell IDs the client could not verify, pet requirements or additional training. These providers do not increase the covered count.
+- **Check** means a requirement is unresolved. Hover the row and read **What to Verify** for unknown player levels, spell IDs the client could not verify, pet requirements or additional training. These providers do not increase the covered count.
 - **Set spec** means a potential provider has no planned spec recorded.
 - **On bench** means there is a potential reserve. Hover to check any conditions.
 - **Missing** means the planner found no eligible active provider. The tooltip also lists reserves with incomplete profiles.
@@ -182,13 +182,22 @@ Use the same terms in code, saved settings, menus, tooltips, and tests.
 | Term | Meaning in GRR | Examples |
 | --- | --- | --- |
 | Raid | The event or a WoW mechanic | A recurring raid, a raid-wide buff |
-| Plan | A saved lineup for an event, including all teams and the bench | Edit plan, save to history, use off-spec for this plan |
+| Plan | A saved lineup for an event, including all teams and the bench | Edit plan, Save to History, Use off-spec for this plan |
 | Team | One lineup within a plan | Team size, team count, Entire Team, All Teams |
 | Group | Five slots within a team | Group 1, move to group |
 
 Use `Plans.TeamSize(plan)` and `Plans.TeamCount(plan)` to read a layout. A plan with two teams of 20 has a total capacity of 40 in `plan.size`. A single-team plan has a team count of one and omits `plan.teamSize` in storage. Only multi-team plans expose numbered teams. Group numbers restart within each team, while slot and group indices span the plan.
 
 Define supported layouts in `Plans.teamSizeOptions` in `Model/PlanLayout.lua`. Use `Plans.MaxTeamCount(teamSize)` for limits. Add preference identifiers to `ns.optionKey` in `Data/Keys.lua` and define their labels, defaults and choices once in `Data/Options.lua`. The same key identifies the saved value and both menu controls. Use `Data/Labels.lua` for display text shared across controls. Keep one-off copy beside its control.
+
+### UI capitalization
+
+- Use title case for dialog titles, section headings, tabs, and named views. Examples include **Plan Library**, **Edit Tooltip Ranks**, **My Plans**, **Entire Team**, and **Shared Bench**. Keep short connecting words lowercase, as in **Coverage by Group**.
+- Use sentence case for actions, fields, settings, column labels, and confirmation questions. The **New plan** button opens the **New Plan** dialog. The confirmation **Delete plan?** follows the same casing as the **Delete plan** action. When a tooltip repeats a control label, match the control.
+- Preserve destination names inside actions. Use **Save to History** and **Move to Drafts** for tabs, and **Publish to guild** for a generic destination. Reuse `ns.labels.planTabs` when referring to tabs by name.
+- Keep count descriptions lowercase, as in **12 shown · 8 online**. Preserve player-entered text and names supplied by WoW exactly as displayed.
+
+For shared captions with two forms, put the action or field in `ns.labels` and its heading under the same key in `ns.labels.titles`. Write both explicitly so proper names and abbreviations keep their spelling.
 
 ## Code layout
 

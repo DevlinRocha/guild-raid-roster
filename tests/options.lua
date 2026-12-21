@@ -198,6 +198,7 @@ native.expandTooltips:SetValue(true)
 assert(not window and db.options.expandTooltips)
 GuildRaidRoster_Toggle()
 local panel = window.options
+assert(labels[panel]["New Plans"] and labels[panel]["Keyboard Shortcut"])
 assert(panel.parent == window.frame and not panel:IsShown() and not window.plan)
 assert(panel.gear.point[1] == "RIGHT" and panel.gear.point[3] == "LEFT" and panel.gear.point[4] < 0)
 panel.gear:OnClick()
@@ -277,6 +278,7 @@ scope.people[priest.id] = priest
 plan.slots[1] = { id = priest.id, useOff = true }
 plan.bench[1] = { id = guest.id }
 window:SetRoster("personal", nil, scope, { priest }, { mira = priest }, 0)
+assert(window.guildList.label:GetText() == "1 shown  ·  0 online")
 window:SelectPlan(plan.id)
 window:SetGroup(1)
 editor:Open(plan)

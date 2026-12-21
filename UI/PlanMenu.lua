@@ -109,7 +109,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     end
 
     if kind ~= Kind.working then
-        local duplicate = root:CreateButton("Duplicate to")
+        local duplicate = root:CreateButton(labels.duplicateTo)
         button(labels.planTabs[Kind.personal], function()
             local copy = Plans.Duplicate(self.database, scope, plan)
             self:OpenLibraryPlan(Kind.personal, copy)
@@ -126,11 +126,11 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
 
     if kind == Kind.personal then
         root:CreateDivider()
-        button("Save to history", function()
+        button("Save to " .. labels.planTabs[Kind.history], function()
             Plans.SaveHistory(self.database, scope, plan, time())
             self.dialogs.library:Open(Kind.history)
         end)
-        button("Move to Drafts", function()
+        button("Move to " .. labels.planTabs[Kind.drafts], function()
             activateRow()
             self:MovePersonalPlan(Kind.drafts)
         end, { permission = Permission.edit, changesPlan = true })

@@ -31,7 +31,7 @@ function W.CoverageDropdown(parent, window, layout)
             root:CreateRadio(Coverage.presets[mode], selected, selectMode, mode)
         end
         if #names > 0 then
-            root:CreateTitle("Custom views")
+            root:CreateTitle("Custom Views")
             for _, name in ipairs(names) do root:CreateRadio(name, selected, selectMode, name) end
         end
         root:CreateDivider()
@@ -118,7 +118,7 @@ local function createRankDropdown(row, panel)
     return button
 end
 
-local editorTitles = { new = "New coverage view", edit = "Edit coverage view", ranks = "Edit tooltip ranks" }
+local editorTitles = { new = "New Coverage View", edit = "Edit Coverage View", ranks = "Edit Tooltip Ranks" }
 
 function ns.CreateCoverageOptions(overlay, window)
     local width, height = 484, 446
@@ -230,7 +230,7 @@ function ns.CreateCoverageOptions(overlay, window)
     reset:SetHeight(24)
     reset:SetPoint("BOTTOMLEFT", 12, 11)
     reset:SetupMenu(function(_, root)
-        root:CreateTitle("This tab only")
+        root:CreateTitle("This Tab Only")
         root:CreateButton("Reset selections", function() editTab(Coverage.tabAction.selections) end)
         root:CreateButton("Reset ranks", function() editTab(Coverage.tabAction.ranks) end)
         root:CreateButton("Reset everything", function() editTab(Coverage.tabAction.everything) end)

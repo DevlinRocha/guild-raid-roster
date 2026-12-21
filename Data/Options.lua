@@ -36,7 +36,7 @@ ns.optionDefinitions = {
         hint = "Keep each guild’s filters between sessions. Search text stays temporary.",
     },
     {
-        section = "New plans", key = OptionKey.defaultTeamSize, default = 20, choices = teamSizes,
+        section = "New Plans", key = OptionKey.defaultTeamSize, default = 20, choices = teamSizes,
         label = "Default team size",
         hint = "Choose the number of players on each team in a new plan.",
     },

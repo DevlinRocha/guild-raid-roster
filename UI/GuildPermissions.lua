@@ -11,7 +11,7 @@ local actions = {
 function ns.CreateGuildPermissions(overlay, window)
     local panelWidth, surfaceInset, listHeight = 464, 13, 221
     local panel = ns.Dialogs.Create(overlay, panelWidth, 382, ns.labels.save)
-    panel.title:SetText("Guild plan permissions")
+    panel.title:SetText("Guild Plan Permissions")
     local hint = W.Text(panel, nil, W.colors.muted, "All guild members can view published plans.")
     hint:SetPoint("TOPLEFT", 19, -37)
     local detail = W.Text(panel, nil, W.colors.muted, "Editing or publishing also grants draft access.")

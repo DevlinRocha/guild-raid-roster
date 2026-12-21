@@ -67,7 +67,7 @@ function ns.CreatePlanDialog(overlay, window)
     function panel:Open(plan)
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         self.plan = plan
-        self.title:SetText(plan and ns.labels.editPlan or ns.labels.newPlan)
+        self.title:SetText(plan and ns.labels.titles.editPlan or ns.labels.titles.newPlan)
         self.action:SetText(plan and ns.labels.save or "Create")
         back:SetShown(not plan)
         errorText:SetText("")
@@ -101,6 +101,7 @@ function ns.CreatePlanDialog(overlay, window)
 end
 
 function ns.CreateDeleteDialog(overlay, window)
+    local tabs = ns.labels.planTabs
     local panel = Dialogs.Create(overlay, 370, 128, ns.labels.delete)
     local message = W.Text(panel, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -45)
@@ -128,18 +129,18 @@ function ns.CreateDeleteDialog(overlay, window)
                     message:SetText(("Restore %s as a new guild draft visible to ranks with draft access?"):format(plan.name))
                 end
             elseif plan.deletedFrom == Kind.history then
-                message:SetText(("Restore %s to History with its original save date?"):format(plan.name))
+                message:SetText(("Restore %s to %s with its original save date?"):format(plan.name, tabs[Kind.history]))
             else
-                message:SetText(("Restore %s to My Plans?"):format(Plans.RestoredName(self.scope, plan)))
+                message:SetText(("Restore %s to %s?"):format(Plans.RestoredName(self.scope, plan), tabs[Kind.personal]))
             end
         elseif self.kind == Kind.deleted then
             self.title:SetText("Delete permanently?")
-            message:SetText(("Permanently remove %s from Recently Deleted? This cannot be undone."):format(plan.name))
+            message:SetText(("Permanently remove %s from %s? This cannot be undone."):format(plan.name, tabs[Kind.deleted]))
         elseif operation == ns.planOperation.unpublish then
             self.action:SetText(ns.labels.unpublish)
             self:SetHeight(148)
             self.title:SetText("Unpublish guild plan?")
-            message:SetText(("Move %s out of Published and into Drafts?"):format(plan.name))
+            message:SetText(("Move %s out of %s and into %s?"):format(plan.name, tabs[Kind.published], tabs[Kind.drafts]))
         elseif self.kind == Kind.published then
             self.title:SetText("Delete published guild plan?")
             message:SetText(("Delete the published version of %s for the guild?"):format(plan.name))
@@ -154,7 +155,7 @@ function ns.CreateDeleteDialog(overlay, window)
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))
         end
         if self.kind ~= Kind.deleted and operation ~= ns.planOperation.unpublish then
-            message:SetText(message:GetText() .. ("\nYou can recover it for %d days in Recently Deleted."):format(Plans.deletedDays))
+            message:SetText(message:GetText() .. ("\nYou can recover it for %d days in %s."):format(Plans.deletedDays, tabs[Kind.deleted]))
         end
         overlay:ShowPanel(self)
     end

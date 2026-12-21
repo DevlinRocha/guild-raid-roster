@@ -43,6 +43,8 @@ local function addGuest(window)
     if window:CanEditPlan() then window.dialogs.player:Open() end
 end
 
+local duplicatePath = ("Options > %s > %s"):format(labels.duplicateTo, labels.planTabs[Kind.personal])
+local editDraft = "Edit draft"
 local planModes = {
     personal = {
         state = "Editable", action = labels.addGuest, run = addGuest,
@@ -58,19 +60,20 @@ local planModes = {
     },
     published = {
         state = labels.readOnly, action = labels.editPlan, run = editRevision,
-        hint = "Click Edit plan to start a revision. The published lineup stays unchanged until you publish again.",
+        hint = ("Click %s to start a revision. The published lineup stays unchanged until you publish again."):format(labels.editPlan),
     },
     draft = {
-        state = labels.readOnly, action = "Edit draft", run = editRevision,
-        hint = "Click Edit draft to work on the saved draft. Changes stay private until you save or publish.",
+        state = labels.readOnly, action = editDraft, run = editRevision,
+        hint = ("Click %s to work on the saved draft. Changes stay private until you save or publish."):format(editDraft),
     },
     viewer = {
         state = labels.readOnly, action = labels.backToPlan, run = Window.BackToPlan,
-        hint = 'Editing requires the "Edit drafts" permission. For a personal copy, choose Options > Duplicate to > My Plans.',
+        hint = ('Editing requires the "%s" permission. For a personal copy, choose %s.'):format(
+            labels.permissions[Permission.edit], duplicatePath),
     },
     history = {
         state = labels.readOnly, action = labels.backToPlan, run = Window.BackToPlan,
-        hint = "History is read-only. For an editable copy, choose Options > Duplicate to > My Plans.",
+        hint = ("%s is read-only. For an editable copy, choose %s."):format(labels.planTabs[Kind.history], duplicatePath),
     },
     deleted = {
         state = labels.readOnly, action = labels.backToPlan, run = Window.BackToPlan,

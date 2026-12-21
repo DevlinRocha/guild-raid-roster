@@ -132,12 +132,12 @@ function W.ShowCoverageReport(row, window)
     local tip = W.CoverageTooltip(row, effect, settings and settings.ranks, #details > 0)
     if #details > 0 then
         tip:AddLine(" ")
-        tip:AddLine("What to verify", unpack(statusColors[Status.check]))
+        tip:AddLine("What to Verify", unpack(statusColors[Status.check]))
         for _, line in ipairs(details) do W.AddWrappedLine(tip, line) end
     end
     if report.units and #report.units > 1 then
         tip:AddLine(" ")
-        tip:AddLine(effect.party and "Coverage by group" or "Providers by team", unpack(W.colors.tooltipAccent))
+        tip:AddLine(effect.party and "Coverage by Group" or "Providers by Team", unpack(W.colors.tooltipAccent))
         for _, unit in ipairs(report.units) do
             local label = effect.party and W.FullGroupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
             local color = W.ReachColor(unit.status)
@@ -147,12 +147,12 @@ function W.ShowCoverageReport(row, window)
         W.AddWrappedLine(tip, "Includes providers in other groups on this team.", W.colors.tooltipAccent)
     end
     if #report.providers > 0 then
-        addProviderLines(tip, "Active group providers", report.providers, row.plan)
+        addProviderLines(tip, "Active Group Providers", report.providers, row.plan)
     else
         W.AddWrappedLine(tip, "No eligible provider in the active groups.", W.colors.tooltipNote)
     end
     if #report.benchProviders > 0 then
-        addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
+        addProviderLines(tip, "Bench Candidates", report.benchProviders, row.plan)
     end
     if report.assumed > 0 then
         tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)

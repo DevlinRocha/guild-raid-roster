@@ -107,7 +107,7 @@ local function createPreferences(panel, options)
     function panel:Refresh()
         for _, refresh in ipairs(refreshers) do refresh() end
     end
-    return heading(panel, "Keyboard shortcut", top + 8)
+    return heading(panel, "Keyboard Shortcut", top + 8)
 end
 
 local function createShortcut(panel, top)
@@ -249,7 +249,7 @@ function ns.CreateOptions(window, close, pageWidth)
     createDefaults(panel, updateShortcut)
     W.TooltipOn(gear, function(owner)
         if not window.drag then
-            local text = panel:IsShown() and "Back to roster" or ns.labels.title .. " settings"
+            local text = panel:IsShown() and "Back to roster" or ns.labels.title .. " Settings"
             W.ShowTooltip(W.Tooltip(owner, text), frame)
         end
     end)

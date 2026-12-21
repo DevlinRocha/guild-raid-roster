@@ -256,8 +256,8 @@ function ns.CreatePlayerDialog(overlay, window)
     classButton:SetPoint("TOPLEFT", classX, -49)
     local guestFields = { guestLabel, classLabel, input, classButton }
 
-    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.mainSpec, layout)
-    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.offSpec, layout)
+    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.titles.mainSpec, layout)
+    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.titles.offSpec, layout)
     off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
 
     function panel:RefreshSelections()
@@ -286,8 +286,8 @@ function ns.CreatePlayerDialog(overlay, window)
         self.isGuest = not player or player.guest == true
         self.draft = { class = player and player.class }
         if player then Plans.CopySpecs(self.draft, player) end
-        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or "Add a guest")
-        self.action:SetText(player and ns.labels.save or "Add guest")
+        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or ns.labels.titles.addGuest)
+        self.action:SetText(player and ns.labels.save or ns.labels.addGuest)
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
         levelLabel:SetShown(self.isGuest)
         level:SetShown(self.isGuest)

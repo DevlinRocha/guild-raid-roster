@@ -110,7 +110,7 @@ a.updatedAt = nil -- Existing plans have no recorded edit time.
 local window = ns.CreateWindow(database)
 window.scope = scope
 local library = window.dialogs.library
-assert(library.title:GetText() == "Plan library")
+assert(library.title:GetText() == "Plan Library")
 local function expect(...)
     library:Open("plans")
     assert(#rows == select("#", ...), "Unexpected plan count")
@@ -131,7 +131,7 @@ expect(c, b, a)
 window:OpenLibraryPlan("plans", a)
 assert(window.plan == a and scope.active == a.id)
 window.dialogs.plan:Open(a)
-assert(window.dialogs.plan.title:GetText() == "Edit plan")
+assert(window.dialogs.plan.title:GetText() == "Edit Plan")
 assert(not window.dialogs.plan.buttons.Back:IsShown())
 window.dialogs.plan:Submit()
 Plans.RenameGroup(scope, a, 1, " ")
@@ -270,7 +270,7 @@ library:Open("drafts")
 searchFor("raid", draft.plan)
 local overlay, planDialog = window.dialogs.overlay, window.dialogs.plan
 local planCount, active = #scope.order, window.plan
-library.buttons["New Plan"].click()
+library.buttons["New plan"].click()
 assert(planDialog.title:GetText() == "New Plan")
 assert(overlay.active == planDialog and planDialog.buttons.Back:IsShown())
 planDialog.input:SetText("Unsaved plan")
@@ -586,7 +586,7 @@ do
     assert(window.focusGroup == 8 and window.team == 4 and plan.groupNames[8] == "Melee")
     local menu, actions = widget(), {}
     function menu:CreateButton(label, action)
-        actions[label] = action
+        actions[label] = action or self
         return self
     end
     menu.CreateRedHighlightButton = menu.CreateButton
@@ -597,7 +597,9 @@ do
     window:OpenGroupMenu(owner, 8)
     assert(actions["Rename group"])
     window:PopulatePlanMenu(menu, plan, "plans", "options")
-    assert(actions["Delete plan"])
+    assert(actions["Edit plan"] and actions["Delete plan"] and actions["Copy as text"])
+    assert(actions["Save to History"] and actions["Move to Drafts"] and actions["Publish to guild"])
+    assert(actions["Duplicate to"] and actions["My Plans"] and actions["Drafts"])
     assert(actions["Lock plan"])()
     assert(plan.locked and not window:CanEditPlan())
     window:SelectPlan(a.id)

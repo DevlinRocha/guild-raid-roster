@@ -2,11 +2,21 @@
 local ui = dofile("tests/support/ui.lua")
 local ns = dofile("tests/support/load_addon.lua")
 local W, Plans = ns.Widgets, ns.Plans
+for key, title in pairs(ns.labels.titles) do
+    local label = ns.labels[key]
+    assert(label and label:lower() == title:lower(), "Mismatched heading and control for " .. key)
+end
 time, date = os.time, os.date
 function IsInGuild() return false end
 function GetTime() return 1 end
 
 local panes = ui.trackPanes(W)
+local benchTitle, createText = nil, W.Text
+function W.Text(parent, font, color, text)
+    local label = createText(parent, font, color, text)
+    if font == W.fonts.heading and text == ns.labels.bench then benchTitle = label end
+    return label
+end
 local insets, createInset = {}, W.Inset
 function W.Inset(...)
     local inset = createInset(...)
@@ -17,9 +27,10 @@ end
 local db = assert(ns.Database.Initialize())
 local scope = ns.Database.GetScope(db, "personal")
 local window = ns.CreateWindow(db)
+W.Text = createText
 window.frame:Show()
 window:SetRoster("personal", nil, scope, {}, {}, 0)
-assert(window.selector:GetText() == "Plan library")
+assert(window.selector:GetText() == "Plan Library")
 -- The board creates numbered team headers on demand and reuses them across plans.
 local boardButtons, createFrame = {}, CreateFrame
 function CreateFrame(kind, name, parent, ...)
@@ -59,6 +70,7 @@ for _, option in ipairs(Plans.teamSizeOptions) do
         plan.slots[plan.size] = { id = player.id }
         window:SelectPlan(plan.id)
         assert(window.team == (count > 1 and 1 or nil))
+        assert(benchTitle:GetText() == (count > 1 and "Shared Bench" or "Bench"))
         local headers = 0
         for _, button in ipairs(boardButtons) do
             if button.teamDropZone and button:IsShown() then headers = headers + 1 end
@@ -136,8 +148,17 @@ assert(plan.size == 40 and not plan.teamSize and not window.team)
 assert(plan.slots[21].useOff)
 assert(Plans.TeamCount(plan) == 1 and panes.Composition.caption == "Entire Team")
 
-dialogs.player:Open()
+-- Buttons describe actions. The dialogs they open have titles.
+assert(window.planAction:GetText() == "Add guest")
+window.planAction:OnClick()
 assert(dialogs.overlay.active == dialogs.player)
+assert(dialogs.player.title:GetText() == "Add Guest" and dialogs.player.action:GetText() == "Add guest")
+assert(dialogs.permissions.title:GetText() == "Guild Plan Permissions")
+assert(dialogs.copyArmory.title:GetText() == "Copy Armory Link")
+assert(dialogs.copyName.title:GetText() == "Copy Character Name")
+assert(dialogs.export.title:GetText() == "Copy Roster")
+dialogs.delete:Open(window.plan)
+assert(dialogs.delete.title:GetText() == "Delete plan?")
 dialogs.plan:Open(window.plan)
 assert(dialogs.overlay.active == dialogs.plan)
 dialogs.library:Open("plans")

@@ -37,7 +37,7 @@ function ns.CreatePlanLibrary(overlay, window)
     create:SetPoint("RIGHT", done, "LEFT", -7, 0)
     W.TooltipOn(create, function(owner)
         local tip = W.Tooltip(owner, ns.labels.newPlan)
-        tip:AddLine("New plans save automatically in My Plans.", unpack(W.colors.tooltipText))
+        tip:AddLine(("New plans save automatically in %s."):format(labels[Kind.personal]), unpack(W.colors.tooltipText))
         tip:AddLine("Use Options to share a plan with your guild.", unpack(W.colors.tooltipText))
         W.ShowTooltip(tip, panel)
     end)
@@ -84,7 +84,7 @@ function ns.CreatePlanLibrary(overlay, window)
                 tip:AddLine((dateLabels[view] or "Last updated") .. " " .. timestamp, unpack(W.colors.tooltipText))
             end
             if self.lock:IsShown() then
-                W.AddWrappedLine(tip, "Locked. Right-click and choose Unlock plan to make changes.")
+                W.AddWrappedLine(tip, ("Locked. Right-click and choose %s to make changes."):format(ns.labels.unlock))
             elseif Plans.IsGuildKind(view) then
                 W.AddWrappedLine(tip, "Opens read-only. " .. window:GuildPlanMode(plan).hint)
             elseif view == Kind.deleted then
@@ -181,7 +181,7 @@ function ns.CreatePlanLibrary(overlay, window)
         elseif view == Kind.deleted then
             empty:SetText("No recently deleted plans.")
         elseif view == Kind.history then
-            empty:SetText("Save a plan to history from its Options menu.")
+            empty:SetText(("Save a plan to %s from its Options menu."):format(labels[Kind.history]))
         elseif view == Kind.drafts then
             empty:SetText("No guild drafts yet.")
         elseif view == Kind.published then

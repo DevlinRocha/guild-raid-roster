@@ -124,8 +124,10 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)
     tip:AddLine(" ")
-    tip:AddDoubleLine(choice == ns.specChoice.main and "Main spec (planned)" or ns.labels.mainSpec, ns.SpecText(person, ns.specChoice.main))
-    tip:AddDoubleLine(choice == ns.specChoice.off and "Off-spec (planned)" or ns.labels.offSpec, ns.SpecText(person, ns.specChoice.off))
+    local main = ns.labels.mainSpec .. (choice == ns.specChoice.main and " (planned)" or "")
+    local off = ns.labels.offSpec .. (choice == ns.specChoice.off and " (planned)" or "")
+    tip:AddDoubleLine(main, ns.SpecText(person, ns.specChoice.main))
+    tip:AddDoubleLine(off, ns.SpecText(person, ns.specChoice.off))
     W.AddWrappedLine(tip, instruction or "Click for options", W.colors.tooltipNote)
     return tip
 end
