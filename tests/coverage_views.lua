@@ -513,7 +513,7 @@ do
     expectColumn(5, 1, 36)
     expectColumn(5, 2, 25)
 
-    -- With room again, restore intact groups and omit team prefixes in a single raid.
+    -- With room again, restore intact groups and omit team prefixes in a single-team plan.
     GameTooltip:SetScale(1)
     first.teamSize = nil
     window:Refresh()
@@ -649,8 +649,10 @@ local second = ns.Plans.New(db, scope, "Thursday", 20)
 window:SelectPlan(second.id)
 do
     local choices = menu(teams)
-    assert(teams.shown and teams.caption == "Entire Raid" and choices.active == "Entire Raid")
-    assert(table.concat(choices, "|") == "Entire Raid|Group 1|Group 2|Group 3|Group 4")
+    assert(teams.shown and teams.caption == "Entire Team" and choices.active == "Entire Team")
+    assert(table.concat(choices, "|") == "Entire Team|Group 1|Group 2|Group 3|Group 4")
+    teams:OnEnter()
+    assert(GameTooltip:GetText() == "Composition · Entire Team")
     ns.Plans.RenameGroup(scope, second, 4, "Casters")
     second.slots[1], second.slots[16] = { id = "front" }, { id = "back" }
     window:Refresh()
@@ -662,11 +664,11 @@ do
     teams.parent.parent:OnMouseWheel(-1)
     assert(window.focusGroup == 4)
     expectView("Recommended", 17)
-    menu(teams)["Entire Raid"]()
-    assert(not window.focusGroup and window.analysis.total == 2 and teams.caption == "Entire Raid")
+    menu(teams)["Entire Team"]()
+    assert(not window.focusGroup and window.analysis.total == 2 and teams.caption == "Entire Team")
     menu(teams)["Group 1"]()
     window:ToggleGroup(1)
-    assert(menu(teams).active == "Entire Raid")
+    assert(menu(teams).active == "Entire Team")
     second.slots = {}
     window:Refresh()
 end
@@ -922,4 +924,4 @@ print("Passed Check explanations for levels, client spell IDs, pets, shared util
 
 window:SelectPlan(nil)
 assert(not teams.shown and not available.shown and not unassigned.shown and #menu(teams) == 0)
-print("Passed single-raid and split-team group selection in Composition")
+print("Passed single-team and multi-team group selection in Composition")

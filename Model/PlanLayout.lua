@@ -20,7 +20,7 @@ function Plans.MaxRaidCount(size)
     return raidLimits[size] or 0
 end
 
--- Single raids store no team size. Both creation and resizing use this rule.
+-- Single-team plans use plan.size directly and leave plan.teamSize unset.
 function Plans.SplitTeamSize(capacity, raidSize)
     local limit = Plans.MaxRaidCount(raidSize)
     if limit < 2 then return nil end

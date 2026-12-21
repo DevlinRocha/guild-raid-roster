@@ -47,13 +47,13 @@ Set **Team size** and **Team count** when creating a plan or in **Options → Ed
 
 Group numbers restart at **Group 1** for each team. A team of 10 has Groups 1–2, a team of 20 has Groups 1–4, and a team of 40 has Groups 1–8. Custom names stay with their groups. Clearing a name restores that group’s number within its team.
 
-Use the **Composition** dropdown to choose which players to inspect. In a single-team plan, choose **Entire Raid** or a group. In a split plan, choose **All Teams**, a team, or one of the groups indented beneath that team. Groups appear in board order and use their custom names. Choosing a group focuses its five slots in both Composition and Coverage.
+Use the **Composition** dropdown to choose which players to inspect. In a single-team plan, choose **Entire Team** or a group. In a multi-team plan, choose **All Teams**, a team, or one of the groups indented beneath that team. Groups appear in board order and use their custom names. Choosing a group focuses its five slots in both Composition and Coverage.
 
 In split plans, you can also click a team header or scroll anywhere above the Coverage divider to cycle through teams. From **All Teams**, scroll down for the first team or up for the last. The Coverage tab and scroll position stay in place. Right-click an individual team name to rename the team or copy its roster.
 
 The Composition and Coverage dropdowns share a fixed 160-pixel width. A count shrinks only if it would overlap the dropdown. Hover over either dropdown or open its menu to read the full name.
 
-Click a group header on the board to focus it. Click it again to see the full team. Choosing a team, **All Teams**, or **Entire Raid** also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across All Teams.
+Click a group header on the board to focus it. Click it again to see the entire team. Choosing **Entire Team**, **All Teams**, or an individual team also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across all teams.
 
 For a focused group in a split plan, the dropdown shows both names when they fit, as in **Team 2 · Group 1**. When only one name is custom, the dropdown shortens the default label first. Long custom names can appear as **Midnight Raiders… · G1** or **T2 · Shadow Casters…**. If both names are custom, the dropdown keeps the full group name first, then tries the full team name with a group number, as in **Dusk Vanguard · G1**. If neither fits, it shortens the team to **T2** and shows as much of the group name as fits. Default labels can shorten to **T2 · G1**. Group numbers always refer to the selected team.
 

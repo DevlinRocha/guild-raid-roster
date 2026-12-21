@@ -70,7 +70,7 @@ end
 local function createCompositionSelector(parent, window, layout)
     local Plans = ns.Plans
     local function allLabel(plan)
-        return Plans.TeamCount(plan) > 1 and "All Teams" or "Entire Raid"
+        return Plans.TeamCount(plan) > 1 and "All Teams" or "Entire Team"
     end
     local function selection(forTooltip)
         local plan, team, group = window.plan, window.team, window.focusGroup
@@ -83,7 +83,7 @@ local function createCompositionSelector(parent, window, layout)
     end
     local button = W.PaneDropdown(parent, window, "Composition", layout, selection, function(tip)
         if Plans.TeamCount(window.plan) < 2 then
-            W.AddWrappedLine(tip, "Click to choose the entire raid or a group.")
+            W.AddWrappedLine(tip, "Click to choose the entire team or a group.")
             return
         end
         W.AddWrappedLine(tip, "Click to choose a team or group. Scroll in Composition to cycle through teams.")

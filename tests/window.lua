@@ -49,6 +49,7 @@ for _, option in ipairs(Plans.raidOptions) do
         assert(last.rows[ns.groupSize].name:GetText() == player.name)
 
         local menu, row, id = groupChoices(), 1, 0
+        assert(menu.labels[1] == (count > 1 and "All Teams" or "Entire Team"))
         for team = 1, count do
             if count > 1 then row = row + 1 end
             local prefix = count > 1 and "Team " .. team .. " · " or ""
@@ -65,6 +66,8 @@ for _, option in ipairs(Plans.raidOptions) do
             end
         end
         assert(#menu.actions == row and window.analysis.roles.HEALER == 1)
+        menu.actions[1]()
+        assert(not window.focusGroup and not window.team and panes.Composition.caption == menu.labels[1])
         assert(Plans.ValidateSnapshot(Plans.Snapshot(scope, plan)))
         layouts = layouts + 1
     end

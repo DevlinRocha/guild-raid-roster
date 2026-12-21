@@ -67,7 +67,7 @@ hunter.offSpec = "marksmanship"
 assert(ns.CoverageCandidate(trueshot, hunter) == "Assumed")
 assert(not ns.CoverageEstimate(trueshot, hunter, "main"))
 
--- Exercise every displayed class and spec in one raid.
+-- Exercise every displayed class and spec on one 40-player team.
 local scope = { people = {} }
 local plan = { size = 40, slots = {}, bench = {} }
 local index = 0
