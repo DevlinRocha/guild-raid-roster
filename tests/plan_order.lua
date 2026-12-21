@@ -32,6 +32,9 @@ local ns = {
     CreateBoard = widget, CreateSummary = widget, CreateGuildList = widget,
     CreateGuildPermissions = widget, CreateCoverageOptions = widget,
 }
+assert(loadfile("Data/Keys.lua"))("GuildRaidRoster", ns)
+assert(loadfile("Data/Labels.lua"))("GuildRaidRoster", ns)
+assert(loadfile("UI/Style.lua"))("GuildRaidRoster", ns)
 assert(loadfile("UI/Widgets.lua"))("GuildRaidRoster", ns)
 local W = ns.Widgets
 W.Text, W.Dropdown, W.LockButton = widget, widget, widget
@@ -511,3 +514,32 @@ do
     assert(Plans.FirstOpen(plan, 5) == 21)
 end
 print("Passed per-team group numbering, rename dialog, snapshots and roster exports")
+
+-- The editor, snapshots and roster must agree on every offered layout.
+do
+    local db = Plans.Initialize()
+    local roster = Plans.GetScope(db, "personal")
+    for _, option in ipairs(Plans.raidOptions) do
+        for count = 1, option.maxCount do
+            local size, teamSize = count * option.size, count > 1 and option.size or nil
+            local name = count .. " x " .. option.size
+            assert(not Plans.Validate(roster, name, size, nil, teamSize))
+            local plan = Plans.New(db, roster, name, size, teamSize)
+            local snapshot = assert(Plans.ValidateSnapshot(Plans.Snapshot(roster, plan)))
+            assert(snapshot.size == size and snapshot.teamSize == teamSize)
+            assert(Plans.GroupCount(plan) * ns.groupSize == size)
+            for slot = 1, size do
+                local group = Plans.GroupForSlot(slot)
+                local seat = (slot - 1) % ns.groupSize + 1
+                assert(Plans.SlotForGroup(group, seat) == slot)
+                assert(Plans.TeamForGroup(plan, group) == (teamSize and math.ceil(slot / teamSize) or nil))
+                assert(Plans.DisplayGroupNumber(plan, group) == math.ceil(((slot - 1) % option.size + 1) / ns.groupSize))
+            end
+            local tooLarge = (option.maxCount + 1) * option.size
+            assert(Plans.Validate(roster, "Invalid", tooLarge, nil, option.size))
+            snapshot.size, snapshot.teamSize = tooLarge, option.size
+            assert(not Plans.ValidateSnapshot(snapshot))
+        end
+    end
+end
+print("Passed raid layout validation and seat mapping for every raid size")

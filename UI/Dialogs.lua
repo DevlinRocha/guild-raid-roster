@@ -1,8 +1,9 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
+local Kind, Location = ns.planKind, ns.planLocation
 
 local function fieldLabel(parent, text, x, y)
-    local label = W.Text(parent, "GameFontNormalSmall", W.colors.muted, text)
+    local label = W.Text(parent, W.fonts.smallHeading, W.colors.muted, text)
     label:SetPoint("TOPLEFT", x, -y)
     return label
 end
@@ -42,7 +43,7 @@ local function createPlanDialog(overlay, window)
     local width, height, inset = 368, 210, 18
     local sizeTop, countTop, messageTop = 88, 114, 143
     local choiceLeft, choiceHeight = 86, 22
-    local panel = createDialog(overlay, width, height, "Save")
+    local panel = createDialog(overlay, width, height, ns.labels.save)
     local back = W.Button(panel, 80, 24, "Back", function() overlay:ReturnToLibrary() end)
     back:SetPoint("BOTTOMLEFT", 12, 11)
 
@@ -50,9 +51,9 @@ local function createPlanDialog(overlay, window)
     local input = nameInput(panel, overlay, width - 2 * inset, Plans.maxNameLength)
     input:SetPoint("TOPLEFT", inset, -55)
 
-    local sizeLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid size")
+    local sizeLabel = W.Text(panel, W.fonts.smallHeading, W.colors.muted, "Raid size")
     sizeLabel:SetPoint("LEFT", panel, "TOPLEFT", inset, -(sizeTop + choiceHeight / 2))
-    local countLabel = W.Text(panel, "GameFontNormalSmall", W.colors.muted, "Raid count")
+    local countLabel = W.Text(panel, W.fonts.smallHeading, W.colors.muted, "Raid count")
     countLabel:SetPoint("LEFT", panel, "TOPLEFT", inset, -(countTop + choiceHeight / 2))
 
     local total = W.Text(panel, nil, W.colors.muted)
@@ -103,7 +104,7 @@ local function createPlanDialog(overlay, window)
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         self.plan = plan
         self.title:SetText(plan and "Edit raid plan" or "New raid plan")
-        self.action:SetText(plan and "Save" or "Create")
+        self.action:SetText(plan and ns.labels.save or "Create")
         back:SetShown(not plan)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
@@ -135,7 +136,6 @@ local function createPlanDialog(overlay, window)
     return panel
 end
 
-local iconPath = "Interface\\Icons\\"
 local noChoiceIcon = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 local roleArt = {
     TANK = { atlas = "groupfinder-icon-role-large-tank", icon = "INV_Shield_05" },
@@ -150,14 +150,13 @@ local function setRoleIcon(texture, role)
     if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
         texture:SetAtlas(atlas)
     else
-        texture:SetTexture(art and iconPath .. art.icon or noChoiceIcon)
+        texture:SetTexture(art and ns.iconPath .. art.icon or noChoiceIcon)
         texture:SetTexCoord(0, 1, 0, 1)
     end
 end
 
 local choiceColumns, choiceHeight, choiceGap = 2, 28, 4
 local choicePadding, choiceIconSize, choiceIconGap = 8, 18, 6
-local noSpecLabel = "No spec"
 
 local function autoRoleLabel(role)
     return role and "Auto · " .. ns.roles[role].name or "Auto"
@@ -172,16 +171,15 @@ local function specEditorLayout(parent)
         widest = math.max(widest, label:GetUnboundedStringWidth())
     end
 
-    measure(noSpecLabel)
+    measure(ns.labels.noSpec)
     for _, class in pairs(ns.classes) do
         specCount = math.max(specCount, #class.specs)
         for _, spec in ipairs(class.specs) do measure(spec[2]) end
     end
 
-    local roles = { false, "UNKNOWN" }
+    local roles = { false, ns.unassignedRole, unpack(ns.assignedRoles) }
     measure(autoRoleLabel())
     for _, role in ipairs(ns.roleOrder) do
-        if role ~= "UNKNOWN" then roles[#roles + 1] = role end
         measure(ns.roles[role].name)
         measure(autoRoleLabel(role))
     end
@@ -221,7 +219,7 @@ local function createIconChoice(parent, width, label, onClick)
 end
 
 local talentOptions = {
-    { label = "Assumed", hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
+    { label = ns.coverageStatus.assumed, hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
     { label = "Taken", value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
     { label = "Not taken", value = false, hint = "Exclude this talent when the player uses this spec." },
 }
@@ -248,7 +246,7 @@ local function createTalentRow(panel, card, key, layout, index)
     end
     local function showOption(button)
         local tip = W.Tooltip(button, row.effect.name .. " · " .. button.option.label)
-        tip:AddLine(button.option.hint, 0.92, 0.87, 0.76, true)
+        W.AddWrappedLine(tip, button.option.hint)
         W.ShowTooltip(tip, panel)
     end
     local buttonWidth = width / #talentOptions
@@ -274,7 +272,7 @@ end
 local function createSpecSection(panel, key, title, layout)
     local card = W.Inset(panel)
     card:SetSize(layout.width, layout.height)
-    local titleLabel = W.Text(card, "GameFontNormal", W.colors.gold, title)
+    local titleLabel = W.Text(card, W.fonts.heading, W.colors.gold, title)
     titleLabel:SetPoint("TOPLEFT", choicePadding, -9)
     fieldLabel(card, "Role", choicePadding, layout.roleLabelTop)
     local talentLabel = fieldLabel(card, "Coverage Talents", choicePadding, layout.height + 3)
@@ -295,7 +293,7 @@ local function createSpecSection(panel, key, title, layout)
         placeChoice(button, index, layout.specTop, layout.choiceWidth)
         section.specs[index] = button
     end
-    local none = createIconChoice(card, layout.choiceWidth, noSpecLabel, selectSpec)
+    local none = createIconChoice(card, layout.choiceWidth, ns.labels.noSpec, selectSpec)
     none.icon:SetTexture(noChoiceIcon)
 
     for index, role in ipairs(layout.roles) do
@@ -315,7 +313,7 @@ local function createSpecSection(panel, key, title, layout)
                 button.value = spec[1]
                 button:SetText(spec[2])
                 button.icon:SetTexture(icons[spec[1]])
-                button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                button.icon:SetTexCoord(unpack(W.specCrop))
             end
         end
         placeChoice(none, (class and #class.specs or 0) + 1, layout.specTop, layout.choiceWidth)
@@ -357,10 +355,10 @@ local function createPlayerDialog(overlay, window)
     local classX = inset + layout.width + gap
     local width = 2 * (inset + layout.width) + gap
     local editHeight = top + layout.height + footer
-    local panel = createDialog(overlay, width, editHeight, "Save")
+    local panel = createDialog(overlay, width, editHeight, ns.labels.save)
     local levelWidth = 48
     local nameX = inset + levelWidth + gap
-    local levelLabel = fieldLabel(panel, "Level", inset, 34)
+    local levelLabel = fieldLabel(panel, ns.labels.level, inset, 34)
     local level = nameInput(panel, overlay, levelWidth - 5, 3)
     level:SetPoint("TOPLEFT", inset + 5, -49)
     level:SetNumeric(true)
@@ -368,7 +366,7 @@ local function createPlayerDialog(overlay, window)
     local levelHint = fieldLabel(panel, ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel), nameX, 54)
     local guestLabel = fieldLabel(panel, "Guest name", nameX, 34)
     local classLabel = fieldLabel(panel, "Class", classX, 34)
-    local input = nameInput(panel, overlay, layout.width - levelWidth - gap - 5, 48)
+    local input = nameInput(panel, overlay, layout.width - levelWidth - gap - 5, Plans.maxPlayerNameLength)
     input:SetPoint("TOPLEFT", nameX + 5, -49)
     input:SetScript("OnTabPressed", function() level:SetFocus() end)
     level:SetScript("OnTabPressed", function()
@@ -392,8 +390,8 @@ local function createPlayerDialog(overlay, window)
     classButton:SetPoint("TOPLEFT", classX, -49)
     local guestFields = { guestLabel, classLabel, input, classButton }
 
-    local main = createSpecSection(panel, "main", "Main spec", layout)
-    local off = createSpecSection(panel, "off", "Off-spec", layout)
+    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.mainSpec, layout)
+    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.offSpec, layout)
     off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
 
     function panel:RefreshSelections()
@@ -423,7 +421,7 @@ local function createPlayerDialog(overlay, window)
         self.draft = { class = player and player.class }
         if player then Plans.CopySpecs(self.draft, player) end
         self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or "Add a guest")
-        self.action:SetText(player and "Save" or "Add guest")
+        self.action:SetText(player and ns.labels.save or "Add guest")
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
         levelLabel:SetShown(self.isGuest)
         level:SetShown(self.isGuest)
@@ -470,7 +468,7 @@ local function createPlayerDialog(overlay, window)
         if self.player then
             window:Refresh()
         else
-            window:Move(person.id, "bench")
+            window:Move(person.id, Location.bench)
         end
     end
 
@@ -478,9 +476,9 @@ local function createPlayerDialog(overlay, window)
 end
 
 local function createAssignmentNameDialog(overlay, window, kind, getName, rename, defaultLabel)
-    local panel = createDialog(overlay, 364, 145, "Save")
+    local panel = createDialog(overlay, 364, 145, ns.labels.save)
     fieldLabel(panel, kind .. " name", 18, 39)
-    local input = nameInput(panel, overlay, 328, 32)
+    local input = nameInput(panel, overlay, 328, Plans.maxAssignmentNameLength)
     input:SetPoint("TOPLEFT", 18, -54)
     local hint = fieldLabel(panel, nil, 18, 86)
 
@@ -506,24 +504,24 @@ local function createAssignmentNameDialog(overlay, window, kind, getName, rename
 end
 
 local function createDeleteDialog(overlay, window)
-    local panel = createDialog(overlay, 370, 128, "Delete")
-    local message = W.Text(panel, "GameFontHighlight", W.colors.cream)
+    local panel = createDialog(overlay, 370, 128, ns.labels.delete)
+    local message = W.Text(panel, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -45)
     message:SetPoint("TOPRIGHT", -18, -45)
     message:SetWordWrap(true)
 
     function panel:Open(plan, kind, fromLibrary, operation)
         self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
-        self.kind = kind or (plan.savedAt and "history" or "plans")
+        self.kind = kind or (plan.savedAt and Kind.history or Kind.personal)
         self.operation, self.restoreBase = operation, nil
         self:SetHeight(166)
-        self.action:SetText("Delete")
-        if operation == "restore" then
+        self.action:SetText(ns.labels.delete)
+        if operation == ns.planOperation.restore then
             self.title:SetText("Restore raid plan?")
             self.action:SetText("Restore")
-            if plan.deletedFrom == "published" then
+            if plan.deletedFrom == Kind.published then
                 message:SetText(("Restore %s as a new published plan visible to the entire guild?"):format(plan.name))
-            elseif plan.deletedFrom == "drafts" then
+            elseif plan.deletedFrom == Kind.drafts then
                 if not (window.draftWork and window.draftWork[plan.id]) then
                     self.restoreBase = ns.GuildPlans.DeletedDraftBase(plan)
                 end
@@ -532,33 +530,33 @@ local function createDeleteDialog(overlay, window)
                 else
                     message:SetText(("Restore %s as a new guild draft visible to ranks with draft access?"):format(plan.name))
                 end
-            elseif plan.deletedFrom == "history" then
+            elseif plan.deletedFrom == Kind.history then
                 message:SetText(("Restore %s to History with its original save date?"):format(plan.name))
             else
                 message:SetText(("Restore %s to My Plans?"):format(Plans.RestoredName(self.scope, plan)))
             end
-        elseif self.kind == "deleted" then
+        elseif self.kind == Kind.deleted then
             self.title:SetText("Delete permanently?")
             message:SetText(("Permanently remove %s from Recently Deleted? This cannot be undone."):format(plan.name))
-        elseif operation == "unpublish" then
-            self.action:SetText("Unpublish")
+        elseif operation == ns.planOperation.unpublish then
+            self.action:SetText(ns.labels.unpublish)
             self:SetHeight(148)
             self.title:SetText("Unpublish guild plan?")
             message:SetText(("Move %s out of Published and into Drafts?"):format(plan.name))
-        elseif self.kind == "published" then
+        elseif self.kind == Kind.published then
             self.title:SetText("Delete published guild plan?")
             message:SetText(("Delete the published version of %s for the guild?"):format(plan.name))
-        elseif self.kind == "drafts" then
+        elseif self.kind == Kind.drafts then
             self.title:SetText("Delete guild draft?")
             message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
-        elseif self.kind == "history" then
+        elseif self.kind == Kind.history then
             self.title:SetText("Delete history entry?")
             message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
         else
             self.title:SetText("Delete raid plan?")
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))
         end
-        if self.kind ~= "deleted" and operation ~= "unpublish" then
+        if self.kind ~= Kind.deleted and operation ~= ns.planOperation.unpublish then
             message:SetText(message:GetText() .. ("\nYou can recover it for %d days in Recently Deleted."):format(Plans.deletedDays))
         end
         overlay:ShowPanel(self)
@@ -575,14 +573,14 @@ local function createDeleteDialog(overlay, window)
     function panel:Submit()
         local scope, plan = self.scope, self.plan
         if window.scope ~= scope then overlay:Hide() return end
-        if self.kind == "deleted" then
+        if self.kind == Kind.deleted then
             if not window:HasDeletedPlan(plan) then
                 W.ShowError("This deleted plan is no longer available.")
                 window:Refresh()
-            elseif self.operation == "restore" then
+            elseif self.operation == ns.planOperation.restore then
                 local kind = plan.deletedFrom
                 local restored, problem
-                if kind == "drafts" or kind == "published" then
+                if Plans.IsGuildKind(kind) then
                     restored, problem = ns.GuildPlans.RestoreDeleted(window.database, scope, plan, self.restoreBase)
                 else
                     restored = Plans.RestoreDeleted(scope, plan)
@@ -595,23 +593,23 @@ local function createDeleteDialog(overlay, window)
             elseif Plans.ForgetDeleted(scope, plan) and window.history == plan then
                 window:SelectPlan(scope.active)
             end
-        elseif self.kind == "published" then
-            local action = self.operation == "unpublish" and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
+        elseif self.kind == Kind.published then
+            local action = self.operation == ns.planOperation.unpublish and ns.GuildPlans.Unpublish or ns.GuildPlans.DeletePublished
             local removed, problem = action(plan.id, plan)
             if not removed then
                 W.ShowError(problem)
-            elseif self.operation == "unpublish" then
+            elseif self.operation == ns.planOperation.unpublish then
                 if self.fromLibrary then
-                    window.dialogs.library:Open("drafts")
+                    window.dialogs.library:Open(Kind.drafts)
                 else
-                    window:ViewGuildPlan("drafts", plan.id)
+                    window:ViewGuildPlan(Kind.drafts, plan.id)
                 end
                 return
             end
-        elseif self.kind == "drafts" then
+        elseif self.kind == Kind.drafts then
             local deleted, problem = ns.GuildPlans.DeleteDraft(plan.id, plan)
             if not deleted then W.ShowError(problem) end
-        elseif self.kind == "history" then
+        elseif self.kind == Kind.history then
             if Plans.DeleteHistory(scope, plan) and window.history == plan then
                 window:SelectPlan(scope.active)
             end
@@ -641,7 +639,7 @@ local function createCopyDialog(overlay, title, width, multiline)
         edit:SetSize(width - 62, 212)
         edit:SetMultiLine(true)
         edit:SetAutoFocus(false)
-        edit:SetFontObject("GameFontHighlightSmall")
+        edit:SetFontObject(W.fonts.small)
         edit:SetScript("OnCursorChanged", function(_, _, y, _, height)
             local top = scroll:GetVerticalScroll()
             local bottom = top + scroll:GetHeight()
@@ -698,8 +696,8 @@ function ns.CreateDialogs(window)
         team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
         delete = createDeleteDialog(overlay, window),
         export = createCopyDialog(overlay, "Copy raid roster", 492, true),
-        copyName = createCopyDialog(overlay, "Copy character name", 332),
-        copyArmory = createCopyDialog(overlay, "Copy Armory link", 548),
+        copyName = createCopyDialog(overlay, ns.labels.copyName, 332),
+        copyArmory = createCopyDialog(overlay, ns.labels.copyArmory, 548),
         permissions = ns.CreateGuildPermissions(overlay, window, createDialog),
         library = ns.CreatePlanLibrary(overlay, window, createDialog),
         coverage = ns.CreateCoverageOptions(overlay, window, createDialog),

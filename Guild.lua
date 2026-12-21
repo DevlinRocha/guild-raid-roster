@@ -7,7 +7,7 @@ local function visible(value)
 end
 
 function Guild.Identity()
-    if not IsInGuild() then return "personal", nil, nil end
+    if not IsInGuild() then return ns.personalScope, nil, nil end
     local name = visible(GetGuildInfo("player"))
     if not name then return nil end
     local faction = visible(UnitFactionGroup("player")) or ""

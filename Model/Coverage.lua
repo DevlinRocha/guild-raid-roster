@@ -1,4 +1,5 @@
 local _, ns = ...
+local Status = ns.coverageStatus
 local Coverage = {}
 ns.Coverage = Coverage
 
@@ -88,7 +89,14 @@ function Coverage.CheckSpellIDs(check)
     print(("GRR build %s checked %d spell IDs and %d rank labels. Issues found: %d."):format(build, checked, labels, issues))
 end
 
-Coverage.presets = { recommended = "Recommended", all = "All" }
+local Preset = { recommended = "recommended", all = "all" }
+Coverage.presetOrder = { Preset.recommended, Preset.all }
+Coverage.presets = { [Preset.recommended] = "Recommended", [Preset.all] = "All" }
+
+-- A plan stores an override only for All or a custom view that still exists.
+local function planOverride(settings, mode)
+    if mode == Preset.all or settings.views[mode] then return mode end
+end
 
 -- Plan IDs are account-wide. Keep preferences outside snapshots sent to guild members.
 -- On upgrade, existing plans inherit the old global choice. On later logins this
@@ -99,7 +107,7 @@ local function collectPlanModes(settings, scopes)
         if not plan or not plan.id then return end
         local mode = settings.mode
         if saved then mode = saved[plan.id] end
-        if mode == "all" or settings.views[mode] then modes[plan.id] = mode end
+        modes[plan.id] = planOverride(settings, mode)
     end
     for _, scope in pairs(scopes) do
         for _, plan in pairs(scope.plans) do keep(plan) end
@@ -126,22 +134,21 @@ function Coverage.Initialize(settings, scopes)
         settings.custom = nil
     end
     if not Coverage.presets[settings.mode] and not settings.views[settings.mode] then
-        settings.mode = "recommended"
+        settings.mode = Preset.recommended
     end
     settings.planModes = scopes and collectPlanModes(settings, scopes) or settings.planModes or {}
     return settings
 end
 
 function Coverage.LoadPlanView(settings, plan)
-    local mode = settings.planModes[plan.id]
-    if mode ~= "all" and not settings.views[mode] then mode = "recommended" end
+    local mode = planOverride(settings, settings.planModes[plan.id]) or Preset.recommended
     if mode == settings.mode then return false end
     settings.mode = mode
     return true
 end
 
 function Coverage.RememberPlanView(settings, plan)
-    settings.planModes[plan.id] = settings.mode ~= "recommended" and settings.mode or nil
+    settings.planModes[plan.id] = planOverride(settings, settings.mode)
 end
 
 function Coverage.CopyPlanView(settings, source, target)
@@ -153,7 +160,7 @@ local function replaceView(settings, previous, replacement)
     for id, mode in pairs(settings.planModes) do
         if mode == previous then settings.planModes[id] = replacement end
     end
-    if settings.mode == previous then settings.mode = replacement or "recommended" end
+    if settings.mode == previous then settings.mode = replacement or Preset.recommended end
 end
 
 function Coverage.SaveView(settings, previous, name, selection)
@@ -177,7 +184,7 @@ function Coverage.DeleteView(settings, name)
 end
 
 function Coverage.Enabled(effect, settings)
-    if settings and settings.mode == "all" then return not effect.sources end
+    if settings and settings.mode == Preset.all then return not effect.sources end
     local selection = settings and settings.views and settings.views[settings.mode]
     if selection then return selection[effect.id] == true end
     return effect.recommended == true
@@ -194,12 +201,15 @@ function Coverage.EditSelection(settings)
     return selection
 end
 
+local TabAction = { selections = "selections", ranks = "ranks", everything = "everything", clear = "clear" }
+Coverage.tabAction = TabAction
+
 -- Apply to the entire tab, including rows hidden by search, on the dialog's working copies.
 function Coverage.ApplyTabAction(category, action, selection, ranks)
-    local resetSelections = action == "selections" or action == "everything"
-    local resetRanks = action == "ranks" or action == "everything"
+    local resetSelections = action == TabAction.selections or action == TabAction.everything
+    local resetRanks = action == TabAction.ranks or action == TabAction.everything
     for _, effect in ipairs(Coverage.choices[category]) do
-        if resetSelections or action == "clear" then
+        if resetSelections or action == TabAction.clear then
             selection[effect.id] = resetSelections and effect.recommended or nil
         end
         if resetRanks then ranks[effect.id] = nil end
@@ -229,9 +239,12 @@ function Coverage.HasClass(effect, class)
     return effect.class == class
 end
 
-local priority = { Missing = 0, ["Set spec"] = 1, Check = 2, Assumed = 3, Available = 4 }
+local priority = {
+    [Status.missing] = 0, [Status.setSpec] = 1, [Status.check] = 2,
+    [Status.assumed] = 3, [Status.available] = 4,
+}
 function Coverage.IsProvider(status)
-    return status == "Available" or status == "Assumed" or status == "Check"
+    return status == Status.available or status == Status.assumed or status == Status.check
 end
 
 local function better(first, second)
@@ -246,7 +259,7 @@ local function estimateSpell(effect, player, choice, provider)
     local taken
     if effect.spec then
         local spec = ns.Spec(player, choice)
-        if not spec then return "Set spec" end
+        if not spec then return Status.setSpec end
         if spec[1] ~= effect.spec then return end
         local choices = player[choice .. "Talents"]
         if choices then taken = choices[effect.id] end
@@ -262,10 +275,10 @@ local function estimateSpell(effect, player, choice, provider)
             provider.checkSpells[#provider.checkSpells + 1] = effect
             provider.unknownLevel = unknownLevel
         end
-        return "Check"
+        return Status.check
     end
-    if effect.spec and taken ~= true then return "Assumed" end
-    return "Available"
+    if effect.spec and taken ~= true then return Status.assumed end
+    return Status.available
 end
 
 function ns.CoverageEstimate(effect, player, choice, provider)
@@ -276,7 +289,7 @@ function ns.CoverageEstimate(effect, player, choice, provider)
         local status = estimateSpell(source, player, choice, provider)
         if status then
             best = better(best, status)
-            if provider and status ~= "Set spec" then
+            if provider and status ~= Status.setSpec then
                 provider.spells = provider.spells or {}
                 provider.spells[#provider.spells + 1] = source.name
             end
@@ -291,21 +304,21 @@ function ns.CoverageCandidate(effect, player)
         local best
         for _, source in ipairs(effect.sources) do
             best = better(best, ns.CoverageCandidate(source, player))
-            if best == "Available" then break end
+            if best == Status.available then break end
         end
         return best
     end
-    local main = estimateSpell(effect, player, "main")
-    if main == "Available" or not effect.spec then return main end
-    local best = better(main, estimateSpell(effect, player, "off"))
+    local main = estimateSpell(effect, player, ns.specChoice.main)
+    if main == Status.available or not effect.spec then return main end
+    local best = better(main, estimateSpell(effect, player, ns.specChoice.off))
     -- A blank second spec must not undo an explicit exclusion on a matching build.
-    if best == "Set spec" and (player.mainSpec == effect.spec or player.offSpec == effect.spec) then return end
+    if best == Status.setSpec and (player.mainSpec == effect.spec or player.offSpec == effect.spec) then return end
     return best
 end
 
 local function providers(effect, members)
     local list = {}
-    local status, available, assumed, conditional = "Missing", 0, 0, 0
+    local status, available, assumed, conditional = Status.missing, 0, 0, 0
     for _, member in ipairs(members) do
         local player = member.player
         local provider = Coverage.HasClass(effect, player.class) and {}
@@ -315,9 +328,9 @@ local function providers(effect, members)
             provider.estimate = estimate
             list[#list + 1] = provider
             status = better(status, estimate)
-            if estimate == "Available" then available = available + 1 end
-            if estimate == "Assumed" then assumed = assumed + 1 end
-            if estimate == "Check" then conditional = conditional + 1 end
+            if estimate == Status.available then available = available + 1 end
+            if estimate == Status.assumed then assumed = assumed + 1 end
+            if estimate == Status.check then conditional = conditional + 1 end
         end
     end
     return list, status, available, assumed, conditional
@@ -341,21 +354,21 @@ local function measureCoverage(report, view)
     local previous
     for group = view.firstGroup, view.lastGroup do
         local unit = unitFor(group)
-        local status = best[unit] or "Missing"
+        local status = best[unit] or Status.missing
         if reach then reach[group] = status end
         if unit ~= previous then
             units[#units + 1] = { number = unit, status = status }
-            if status == "Available" or status == "Assumed" then covered = covered + 1 end
-            if status == "Check" or status == "Assumed" then checks = checks + 1 end
+            if status == Status.available or status == Status.assumed then covered = covered + 1 end
+            if status == Status.check or status == Status.assumed then checks = checks + 1 end
             previous = unit
         end
     end
     report.units, report.covered, report.checks = units, covered, checks
     report.groupStatus = reach
     if covered > 0 and covered < #units then
-        report.status = "Partial"
+        report.status = Status.partial
     elseif covered == #units and checks > 0 then
-        report.status = "Assumed"
+        report.status = Status.assumed
     end
 end
 

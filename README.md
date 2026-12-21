@@ -173,7 +173,16 @@ The check works on any class. It cannot discover new IDs or confirm that a rank 
 | `Bindings.xml`, `Bindings.lua` | Native binding, initial shortcut, and AddOns options entry |
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
+| `Data/Keys.lua` | Shared identifiers for saved plans, permissions, roster selections, and coverage statuses |
+| `Data/Labels.lua` | Shared display text for controls, plan tabs, permissions, and roster exports |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
 | `Model/Plans.lua`, `Model/Composition.lua`, `Model/Coverage.lua` | Plan operations, export, composition, and provider estimates |
+| `UI/Style.lua` | Shared visual defaults for colors, fonts, list spacing, icons, and summary headers |
 | `UI/Widgets.lua`, `UI/Dialogs.lua`, `UI/CoverageOptions.lua` | Shared controls, lists, tooltips, dialogs, and coverage settings |
 | `UI/GuildList.lua`, `UI/Board.lua`, `UI/Summary.lua`, `UI/Window.lua` | Planner panels, layout, and interaction |
+
+Use the identifiers in `Data/Keys.lua` for comparisons. Changes to saved keys or guild message codes need a compatibility review. To adjust the composition and coverage dropdowns or the unassigned role indicator, edit `style.summary` in `UI/Style.lua`.
+
+## Tests
+
+Run each file in `tests/` from the add-on directory with Lua 5.1, for example `lua tests/guild_sync.lua`. Each script uses its own Lua process and stubs the WoW APIs it needs. The guild sync test loads the files in manifest order and replays messages locally.

@@ -1,34 +1,30 @@
 local _, ns = ...
-local W = {}
+local Status = ns.coverageStatus
+local style = ns.style
+local W = {
+    colors = style.colors, fonts = style.fonts, coverageColors = style.coverageColors,
+    listInset = style.listInset, scrollbarGutter = style.scrollbarGutter,
+}
 ns.Widgets = W
-
-W.listInset = 2
-W.scrollbarGutter = 13
-
-W.colors = {
-    gold = { 1, 0.82, 0 }, cream = { 0.91, 0.92, 0.94 }, muted = { 0.65, 0.69, 0.74 },
-    faint = { 0.54, 0.58, 0.64 }, green = { 0.55, 0.83, 0.55 }, red = { 0.94, 0.40, 0.37 },
-    orange = { 1, 0.55, 0.15 },
-}
-
-W.coverageColors = {
-    Available = W.colors.green, Assumed = W.colors.orange, Check = W.colors.orange, ["Set spec"] = W.colors.gold,
-    Missing = W.colors.faint, Partial = W.colors.gold, ["On bench"] = W.colors.muted,
-}
 
 -- Group and team gaps are shown in red, while an overall missing effect stays muted.
 function W.ReachColor(status)
-    return status == "Missing" and W.colors.red or W.coverageColors[status]
+    return status == Status.missing and W.colors.red or W.coverageColors[status]
 end
 
 function W.FullGroupLabel(plan, group)
     local label = ns.Plans.GroupLabel(plan, group)
-    local team = ns.Plans.TeamForSlot(plan, group * ns.groupSize)
+    local team = ns.Plans.TeamForGroup(plan, group)
     return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
 end
 
 function W.ShowError(message)
     UIErrorsFrame:AddMessage(message, 1, 0.35, 0.28)
+end
+
+function W.AddWrappedLine(tip, text, color)
+    color = color or W.colors.tooltipText
+    tip:AddLine(text, color[1], color[2], color[3], true)
 end
 
 function W.Color(label, color)
@@ -65,7 +61,7 @@ function W.Inset(parent)
 end
 
 function W.Text(parent, font, color, text)
-    local label = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+    local label = parent:CreateFontString(nil, "OVERLAY", font or W.fonts.small)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
     W.Color(label, color or W.colors.cream)
@@ -75,7 +71,7 @@ end
 
 function W.Line(parent, x, y, width)
     local line = parent:CreateTexture(nil, "BORDER")
-    line:SetColorTexture(0.59, 0.62, 0.66, 0.23)
+    line:SetColorTexture(unpack(W.colors.divider))
     line:SetPoint("TOPLEFT", x, -y)
     line:SetSize(width, 1)
     return line
@@ -107,19 +103,15 @@ end
 function W.ToggleButton(parent, width, height, label, onClick)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(width, height)
-    local background = W.Fill(button, "BACKGROUND", 0.20, 0.23, 0.28, 0.62)
-    local text = W.Text(button, "GameFontHighlightSmall", W.colors.cream, label)
+    local background = W.Fill(button, "BACKGROUND", unpack(W.colors.toggle))
+    local text = W.Text(button, W.fonts.small, W.colors.cream, label)
     text:SetPoint("CENTER")
     button:SetFontString(text)
     W.Highlight(button)
     button:SetScript("OnClick", onClick)
 
     function button:SetSelected(selected)
-        if selected then
-            background:SetColorTexture(0.35, 0.27, 0.12, 0.86)
-        else
-            background:SetColorTexture(0.20, 0.23, 0.28, 0.62)
-        end
+        background:SetColorTexture(unpack(selected and W.colors.selectedToggle or W.colors.toggle))
         W.Color(text, selected and W.colors.gold or W.colors.cream)
     end
     return button
@@ -141,13 +133,14 @@ function W.TabButton(parent, width, height, caption, onClick)
     underline:SetPoint("BOTTOMRIGHT", -7, 0)
     underline:SetHeight(2)
 
-    local label = W.Text(tab, "GameFontHighlightSmall", W.colors.muted, caption)
+    local label = W.Text(tab, W.fonts.small, W.colors.muted, caption)
     label:SetPoint("CENTER", 0, 1)
     tab:SetFontString(label)
 
     local hover = W.Fill(tab, "HIGHLIGHT", 1, 1, 1)
-    hover:SetGradient("VERTICAL", CreateColor(0.65, 0.69, 0.74, 0.15),
-        CreateColor(0.65, 0.69, 0.74, 0.03))
+    local muted = W.colors.muted
+    hover:SetGradient("VERTICAL", CreateColor(muted[1], muted[2], muted[3], 0.15),
+        CreateColor(muted[1], muted[2], muted[3], 0.03))
 
     function tab:SetState(selected, enabled)
         self:SetEnabled(enabled)
@@ -179,7 +172,7 @@ function W.RadioButton(parent, width, height, label, onClick)
     dot:SetAllPoints(ring)
     dot:SetTexCoord(0.25, 0.5, 0, 1)
 
-    local text = W.Text(button, "GameFontHighlightSmall", W.colors.cream, label)
+    local text = W.Text(button, W.fonts.small, W.colors.cream, label)
     button:SetFontString(text)
     text:ClearAllPoints()
     text:SetPoint("LEFT", ring, "RIGHT", 4, 0)
@@ -214,10 +207,10 @@ function W.LockButton(parent, size, onClick, tooltipPanel)
         onClick(owner, mouseButton)
     end)
     W.TooltipOn(button, function(owner)
-        local title = owner.locked and "Unlock plan" or "Lock plan"
-        local tip = W.Tooltip(owner, owner:IsEnabled() and title or "Read-only")
+        local title = owner.locked and ns.labels.unlock or ns.labels.lock
+        local tip = W.Tooltip(owner, owner:IsEnabled() and title or ns.labels.readOnly)
         if not owner:IsEnabled() and owner.hint then
-            tip:AddLine(owner.hint, 0.92, 0.87, 0.76, true)
+            W.AddWrappedLine(tip, owner.hint)
         end
         W.ShowTooltip(tip, tooltipPanel)
     end)
@@ -326,13 +319,13 @@ end
 
 function W.DisableMenuItem(item, reason)
     item:SetEnabled(false)
-    W.MenuTooltipOn(item, function(tip) tip:AddLine(reason, 1, 0.82, 0.47, true) end)
+    W.MenuTooltipOn(item, function(tip) W.AddWrappedLine(tip, reason, W.colors.hint) end)
 end
 
 function W.Dropdown(parent, width, label, populate)
     local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
     button:SetSize(width, 23)
-    button.Text:SetFontObject("GameFontHighlightSmall")
+    button.Text:SetFontObject(W.fonts.small)
     button:OverrideText(label)
     button:SetupMenu(populate)
     return button
@@ -341,11 +334,11 @@ end
 function W.CompactDropdown(parent, width, label, textOffset)
     local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
     button.resizeToText = false
-    button.baseFontObject = GameFontNormalSmall
+    button.baseFontObject = _G[W.fonts.smallHeading]
     button.Text:SetFontObject(button.baseFontObject)
     button.Text:ClearAllPoints()
     button.Text:SetPoint("CENTER", textOffset or -4, 0)
-    button:SetSize(width, 20)
+    button:SetSize(width, style.compactDropdownHeight)
     button:SetText(label)
     button:EnableMouseWheel(false)
     return button
@@ -355,7 +348,7 @@ end
 local paneLeft, paneRight = 4, 16
 
 function W.PaneDropdownLayout(parent, width)
-    local measure = W.Text(parent, "GameFontNormalSmall")
+    local measure = W.Text(parent, W.fonts.smallHeading)
     measure:Hide()
     return { measure = measure, textWidth = width - paneLeft - paneRight, buttonWidth = width }
 end
@@ -415,7 +408,7 @@ function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
 end
 
 function W.Choices(root, items, current, change)
-    if #items > 12 then root:SetScrollMode(260) end
+    if #items > 12 then root:SetScrollMode(style.menuScrollHeight) end
     for _, item in ipairs(items) do
         root:CreateRadio(item.label, function(value) return value == current end, change, item.value)
     end
@@ -425,16 +418,16 @@ function W.ClassColor(class)
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 end
 
-local specCrop = { 0.08, 0.92, 0.08, 0.92 }
-local classCrop = { 0.07, 0.93, 0.07, 0.93 }
+W.specCrop = { 0.08, 0.92, 0.08, 0.92 }
+W.iconCrop = { 0.07, 0.93, 0.07, 0.93 }
 
 -- Texture widgets and inline tooltip icons share the same artwork and crop.
 local function iconArt(class, spec)
-    if spec then return ns.SpecIcons(class)[spec[1]], specCrop end
+    if spec then return ns.SpecIcons(class)[spec[1]], W.specCrop end
     local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
     if coords then return "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", coords end
     local icon = ns.classes[class] and "ClassIcon_" .. class or "INV_Misc_QuestionMark"
-    return "Interface\\Icons\\" .. icon, classCrop
+    return ns.iconPath .. icon, W.iconCrop
 end
 
 function W.ClassIcon(texture, class, spec)
@@ -444,19 +437,20 @@ function W.ClassIcon(texture, class, spec)
 end
 
 function W.PlayerIcon(texture, person, choice)
-    texture:SetSize(20, 20)
+    texture:SetSize(style.playerIconSize, style.playerIconSize)
     W.ClassIcon(texture, person.class, ns.Spec(person, choice))
 end
 
 function W.SpecIconText(class, spec)
     local file, coords = iconArt(class, spec)
-    return ("|T%s:16:16:0:0:256:256:%.0f:%.0f:%.0f:%.0f|t"):format(file,
-        coords[1] * 256, coords[2] * 256, coords[3] * 256, coords[4] * 256)
+    local size, atlasSize = style.classIconSize, 256
+    return ("|T%s:%d:%d:0:0:%d:%d:%.0f:%.0f:%.0f:%.0f|t"):format(file, size, size, atlasSize, atlasSize,
+        coords[1] * atlasSize, coords[2] * atlasSize, coords[3] * atlasSize, coords[4] * atlasSize)
 end
 
 function W.Tooltip(frame, title)
     GameTooltip:SetOwner(frame, "ANCHOR_NONE")
-    GameTooltip:SetText(title, 1, 0.85, 0.52)
+    GameTooltip:SetText(title, unpack(W.colors.tooltipTitle))
     return GameTooltip
 end
 
@@ -552,18 +546,18 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local level = ns.Plans.PlayerLevel(person)
     if level then detail = "Level " .. level .. " " .. detail end
     if member and member.rank then detail = detail .. " · " .. member.rank end
-    tip:AddLine(detail, 0.92, 0.87, 0.76, true)
+    W.AddWrappedLine(tip, detail)
     if member then
-        tip:AddLine(member.online and "Online" or "Offline", 0.66, 0.62, 0.55)
+        tip:AddLine(member.online and ns.labels.online or "Offline", unpack(W.colors.tooltipNote))
     elseif person.guest then
-        tip:AddLine(person.level and "Guest" or "Guest · Default level", 0.66, 0.62, 0.55)
+        tip:AddLine(person.level and "Guest" or "Guest · Default level", unpack(W.colors.tooltipNote))
     end
-    if location then tip:AddLine(location, 0.93, 0.77, 0.44) end
+    if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)
     tip:AddLine(" ")
-    tip:AddDoubleLine(choice == "main" and "Main spec (planned)" or "Main spec", ns.SpecText(person, "main"))
-    tip:AddDoubleLine(choice == "off" and "Off-spec (planned)" or "Off-spec", ns.SpecText(person, "off"))
-    tip:AddLine(instruction or "Click for options", 0.66, 0.62, 0.55, true)
+    tip:AddDoubleLine(choice == ns.specChoice.main and "Main spec (planned)" or ns.labels.mainSpec, ns.SpecText(person, ns.specChoice.main))
+    tip:AddDoubleLine(choice == ns.specChoice.off and "Off-spec (planned)" or ns.labels.offSpec, ns.SpecText(person, ns.specChoice.off))
+    W.AddWrappedLine(tip, instruction or "Click for options", W.colors.tooltipNote)
     return tip
 end
 
@@ -585,8 +579,7 @@ function W.PlayerRow(parent, width, height, window)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    -- Center the player icon in the 26px gutter.
-    row.icon:SetPoint("CENTER", row, "LEFT", 13, 0)
+    row.icon:SetPoint("CENTER", row, "LEFT", style.playerTextInset / 2, 0)
     row.presenceBorder = row:CreateTexture(nil, "OVERLAY")
     row.presenceBorder:SetSize(7, 7)
     row.presenceBorder:SetPoint("CENTER", row.icon, "CENTER", 7, -7)
@@ -600,11 +593,11 @@ function W.PlayerRow(parent, width, height, window)
     row.presence:SetColorTexture(1, 1, 1, 1)
     applyCircleMask(row, row.presence)
     row.presence:Hide()
-    row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
-    row.name:SetPoint("TOPLEFT", 26, -2)
+    row.name = W.Text(row, W.fonts.text, W.colors.cream)
+    row.name:SetPoint("TOPLEFT", style.playerTextInset, -2)
     row.name:SetPoint("TOPRIGHT", -7, -2)
     row.detail = W.Text(row, nil, W.colors.muted)
-    row.detail:SetPoint("BOTTOMLEFT", 26, 2)
+    row.detail:SetPoint("BOTTOMLEFT", style.playerTextInset, 2)
     row.detail:SetPoint("BOTTOMRIGHT", -7, 2)
     row.empty = W.Text(row, nil, W.colors.faint)
     row.empty:SetPoint("LEFT", 8, 0)

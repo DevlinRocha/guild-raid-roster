@@ -1,13 +1,17 @@
 local _, ns = ...
 
+ns.iconPath = "Interface\\Icons\\"
 ns.groupSize = 5
-ns.roleOrder = { "TANK", "HEALER", "MELEE", "RANGED", "UNKNOWN" }
+ns.maxLevel = 60
+ns.assignedRoles = { "TANK", "HEALER", "MELEE", "RANGED" }
+ns.roleOrder = { unpack(ns.assignedRoles) }
+ns.roleOrder[#ns.roleOrder + 1] = ns.unassignedRole
 ns.roles = {
     TANK = { name = "Tank", color = { 0.54, 0.76, 0.95 } },
     HEALER = { name = "Healer", color = { 0.54, 0.84, 0.61 } },
     MELEE = { name = "Melee", color = { 0.95, 0.70, 0.48 } },
     RANGED = { name = "Ranged", color = { 0.81, 0.68, 0.95 } },
-    UNKNOWN = { name = "Unassigned", color = { 0.64, 0.61, 0.55 } },
+    [ns.unassignedRole] = { name = "Unassigned", color = { 0.64, 0.61, 0.55 } },
 }
 
 -- Match the class row on the Forever character creation screen.
@@ -82,7 +86,7 @@ function ns.SpecIcons(token)
         end
     end
     for _, spec in ipairs(class.specs) do
-        icons[spec[1]] = nativeIcons[spec[2]] or "Interface\\Icons\\" .. spec[4]
+        icons[spec[1]] = nativeIcons[spec[2]] or ns.iconPath .. spec[4]
     end
     specIconsByClass[token] = icons
     return icons
@@ -102,17 +106,17 @@ function ns.Role(player, choice)
     local override = player[choice .. "Role"]
     if ns.roles[override] then return override end
     local spec = ns.Spec(player, choice)
-    return spec and spec[3] or "UNKNOWN"
+    return spec and spec[3] or ns.unassignedRole
 end
 
 function ns.HasOffSpec(player)
-    return ns.Spec(player, "off") ~= nil or ns.Role(player, "off") ~= "UNKNOWN"
+    return ns.Spec(player, ns.specChoice.off) ~= nil or ns.Role(player, ns.specChoice.off) ~= ns.unassignedRole
 end
 
 function ns.SpecText(player, choice)
     local spec = ns.Spec(player, choice)
     local role = ns.Role(player, choice)
     if spec then return spec[2] .. " / " .. ns.roles[role].name end
-    if role ~= "UNKNOWN" then return ns.roles[role].name .. " / No spec" end
-    return "Unassigned"
+    if role ~= ns.unassignedRole then return ns.roles[role].name .. " / " .. ns.labels.noSpec end
+    return ns.roles[ns.unassignedRole].name
 end

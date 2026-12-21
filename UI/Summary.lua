@@ -1,18 +1,14 @@
-local addonName, ns = ...
-local classOutlineTexture = "Interface\\AddOns\\" .. addonName .. "\\Media\\ClassHoverOutline.tga"
-local W = ns.Widgets
-
-local statusColors = W.coverageColors
-local headerInset, countGap, dropdownWidth = 7, 4, 160
-local unassignedIconSize = 12
-local unassignedIconGap = -2 -- Account for transparent padding in the quest icon.
+local _, ns = ...
+local W, style = ns.Widgets, ns.style.summary
+local Status, statusColors = ns.coverageStatus, W.coverageColors
+local headerInset, countGap = 7, 4
 
 -- Group identical requirements once, even if many players or reserves need the same check.
 local function checkDetails(report)
     local lines, checks = {}, {}
     local function collect(providers)
         for _, provider in ipairs(providers) do
-            if provider.estimate == "Check" then
+            if provider.estimate == Status.check then
                 for _, spell in ipairs(provider.checkSpells) do
                     local names = checks[spell] or {}
                     checks[spell] = names
@@ -28,8 +24,9 @@ local function checkDetails(report)
     for _, spell in ipairs(report.effect.sources or { report.effect }) do
         local names = checks[spell]
         if names and #names > 0 then
-            local who = table.concat(names, ", ", 1, math.min(3, #names))
-            if #names > 3 then who = who .. (" and %d more"):format(#names - 3) end
+            local shown = math.min(style.checkNameLimit, #names)
+            local who = table.concat(names, ", ", 1, shown)
+            if #names > shown then who = who .. (" and %d more"):format(#names - shown) end
             lines[#lines + 1] = ("Level unknown for %s. %s requires level %d or higher."):format(who, spell.name, spell.level)
         end
         if names and spell.unverified then
@@ -43,19 +40,24 @@ local function checkDetails(report)
     return lines
 end
 
+local function addStatusLine(tip, label, status, color)
+    local text = W.colors.tooltipText
+    tip:AddDoubleLine(label, status, text[1], text[2], text[3], unpack(color))
+end
+
 local function addProviderLines(tip, title, providers, plan)
     tip:AddLine(" ")
-    tip:AddLine(title, 0.93, 0.77, 0.44)
-    for index = 1, math.min(8, #providers) do
+    tip:AddLine(title, unpack(W.colors.tooltipAccent))
+    for index = 1, math.min(style.providerLimit, #providers) do
         local provider = providers[index]
         local name = provider.name
         if provider.group then name = name .. " (" .. W.FullGroupLabel(plan, provider.group) .. ")" end
         if provider.spells and #provider.spells > 0 then
             name = name .. "  ·  " .. table.concat(provider.spells, ", ")
         end
-        tip:AddDoubleLine(name, provider.estimate, 0.92, 0.87, 0.76, unpack(statusColors[provider.estimate]))
+        addStatusLine(tip, name, provider.estimate, statusColors[provider.estimate])
     end
-    if #providers > 8 then tip:AddLine(("+ %d more"):format(#providers - 8)) end
+    if #providers > style.providerLimit then tip:AddLine(("+ %d more"):format(#providers - style.providerLimit)) end
 end
 
 local function showEffect(row, window)
@@ -67,24 +69,24 @@ local function showEffect(row, window)
     local tip = W.CoverageTooltip(row, effect, settings and settings.ranks, #details > 0)
     if #details > 0 then
         tip:AddLine(" ")
-        tip:AddLine("What to verify", unpack(statusColors.Check))
-        for _, line in ipairs(details) do tip:AddLine(line, 0.92, 0.87, 0.76, true) end
+        tip:AddLine("What to verify", unpack(statusColors[Status.check]))
+        for _, line in ipairs(details) do W.AddWrappedLine(tip, line) end
     end
     if report.units and #report.units > 1 then
         tip:AddLine(" ")
-        tip:AddLine(effect.party and "Coverage by group" or "Providers by team", 0.93, 0.77, 0.44)
+        tip:AddLine(effect.party and "Coverage by group" or "Providers by team", unpack(W.colors.tooltipAccent))
         for _, unit in ipairs(report.units) do
             local label = effect.party and W.FullGroupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
             local color = W.ReachColor(unit.status)
-            tip:AddDoubleLine(label, unit.status, 0.92, 0.87, 0.76, unpack(color))
+            addStatusLine(tip, label, unit.status, color)
         end
     elseif window.focusGroup and effect.raidWide then
-        tip:AddLine("Includes providers in other groups of this raid.", 0.93, 0.77, 0.44, true)
+        W.AddWrappedLine(tip, "Includes providers in other groups of this raid.", W.colors.tooltipAccent)
     end
     if #report.providers > 0 then
         addProviderLines(tip, "Active group providers", report.providers, row.plan)
     else
-        tip:AddLine("No eligible provider in the active groups.", 0.66, 0.62, 0.55, true)
+        W.AddWrappedLine(tip, "No eligible provider in the active groups.", W.colors.tooltipNote)
     end
     if #report.benchProviders > 0 then
         addProviderLines(tip, "Bench candidates", report.benchProviders, row.plan)
@@ -92,9 +94,9 @@ local function showEffect(row, window)
     if report.assumed > 0 then
         tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)
     end
-    tip:AddLine("Click to filter the roster by eligible providers.", 0.65, 0.69, 0.74, true)
+    W.AddWrappedLine(tip, "Click to filter the roster by eligible providers.", W.colors.muted)
     if effect.spec then
-        tip:AddLine("Includes matching main or off-specs and incomplete spec profiles.", 0.65, 0.69, 0.74, true)
+        W.AddWrappedLine(tip, "Includes matching main or off-specs and incomplete spec profiles.", W.colors.muted)
     end
     W.ShowTooltip(tip, window.frame)
 end
@@ -114,15 +116,16 @@ end
 
 local function addSpecLine(tip, row, role)
     local spec = row.spec and row.spec[2]
-    local label = spec or "Unassigned"
+    local label = spec or ns.roles[ns.unassignedRole].name
     if role then
         local name = ns.ClassName(row.class)
         label = spec and (spec .. " " .. name) or (name .. " · Unassigned spec")
     end
     local color = role and W.ClassColor(row.class)
     local text = W.SpecIconText(row.class, row.spec) .. " " .. label
-    tip:AddDoubleLine(text, tostring(#row.players), color and color.r or 0.92,
-        color and color.g or 0.87, color and color.b or 0.76, unpack(W.colors.cream))
+    local fallback = W.colors.tooltipText
+    tip:AddDoubleLine(text, tostring(#row.players), color and color.r or fallback[1],
+        color and color.g or fallback[2], color and color.b or fallback[3], unpack(W.colors.cream))
 end
 
 local function setPlayerLocations(rows, window)
@@ -212,7 +215,7 @@ local function showFilterTooltip(owner, window, measure)
     local label = class and ns.ClassName(class) or ns.roles[role].name
     local totals = class and window.analysis.classes or window.analysis.roles
     local total = totals[class or role] or 0
-    local unassigned = role == "UNKNOWN"
+    local unassigned = role == ns.unassignedRole
     local title = unassigned and (total == 1 and "1 unassigned role" or total .. " unassigned roles")
         or ("%s · %d"):format(label, total)
     local showNames = total > 0 and IsShiftKeyDown()
@@ -226,8 +229,8 @@ local function showFilterTooltip(owner, window, measure)
             if showNames then addNameLines(tip, row, columnText) end
         end
         if total > 0 and not unassigned then tip:AddLine(" ") end
-        if total > 0 and not showNames then tip:AddLine("Hold Shift to show player names.", 0.93, 0.77, 0.44) end
-        if not unassigned then tip:AddLine("Click to toggle this guild roster filter.", 0.65, 0.69, 0.74) end
+        if total > 0 and not showNames then tip:AddLine("Hold Shift to show player names.", unpack(W.colors.tooltipAccent)) end
+        if not unassigned then tip:AddLine("Click to toggle this guild roster filter.", unpack(W.colors.muted)) end
         return W.ShowTooltip(tip, window.frame)
     end
 
@@ -243,7 +246,7 @@ end
 local function createClassCell(parent, class, width)
     local cell = createFilterCell(parent, width, 34)
     local icon = cell:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(16, 16)
+    icon:SetSize(ns.style.classIconSize, ns.style.classIconSize)
     icon:SetPoint("TOP", 0, -1)
     W.ClassIcon(icon, class)
     local value = W.Text(cell, nil, W.colors.cream)
@@ -252,7 +255,7 @@ local function createClassCell(parent, class, width)
     cell.icon = icon
     cell.value = value
     cell.linkTint = cell:CreateTexture(nil, "OVERLAY")
-    cell.linkTint:SetTexture(classOutlineTexture)
+    cell.linkTint:SetTexture(style.classOutline)
     cell.linkTint:SetVertexColor(0.96, 0.77, 0.49, 0.68)
     cell.linkTint:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
     cell.linkTint:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -2)
@@ -266,7 +269,7 @@ local function setHeaderCount(status, text)
     if label:GetText() == text then return end
     label:SetTextScale(1)
     label:SetText(text)
-    local room = status:GetWidth() - (status.icon and unassignedIconSize + unassignedIconGap or 0)
+    local room = status:GetWidth() - (status.icon and style.unassignedIconSize + style.unassignedIconGap or 0)
     local width = math.ceil(label:GetUnboundedStringWidth())
     if width > room then label:SetTextScale(room / width) end
 end
@@ -278,7 +281,7 @@ local function groupCaption(layout, plan, team, group)
 
     local groupSuffix = (" · G%d"):format(Plans.DisplayGroupNumber(plan, group))
     local customTeam = Plans.TeamName(plan, team)
-    local customGroup = plan.groupNames and plan.groupNames[group]
+    local customGroup = Plans.GroupName(plan, group)
     if customTeam and not customGroup then return customTeam, groupSuffix end
 
     local shortTeam = ("T%d"):format(team)
@@ -309,11 +312,11 @@ local function createCompositionSelector(parent, window, layout)
     end
     local button = W.PaneDropdown(parent, window, "Composition", layout, selection, function(tip)
         if Plans.TeamCount(window.plan) < 2 then
-            tip:AddLine("Click to choose the entire raid or a group.", 0.92, 0.87, 0.76, true)
+            W.AddWrappedLine(tip, "Click to choose the entire raid or a group.")
             return
         end
-        tip:AddLine("Click to choose a team or group. Scroll in Composition to cycle through teams.", 0.92, 0.87, 0.76, true)
-        if window.team then tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74) end
+        W.AddWrappedLine(tip, "Click to choose a team or group. Scroll in Composition to cycle through teams.")
+        if window.team then tip:AddLine(ns.labels.teamOptions, unpack(W.colors.muted)) end
     end)
     button:Hide()
     button:SetupMenu(function(owner, root)
@@ -331,8 +334,8 @@ local function createCompositionSelector(parent, window, layout)
         root:CreateRadio(allLabel(plan), teamSelected, chooseTeam)
         root:CreateDivider()
         local previousTeam
-        for group = 1, plan.size / ns.groupSize do
-            local team = Plans.TeamForSlot(plan, group * ns.groupSize)
+        for group = 1, Plans.GroupCount(plan) do
+            local team = Plans.TeamForGroup(plan, group)
             if team ~= previousTeam then
                 root:CreateRadio(Plans.TeamLabel(plan, team), teamSelected, chooseTeam, team)
                 previousTeam = team
@@ -354,14 +357,14 @@ function ns.CreateSummary(panel, window)
     local inset = 8
     local width = panel:GetWidth() - 2 * inset
     local headerWidth = panel:GetWidth() - 2 * headerInset
-    local layout = W.PaneDropdownLayout(panel, dropdownWidth)
+    local layout = W.PaneDropdownLayout(panel, style.dropdownWidth)
 
     local function headerRow(parent, y, countColor)
         local row = CreateFrame("Frame", nil, parent)
-        row:SetSize(headerWidth, 20)
+        row:SetSize(headerWidth, ns.style.compactDropdownHeight)
         row:SetPoint("TOP", 0, y)
         local status = CreateFrame("Frame", nil, row)
-        status:SetSize(headerWidth - layout.buttonWidth - countGap, 20)
+        status:SetSize(headerWidth - layout.buttonWidth - countGap, ns.style.compactDropdownHeight)
         status:SetPoint("RIGHT")
         status:EnableMouse(true)
         status.value = W.Text(status, nil, countColor)
@@ -375,8 +378,8 @@ function ns.CreateSummary(panel, window)
     local hovered, hoveredPlayerId
 
     function panel:RefreshFilterSelection()
-        for role, cell in pairs(roleCells) do cell.selectionTint:SetShown(filters:IsSelected("roles", role)) end
-        for class, cell in pairs(classCells) do cell.selectionTint:SetShown(filters:IsSelected("classes", class)) end
+        for role, cell in pairs(roleCells) do cell.selectionTint:SetShown(filters:IsSelected(ns.filterGroup.roles, role)) end
+        for class, cell in pairs(classCells) do cell.selectionTint:SetShown(filters:IsSelected(ns.filterGroup.classes, class)) end
     end
 
     local function highlightCoverageRow(row)
@@ -474,23 +477,23 @@ function ns.CreateSummary(panel, window)
 
     local function highlightRole(role)
         window.board:HighlightPlayers(hovered, function(id, plannedRole)
-            if (plannedRole or "UNKNOWN") == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if (plannedRole or ns.unassignedRole) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
     local function highlightEffect(report)
         local colors, benchColors = {}, {}
         for _, provider in ipairs(report.providers) do
-            if provider.estimate ~= "Set spec" then colors[provider.id] = statusColors[provider.estimate] end
+            if provider.estimate ~= Status.setSpec then colors[provider.id] = statusColors[provider.estimate] end
         end
         for _, provider in ipairs(report.benchProviders) do
-            if provider.estimate ~= "Set spec" then
-                local status = provider.estimate == "Available" and "On bench" or provider.estimate
+            if provider.estimate ~= Status.setSpec then
+                local status = provider.estimate == Status.available and Status.onBench or provider.estimate
                 benchColors[provider.id] = statusColors[status]
             end
         end
         window.board:HighlightPlayers(hovered, function(id) return colors[id] end, benchColors, report.groupStatus)
-        if (report.status == "Missing" or report.status == "Partial") and window:CanEditPlan() then
+        if (report.status == Status.missing or report.status == Status.partial) and window:CanEditPlan() then
             window.guildList:HighlightCoverageCandidates(hovered, report.effect)
         else
             window.guildList:ClearCoverageCandidates(hovered)
@@ -501,19 +504,17 @@ function ns.CreateSummary(panel, window)
     local composition = CreateFrame("Frame", nil, panel)
     composition:SetPoint("TOPLEFT")
     composition:SetSize(panel:GetWidth(), coverageTop)
-    local title = W.Text(composition, "GameFontNormal", W.colors.gold, "Composition")
+    local title = W.Text(composition, W.fonts.heading, W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
     local compositionHeader, unassigned = headerRow(composition, -5, W.colors.gold)
     title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -countGap, 1)
-    unassigned.filterRole = "UNKNOWN"
+    unassigned.filterRole = ns.unassignedRole
     unassigned.icon = unassigned:CreateTexture(nil, "ARTWORK")
-    unassigned.icon:SetSize(unassignedIconSize, unassignedIconSize)
+    unassigned.icon:SetSize(style.unassignedIconSize, style.unassignedIconSize)
     unassigned.icon:SetPoint("RIGHT")
-    unassigned.icon:SetTexture("Interface\\GossipFrame\\ActiveQuestIcon")
-    -- unassigned.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    -- unassigned.icon:SetBlendMode("ADD") -- Let the pane show through the icon's black background.
-    unassigned.value:SetPoint("RIGHT", unassigned.icon, "LEFT", -unassignedIconGap, 0)
-    bindCompositionCell(unassigned, "UNKNOWN", highlightRole)
+    unassigned.icon:SetTexture(style.unassignedIcon)
+    unassigned.value:SetPoint("RIGHT", unassigned.icon, "LEFT", -style.unassignedIconGap, 0)
+    bindCompositionCell(unassigned, ns.unassignedRole, highlightRole)
     unassigned:Hide()
     local selector = createCompositionSelector(compositionHeader, window, layout)
     selector:SetPoint("LEFT")
@@ -528,28 +529,29 @@ function ns.CreateSummary(panel, window)
         window:SetTeam((current - 1 + direction) % count + 1, composition)
     end)
 
-    for index = 1, #ns.roleOrder - 1 do
-        local role = ns.roleOrder[index]
+    local roleColumns, rolePitch = 2, 18
+    local roleWidth = width / roleColumns
+    for index, role in ipairs(ns.assignedRoles) do
         local info = ns.roles[role]
-        local x = inset - 1 + ((index - 1) % 2) * (width / 2)
-        local y = 28 + math.floor((index - 1) / 2) * 18
-        local cell = createFilterCell(composition, width / 2 - 4, 17)
+        local x = inset - 1 + ((index - 1) % roleColumns) * roleWidth
+        local y = 28 + math.floor((index - 1) / roleColumns) * rolePitch
+        local cell = createFilterCell(composition, roleWidth - 4, rolePitch - 1)
         cell.filterRole = role
         cell:SetPoint("TOPLEFT", x, -y)
         local label = W.Text(cell, nil, info.color, info.name)
         label:SetPoint("TOPLEFT", 3, -2)
-        cell.value = W.Text(cell, "GameFontHighlight", W.colors.cream)
+        cell.value = W.Text(cell, W.fonts.text, W.colors.cream)
         cell.value:SetPoint("TOPLEFT", 58, -1)
-        bindCompositionCell(cell, role, highlightRole, "roles")
+        bindCompositionCell(cell, role, highlightRole, ns.filterGroup.roles)
         roleCells[role] = cell
     end
 
     W.Line(composition, inset, 68, width)
+    local cellWidth = width / #ns.classOrder
     for index, class in ipairs(ns.classOrder) do
-        local cellWidth = width / #ns.classOrder
         local cell = createClassCell(composition, class, cellWidth)
         cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
-        bindCompositionCell(cell, class, highlightClass, "classes")
+        bindCompositionCell(cell, class, highlightClass, ns.filterGroup.classes)
         classCells[class] = cell
     end
 
@@ -607,7 +609,7 @@ function ns.CreateSummary(panel, window)
         row.report, row.plan = report, window.plan
         row.name:SetText(report.effect.short or report.effect.name)
         local onBench = ns.Coverage.IsProvider(report.benchStatus)
-        local status = report.status == "Missing" and onBench and "On bench" or report.status
+        local status = report.status == Status.missing and onBench and Status.onBench or report.status
         local label = status
         local color = statusColors[status]
         if report.units and #report.units > 1 then
@@ -633,7 +635,7 @@ function ns.CreateSummary(panel, window)
         if GameTooltip:IsOwned(row) then showEffect(row, window) end
     end, stepCategory)
 
-    local empty = W.Text(coverage, nil, W.colors.muted, "No raid plan selected.")
+    local empty = W.Text(coverage, nil, W.colors.muted, ns.labels.noPlan)
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
     empty:SetWidth(width - 4)
     empty:SetWordWrap(true)
@@ -645,7 +647,7 @@ function ns.CreateSummary(panel, window)
         title:SetShown(not plan)
         composition:EnableMouseWheel(ns.Plans.TeamCount(plan) > 1)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
-        local unknown = result.roles.UNKNOWN or 0
+        local unknown = result.roles[ns.unassignedRole] or 0
         if unknown == 0 and hovered == unassigned then self:ClearHover() end
         setHeaderCount(unassigned, tostring(unknown))
         unassigned:SetShown(unknown > 0)
@@ -665,7 +667,7 @@ function ns.CreateSummary(panel, window)
         refreshTabs(window.category, plan ~= nil)
         local count = 0
         for _, report in ipairs(result.effects) do
-            if report.status == "Available" then count = count + 1 end
+            if report.status == Status.available then count = count + 1 end
         end
         effectCount.available = count
         setHeaderCount(effectCount, plan and ("%d/%d"):format(count, #result.effects) or "")
@@ -673,7 +675,7 @@ function ns.CreateSummary(panel, window)
         if GameTooltip:IsOwned(effectCount) then showEffectCount(effectCount) end
         dropdown:Refresh()
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
-        empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or "No raid plan selected.")
+        empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or ns.labels.noPlan)
         empty:SetShown(not plan or #result.effects == 0)
     end
     return panel

@@ -1,0 +1,25 @@
+local _, ns = ...
+local Kind, Permission = ns.planKind, ns.guildPermission
+
+-- Text shared by multiple controls. Use the keys, never the labels, for decisions.
+ns.labels = {
+    title = "Guild Raid Roster",
+    save = "Save", delete = "Delete", unpublish = "Unpublish",
+    bench = "Bench", unknownCharacter = "Unknown character", level = "Level", online = "Online",
+    raidPlans = "Raid plans", newPlan = "New Plan", editPlan = "Edit plan",
+    noPlan = "No raid plan selected.", readOnly = "Read-only",
+    lock = "Lock plan", unlock = "Unlock plan", backToPlan = "Back to plan",
+    addGuest = "Add Guest", removeFromPlan = "Remove from plan",
+    copyName = "Copy character name", copyArmory = "Copy Armory link",
+    teamOptions = "Right-click for team options.",
+    noSpec = "No spec", mainSpec = "Main spec", offSpec = "Off-spec",
+    waitingForGuild = "Guild plans are waiting for the guild roster.",
+    publishToGuild = "Publish to guild",
+    planTabs = {
+        [Kind.personal] = "My Plans", [Kind.drafts] = "Drafts", [Kind.published] = "Published",
+        [Kind.history] = "History", [Kind.deleted] = "Recently Deleted",
+    },
+    permissions = {
+        [Permission.view] = "View drafts", [Permission.edit] = "Edit drafts", [Permission.publish] = "Publish",
+    },
+}

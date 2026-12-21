@@ -2,8 +2,8 @@ local _, ns = ...
 local action = "GUILDRAIDROSTER_TOGGLE"
 local defaultKey = "CTRL-J"
 
-BINDING_HEADER_GUILDRAIDROSTER = "Guild Raid Roster"
-_G["BINDING_NAME_" .. action] = "Toggle Guild Raid Roster"
+BINDING_HEADER_GUILDRAIDROSTER = ns.labels.title
+_G["BINDING_NAME_" .. action] = "Toggle " .. ns.labels.title
 
 local function applyDefault(database)
     if InCombatLockdown() then return false end

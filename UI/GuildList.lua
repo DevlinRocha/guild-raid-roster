@@ -29,7 +29,7 @@ function ns.CreateGuildList(panel, window)
             window.board:ClearPlayerHighlights(row)
             return
         end
-        local benchColors = position.list == "bench" and { [id] = W.colors.cream } or nil
+        local benchColors = position.list == ns.planLocation.bench and { [id] = W.colors.cream } or nil
         window.board:HighlightPlayers(row, function(playerId)
             if playerId == id then return W.colors.cream end
         end, benchColors)
@@ -67,7 +67,7 @@ function ns.CreateGuildList(panel, window)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
         row.coverageTint = W.LinkTint(row)
         rows[#rows + 1] = row
-        row.name:SetFontObject("GameFontHighlightSmall")
+        row.name:SetFontObject(W.fonts.small)
         row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -2)
 
         row.level = W.Text(row, nil, W.colors.cream)
@@ -90,7 +90,7 @@ function ns.CreateGuildList(panel, window)
     end, function(row, member)
         local person = window:GetPerson(member.id) or member
         local position = window.positions[member.id]
-        local choice = position and ns.Plans.SpecChoice(person, position.entry) or "main"
+        local choice = position and ns.Plans.SpecChoice(person, position.entry) or ns.specChoice.main
         W.UpdatePlayerRow(row, member.id, person, choice, ns.SpecText(person, choice), nil, member.online)
         row.level:SetText(member.level and ("Lv " .. member.level) or "")
         row.assignment:SetText(position and position.label or "")
@@ -126,7 +126,7 @@ function ns.CreateGuildList(panel, window)
         empty:SetShown(#matches == 0)
         if #members > 0 then
             empty:SetText("No matching guild members.")
-        elseif window.scopeKey == "personal" then
+        elseif window.scopeKey == ns.personalScope then
             empty:SetText("You are not in a guild.")
         else
             empty:SetText("Waiting for guild roster data.")

@@ -1,9 +1,10 @@
 local _, ns = ...
 local W, Plans = ns.Widgets, ns.Plans
+local Location, Status = ns.planLocation, ns.coverageStatus
 local groupGap, cardInset = 2, W.listInset
-local headerHeight, seatHeight, teamHeaderHeight = 22, 27, 16
+local headerHeight, seatHeight, teamHeaderHeight = 22, ns.style.seatHeight, 16
 local groupHeight = 2 * cardInset + headerHeight + ns.groupSize * seatHeight
-local seatTextLeft, seatTextRight, toggleWidth, textGap = 26, 6, 32, 4
+local seatTextLeft, seatTextRight, toggleWidth, textGap = ns.style.playerTextInset, 6, 32, 4
 local benchColumns, minBenchRowHeight = 4, 38
 
 local function addHoverTint(widget)
@@ -21,7 +22,7 @@ local function newSeat(parent, window)
     row.isPlanSeat = true
     row.role = W.Text(row)
     row.role:SetPoint("RIGHT", -seatTextRight, 6)
-    row.name:SetFontObject("GameFontHighlightSmall")
+    row.name:SetFontObject(W.fonts.small)
     row.name:ClearAllPoints()
     row.name:SetPoint("LEFT", seatTextLeft, 6)
     row.name:SetPoint("RIGHT", row.role, "LEFT", -textGap, 0)
@@ -61,8 +62,8 @@ local function updateSeat(row, window, entry, empty)
     row.plannedRole = role
     if person then
         local spec = ns.Spec(person, choice)
-        detail = spec and spec[2] or "No spec"
-        row.role:SetText(role ~= "UNKNOWN" and ns.roles[role].name or "")
+        detail = spec and spec[2] or ns.labels.noSpec
+        row.role:SetText(role ~= ns.unassignedRole and ns.roles[role].name or "")
         W.Color(row.role, ns.roles[role].color)
     end
     local toggle = row.specToggle
@@ -73,15 +74,15 @@ local function updateSeat(row, window, entry, empty)
     toggle:SetShown(hasOffSpec and true or false)
     toggle:SetEnabled(window:CanEditPlan())
     if hasOffSpec then
-        toggle:SetText(choice == "off" and "Off" or "Main")
-        toggle:SetSelected(choice == "off")
+        toggle:SetText(choice == ns.specChoice.off and "Off" or "Main")
+        toggle:SetSelected(choice == ns.specChoice.off)
     end
     local detailInset = seatTextRight + (hasOffSpec and (toggleWidth + textGap) or 0)
     row.detail:SetPoint("RIGHT", -detailInset, -6)
     row.role:SetShown(person ~= nil)
     local member = entry and not window.history and window.byId[entry.id] or nil
     W.UpdatePlayerRow(row, entry and entry.id, person, choice, detail,
-        entry and "Unknown character" or empty, member and member.online)
+        entry and ns.labels.unknownCharacter or empty, member and member.online)
     row.back:SetAlpha(person and 1 or 0.4)
 end
 
@@ -95,7 +96,7 @@ local function createCardHeader(card, frameType)
     divider:SetPoint("BOTTOMLEFT")
     divider:SetPoint("BOTTOMRIGHT")
     divider:SetHeight(1)
-    divider:SetColorTexture(0.59, 0.62, 0.66, 0.23)
+    divider:SetColorTexture(unpack(W.colors.divider))
     return header
 end
 
@@ -120,14 +121,14 @@ local function createGroup(panel, window, number)
     W.TooltipOn(header, function(self)
         if window.drag or not window.plan then return end
         local tip = W.Tooltip(self, Plans.GroupLabel(window.plan, number))
-        if group.roleText then tip:AddLine(group.roleText, 0.65, 0.69, 0.74) end
-        tip:AddLine("Click to focus this group. Click again to view its raid.", 0.92, 0.87, 0.76)
-        if window:CanEditPlan() then tip:AddLine("Right-click to rename. Drag to swap groups.", 0.65, 0.69, 0.74) end
+        if group.roleText then tip:AddLine(group.roleText, unpack(W.colors.muted)) end
+        tip:AddLine("Click to focus this group. Click again to view its raid.", unpack(W.colors.tooltipText))
+        if window:CanEditPlan() then tip:AddLine("Right-click to rename. Drag to swap groups.", unpack(W.colors.muted)) end
         local hint = window:EditHint()
-        if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
+        if hint then W.AddWrappedLine(tip, hint) end
         W.ShowTooltip(tip, window.frame, window.board)
     end)
-    group.title = W.Text(header, "GameFontNormal", W.colors.gold)
+    group.title = W.Text(header, W.fonts.heading, W.colors.gold)
     group.count = W.Text(header, nil, W.colors.muted)
     group.count:SetPoint("RIGHT", -8, 0)
     group.roles = W.Text(header, nil, W.colors.muted)
@@ -144,7 +145,7 @@ end
 
 local function countRole(counts, people, entry)
     local person = people[entry.id]
-    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or "UNKNOWN"
+    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or ns.unassignedRole
     counts[role] = (counts[role] or 0) + 1
 end
 
@@ -154,7 +155,7 @@ local function benchRoleTally(entries, people)
     for _, entry in ipairs(entries) do countRole(counts, people, entry) end
     for _, role in ipairs(ns.roleOrder) do
         local count = counts[role] or 0
-        if role ~= "UNKNOWN" or count > 0 then
+        if role ~= ns.unassignedRole or count > 0 then
             labels[#labels + 1] = ("%d %s"):format(count, ns.roles[role].name:lower())
         end
     end
@@ -166,7 +167,7 @@ local function createTeamHeader(parent, window, number)
     header:SetHeight(teamHeaderHeight)
     header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     W.RosterDrag(header, window, function(owner) window:BeginTeamDrag(number, owner) end)
-    header.back = W.Fill(header, "BACKGROUND", 0.22, 0.24, 0.28, 0.60)
+    header.back = W.Fill(header, "BACKGROUND", unpack(W.colors.team))
     header.marker = header:CreateTexture(nil, "ARTWORK")
     header.marker:SetPoint("TOPLEFT")
     header.marker:SetPoint("BOTTOMLEFT")
@@ -196,20 +197,20 @@ local function createTeamHeader(parent, window, number)
     W.TooltipOn(header, function(owner)
         if window.drag or not Plans.TeamBounds(window.plan, number) then return end
         local tip = W.Tooltip(owner, Plans.TeamLabel(window.plan, number))
-        tip:AddLine("Click to view team composition and coverage.", 0.92, 0.87, 0.76)
-        tip:AddLine("Right-click for team options.", 0.65, 0.69, 0.74)
+        tip:AddLine("Click to view team composition and coverage.", unpack(W.colors.tooltipText))
+        tip:AddLine(ns.labels.teamOptions, unpack(W.colors.muted))
         local hint = window:EditHint()
-        if hint then tip:AddLine(hint, 0.92, 0.87, 0.76, true) end
+        if hint then W.AddWrappedLine(tip, hint) end
         W.ShowTooltip(tip, window.frame, window.board)
     end)
     return header
 end
 
 local function planLayout(plan, width)
-    local groupCount = plan.size / ns.groupSize
+    local groupCount = Plans.GroupCount(plan)
     local teamCount = Plans.TeamCount(plan)
-    local groupsPerTeam = groupCount / math.max(1, teamCount)
-    local columns = plan.size == 40 and 4 or 2
+    local groupsPerTeam = Plans.GroupsPerTeam(plan)
+    local columns = plan.size == Plans.maxPlayers and 4 or 2
     local teamColumns, groupColumns = 1, columns
     if teamCount == 3 then
         teamColumns, groupColumns = 3, 1
@@ -265,10 +266,9 @@ local function drawGroup(group, window, plan, number, layout)
     group.title:SetPoint("LEFT", 8, 0)
     group.title:SetPoint("RIGHT", compact and group.count or group.roles, "LEFT", -8, 0)
     group.title:SetText(Plans.GroupLabel(plan, number))
-    local first = (number - 1) * ns.groupSize
     local filled, roles = 0, {}
     for index, row in ipairs(group.rows) do
-        local entry = plan.slots[first + index]
+        local entry = plan.slots[Plans.SlotForGroup(number, index)]
         if entry then
             filled = filled + 1
             countRole(roles, window.planPeople, entry)
@@ -323,18 +323,18 @@ local function createBenchSeats(grid, window, width, stepPage)
 end
 
 function ns.CreateBoard(panel, window, boardHeight)
-    local placeholder = W.Text(panel, "GameFontHighlight", W.colors.muted, "No raid plan selected.")
+    local placeholder = W.Text(panel, W.fonts.text, W.colors.muted, ns.labels.noPlan)
     placeholder:SetPoint("CENTER")
 
     local groups, teams = {}, {}
-    for number = 1, 40 / ns.groupSize do groups[number] = createGroup(panel, window, number) end
+    for number = 1, Plans.maxGroups do groups[number] = createGroup(panel, window, number) end
 
     local bench = W.Inset(panel)
     bench:SetPoint("BOTTOMRIGHT", 0, 0)
     W.DropTint(bench)
     local benchHeader = createCardHeader(bench, "Frame")
     addHoverTint(benchHeader)
-    local benchTitle = W.Text(benchHeader, "GameFontNormal", W.colors.gold, "Bench")
+    local benchTitle = W.Text(benchHeader, W.fonts.heading, W.colors.gold, ns.labels.bench)
     benchTitle:SetPoint("LEFT", 8, 0)
     local benchCount = W.Text(benchHeader, nil, W.colors.muted)
     benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 8, 0)
@@ -385,7 +385,7 @@ function ns.CreateBoard(panel, window, boardHeight)
             local status = groupStatus and groupStatus[number]
             local color = W.ReachColor(status)
             setHoverTint(group.header, color)
-            group.count:SetText(status == "Available" and "OK" or status or group.countText or "")
+            group.count:SetText(status == Status.available and "OK" or status or group.countText or "")
             W.Color(group.count, color or W.colors.muted)
             for _, row in ipairs(group.rows) do
                 local color = colorForPlayer and group:IsShown() and row.playerId
@@ -425,11 +425,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         end
         for number, header in ipairs(teams) do
             local selected = number == window.team
-            if selected then
-                header.back:SetColorTexture(0.36, 0.28, 0.15, 0.80)
-            else
-                header.back:SetColorTexture(0.22, 0.24, 0.28, 0.60)
-            end
+            header.back:SetColorTexture(unpack(selected and W.colors.selectedTeam or W.colors.team))
             header.marker:SetShown(selected)
             W.Color(header.title, selected and W.colors.gold or W.colors.cream)
         end
@@ -469,7 +465,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         end
 
         bench:SetPoint("TOPLEFT", 0, -benchTop)
-        benchTitle:SetText(teamCount > 0 and "Shared Bench" or "Bench")
+        benchTitle:SetText(teamCount > 0 and "Shared Bench" or ns.labels.bench)
         local reserveCount = #plan.bench
         benchCount:SetText(reserveCount > 0 and tostring(reserveCount) or "")
         benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))
@@ -498,28 +494,28 @@ function ns.CreateBoard(panel, window, boardHeight)
         if drag.team then
             for team, header in ipairs(teams) do
                 local zone = header.teamDropZone
-                if team ~= drag.team and zone:IsVisible() and zone:IsMouseOver() then return zone, "teams", team end
+                if team ~= drag.team and zone:IsVisible() and zone:IsMouseOver() then return zone, ns.dropTarget.teams, team end
             end
             return
         end
         for number, group in ipairs(groups) do
             if group:IsVisible() and group:IsMouseOver() then
                 if drag.group then
-                    if number ~= drag.group then return group, "groups", number end
+                    if number ~= drag.group then return group, ns.dropTarget.groups, number end
                     return
                 end
                 for index, row in ipairs(group.rows) do
-                    if row:IsMouseOver() then return row, "slots", (number - 1) * ns.groupSize + index end
+                    if row:IsMouseOver() then return row, Location.slots, Plans.SlotForGroup(number, index) end
                 end
                 local open = Plans.FirstOpen(plan, number)
-                if open then return group, "slots", open end
+                if open then return group, Location.slots, open end
             end
         end
         if not drag.group then
             for team, header in ipairs(teams) do
                 if header:IsVisible() and header:IsMouseOver() then
                     local open = Plans.FirstOpen(plan, nil, team)
-                    if open then return header, "slots", open end
+                    if open then return header, Location.slots, open end
                     return
                 end
             end
@@ -527,10 +523,10 @@ function ns.CreateBoard(panel, window, boardHeight)
         if not drag.group and bench:IsVisible() and bench:IsMouseOver() then
             for position, row in ipairs(benchRows) do
                 if row:IsVisible() and row:IsMouseOver() then
-                    return row, "bench", (benchPage - 1) * benchPageSize + position
+                    return row, Location.bench, (benchPage - 1) * benchPageSize + position
                 end
             end
-            return bench, "bench"
+            return bench, Location.bench
         end
     end
 

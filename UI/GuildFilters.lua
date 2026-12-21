@@ -1,7 +1,6 @@
 local _, ns = ...
 local W = ns.Widgets
 
-local raidLevel = 60
 local levelModes = {
     { label = "Exactly", matches = function(level, limit) return level == limit end },
     { label = "At least", matches = function(level, limit) return level >= limit end },
@@ -32,7 +31,7 @@ local function addToggle(menu, label, filters, key, changed)
 end
 
 local function levelChoices(members, selected)
-    local maxLevel = math.max(raidLevel, selected or 0)
+    local maxLevel = math.max(ns.maxLevel, selected or 0)
     for _, member in ipairs(members) do
         maxLevel = math.max(maxLevel, member.level or 0)
     end
@@ -73,8 +72,8 @@ local function includesClass(player, selected, choice)
 end
 
 local function includesRole(person, selected)
-    return not next(selected) or selected[ns.Role(person, "main")]
-        or (ns.HasOffSpec(person) and selected[ns.Role(person, "off")])
+    return not next(selected) or selected[ns.Role(person, ns.specChoice.main)]
+        or (ns.HasOffSpec(person) and selected[ns.Role(person, ns.specChoice.off)])
 end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
@@ -131,11 +130,11 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     end
 
     button:SetupMenu(function(owner, root)
-        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, classLabel, owner, "classes")
-        addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, owner, "roles")
-        addToggle(root, "Online", filters, "onlineOnly", changed)
+        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, classLabel, owner, ns.filterGroup.classes)
+        addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, owner, ns.filterGroup.roles)
+        addToggle(root, ns.labels.online, filters, "onlineOnly", changed)
         addToggle(root, "Unassigned", filters, "hideAssigned", changed)
-        addLevelMenu(root:CreateButton("Level"), filters, getMembers(), changed)
+        addLevelMenu(root:CreateButton(ns.labels.level), filters, getMembers(), changed)
 
         root:CreateDivider()
         clear = root:CreateButton("Clear filters", function()

@@ -68,8 +68,8 @@ end
 UIParent = { GetWidth = function() return 1920 end, GetHeight = function() return 1080 end }
 UISpecialFrames, GameTooltip, CreateColor = {}, widget(), noop
 local ns = { CreateBoard = widget }
-for _, file in ipairs({ "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "Model/Composition",
-    "UI/Widgets", "UI/CoverageOptions", "UI/GuildFilters", "UI/Summary", "UI/Window" }) do
+for _, file in ipairs({ "Data/Keys", "Data/Labels", "Data/Classes", "Data/Effects", "Model/Plans", "Model/Coverage", "Model/Composition",
+    "UI/Style", "UI/Widgets", "UI/CoverageOptions", "UI/GuildFilters", "UI/Summary", "UI/Window" }) do
     assert(loadfile(file .. ".lua"))("GuildRaidRoster", ns)
 end
 local W = ns.Widgets
@@ -160,18 +160,19 @@ local function submit(name)
 end
 
 -- Updating native menu text must not widen either column or restore a long caption.
-local fixedWidth = dropdown:GetWidth()
+local headerStyle = ns.style.summary
+local fixedWidth = headerStyle.dropdownWidth
 local unassigned, available = cells.UNKNOWN, cells[dropdown.parent]
 assert(fixedWidth == 160 and dropdown.caption == "Recommended")
 assert(not unassigned.shown)
 local iconSize = unassigned.icon.width
-assert(iconSize > 0 and iconSize == unassigned.icon.height and iconSize <= unassigned.height,
+assert(iconSize == headerStyle.unassignedIconSize and iconSize > 0
+    and iconSize == unassigned.icon.height and iconSize <= unassigned.height,
     "The unassigned icon must be square and fit the header")
 assert(unassigned.icon.texture == "Interface\\GossipFrame\\ActiveQuestIcon")
--- assert(unassigned.icon.blendMode == nil or unassigned.icon.blendMode == "BLEND")
 assert(unassigned.icon.point[1] == "RIGHT")
 assert(unassigned.value.point[2] == unassigned.icon and unassigned.value.point[3] == "LEFT"
-    and unassigned.value.point[4] == 2)
+    and unassigned.value.point[4] == -headerStyle.unassignedIconGap)
 local function countWidth(status)
     return status.value:GetUnboundedStringWidth() + (status.icon and status.icon.width - status.value.point[4] or 0)
 end
@@ -809,7 +810,7 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
         button:OnEnter()
         assert(GameTooltip:GetText() == "Coverage · Recommended")
     end
-    assert(buttonWidth == 160)
+    assert(buttonWidth == fixedWidth)
     local missing, total = cells.UNKNOWN, cells[button.parent]
     other.analysis.roles.UNKNOWN = 40
     for _, report in ipairs(other.analysis.effects) do report.status = "Available" end

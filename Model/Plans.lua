@@ -1,6 +1,11 @@
 local _, ns = ...
+local Kind, Location = ns.planKind, ns.planLocation
 local Plans = {}
 ns.Plans = Plans
+
+function Plans.IsGuildKind(kind)
+    return kind == Kind.drafts or kind == Kind.published
+end
 
 local function scopeTemplate()
     return { order = {}, plans = {}, people = {} }
@@ -47,6 +52,9 @@ function Plans.CleanName(text)
 end
 
 Plans.maxNameLength = 72
+Plans.maxAssignmentNameLength = 32
+Plans.maxPlayerNameLength = 48
+Plans.maxGuestLevel = ns.maxLevel
 Plans.raidOptions = {
     { size = 10, maxCount = 4 },
     { size = 20, maxCount = 2 },
@@ -54,7 +62,12 @@ Plans.raidOptions = {
 }
 
 local raidLimits = {}
-for _, option in ipairs(Plans.raidOptions) do raidLimits[option.size] = option.maxCount end
+Plans.maxPlayers = 0
+for _, option in ipairs(Plans.raidOptions) do
+    raidLimits[option.size] = option.maxCount
+    Plans.maxPlayers = math.max(Plans.maxPlayers, option.size * option.maxCount)
+end
+Plans.maxGroups = Plans.maxPlayers / ns.groupSize
 
 function Plans.MaxRaidCount(size)
     return raidLimits[size] or 0
@@ -67,10 +80,15 @@ local function isSplitSize(capacity, raidSize)
     return count >= 2 and count <= limit and count % 1 == 0
 end
 
+local function validLayout(size, teamSize)
+    if type(size) ~= "number" or size <= 0 or size > Plans.maxPlayers or size % ns.groupSize ~= 0 then return false end
+    if teamSize then return type(teamSize) == "number" and isSplitSize(size, teamSize) end
+    return Plans.MaxRaidCount(size) > 0
+end
+
 function Plans.Validate(scope, name, size, currentId, teamSize)
     if name == "" then return "Enter a name for the plan." end
-    local validLayout = teamSize and isSplitSize(size, teamSize) or (not teamSize and Plans.MaxRaidCount(size) > 0)
-    if not validLayout then return "Choose a raid size and count." end
+    if not validLayout(size, teamSize) then return "Choose a raid size and count." end
     for _, id in ipairs(scope.order) do
         if id ~= currentId and scope.plans[id].name:lower() == name:lower() then
             return "A plan with that name already exists."
@@ -89,6 +107,26 @@ end
 
 function Plans.TeamForSlot(plan, index)
     if plan.teamSize then return math.ceil(index / plan.teamSize) end
+end
+
+function Plans.GroupCount(plan)
+    return plan.size / ns.groupSize
+end
+
+function Plans.SlotForGroup(group, seat)
+    return (group - 1) * ns.groupSize + seat
+end
+
+function Plans.GroupForSlot(index)
+    return math.ceil(index / ns.groupSize)
+end
+
+function Plans.GroupsPerTeam(plan)
+    return (plan.teamSize or plan.size) / ns.groupSize
+end
+
+function Plans.TeamForGroup(plan, group)
+    return Plans.TeamForSlot(plan, Plans.SlotForGroup(group, 1))
 end
 
 function Plans.TeamName(plan, team)
@@ -157,14 +195,14 @@ function Plans.Edit(scope, plan, name, size, teamSize)
 end
 
 function Plans.IsGroup(plan, number)
-    return plan and type(number) == "number" and number % 1 == 0 and number >= 1 and number <= plan.size / ns.groupSize
+    return plan and type(number) == "number" and number % 1 == 0 and number >= 1 and number <= Plans.GroupCount(plan)
 end
 
 -- Slots and custom names use the group index across the whole plan.
 -- Only the displayed number starts over for each team.
 function Plans.DisplayGroupNumber(plan, number)
     if not plan.teamSize then return number end
-    local groupsPerTeam = plan.teamSize / ns.groupSize
+    local groupsPerTeam = Plans.GroupsPerTeam(plan)
     return (number - 1) % groupsPerTeam + 1
 end
 
@@ -172,9 +210,12 @@ function Plans.DefaultGroupLabel(plan, number)
     return ("Group %d"):format(Plans.DisplayGroupNumber(plan, number))
 end
 
+function Plans.GroupName(plan, number)
+    return plan.groupNames and plan.groupNames[number]
+end
+
 function Plans.GroupLabel(plan, number)
-    local name = plan.groupNames and plan.groupNames[number]
-    return name or Plans.DefaultGroupLabel(plan, number)
+    return Plans.GroupName(plan, number) or Plans.DefaultGroupLabel(plan, number)
 end
 
 function Plans.RenameGroup(scope, plan, number, name)
@@ -182,7 +223,7 @@ function Plans.RenameGroup(scope, plan, number, name)
     if not Plans.IsGroup(plan, number) then return end
     name = Plans.CleanName(name)
     name = name ~= "" and name or nil
-    if (plan.groupNames and plan.groupNames[number]) == name then return end
+    if Plans.GroupName(plan, number) == name then return end
     plan.groupNames = plan.groupNames or {}
     plan.groupNames[number] = name
     markUpdated(scope, plan)
@@ -191,11 +232,10 @@ end
 function Plans.SwapGroups(scope, plan, first, second)
     if plan.locked then return end
     if first == second or not Plans.IsGroup(plan, first) or not Plans.IsGroup(plan, second) then return end
-    local source, target = (first - 1) * ns.groupSize, (second - 1) * ns.groupSize
     local names = plan.groupNames
     local changed = names and names[first] ~= names[second]
     for seat = 1, ns.groupSize do
-        local a, b = source + seat, target + seat
+        local a, b = Plans.SlotForGroup(first, seat), Plans.SlotForGroup(second, seat)
         if plan.slots[a] ~= plan.slots[b] then changed = true end
         plan.slots[a], plan.slots[b] = plan.slots[b], plan.slots[a]
     end
@@ -208,7 +248,7 @@ function Plans.SwapTeams(scope, plan, first, second)
     if plan.locked then return end
     if first == second or not Plans.TeamBounds(plan, first) or not Plans.TeamBounds(plan, second) then return end
 
-    local groupsPerTeam = plan.teamSize / ns.groupSize
+    local groupsPerTeam = Plans.GroupsPerTeam(plan)
     local source, target = (first - 1) * groupsPerTeam, (second - 1) * groupsPerTeam
     for group = 1, groupsPerTeam do Plans.SwapGroups(scope, plan, source + group, target + group) end
 
@@ -281,8 +321,8 @@ end
 function Plans.CopySpecs(target, source)
     target.mainSpec, target.mainRole = source.mainSpec, source.mainRole
     target.offSpec, target.offRole = source.offSpec, source.offRole
-    target.mainTalents = copyTalents(target, source, "main")
-    target.offTalents = copyTalents(target, source, "off")
+    target.mainTalents = copyTalents(target, source, ns.specChoice.main)
+    target.offTalents = copyTalents(target, source, ns.specChoice.off)
 end
 
 local function copyPeople(plan, people)
@@ -337,7 +377,15 @@ function Plans.SaveHistory(database, scope, plan, savedAt)
     return record
 end
 
-local function validText(value, length)
+-- Name inputs count characters. Snapshot fields are bounded in UTF-8 bytes.
+local maxBytesPerCharacter = 4
+local planNameBytes = Plans.maxNameLength * maxBytesPerCharacter
+local assignmentNameBytes = Plans.maxAssignmentNameLength * maxBytesPerCharacter
+local playerFieldBytes = Plans.maxPlayerNameLength * maxBytesPerCharacter
+local maxSnapshotLevel = 200
+Plans.maxIdentifierBytes = 120
+
+function Plans.ValidText(value, length)
     return type(value) == "string" and #value > 0 and #value <= length and not value:find("[%c|]")
 end
 
@@ -346,10 +394,8 @@ local function validIndex(value, limit)
 end
 
 function Plans.ValidateSnapshot(source)
-    if type(source) ~= "table" or not validText(source.name, 288)
-        or type(source.size) ~= "number" or source.size <= 0 or source.size > 40 or source.size % ns.groupSize ~= 0
-        or (source.teamSize and (type(source.teamSize) ~= "number" or not isSplitSize(source.size, source.teamSize)))
-        or (not source.teamSize and Plans.MaxRaidCount(source.size) == 0)
+    if type(source) ~= "table" or not Plans.ValidText(source.name, planNameBytes)
+        or not validLayout(source.size, source.teamSize)
         or type(source.slots) ~= "table" or type(source.bench) ~= "table"
         or type(source.people) ~= "table" or type(source.groupNames) ~= "table" then return end
 
@@ -359,18 +405,18 @@ function Plans.ValidateSnapshot(source)
     }
     local seen = {}
     local function readEntry(entry)
-        if type(entry) ~= "table" or not validText(entry.id, 120) or seen[entry.id] then return end
+        if type(entry) ~= "table" or not Plans.ValidText(entry.id, Plans.maxIdentifierBytes) or seen[entry.id] then return end
         local id = entry.id
         local player = source.people[id]
-        if type(player) ~= "table" or not validText(player.name, 192) then return end
+        if type(player) ~= "table" or not Plans.ValidText(player.name, playerFieldBytes) then return end
         seen[id] = true
         local person = { id = id, name = player.name, guest = player.guest == true or nil }
         for _, key in ipairs({ "fullName", "guid", "class", "mainSpec", "mainRole", "offSpec", "offRole" }) do
-            if validText(player[key], 192) then person[key] = player[key] end
+            if Plans.ValidText(player[key], playerFieldBytes) then person[key] = player[key] end
         end
-        if validIndex(player.level, 200) then person.level = player.level end
-        person.mainTalents = copyTalents(person, player, "main")
-        person.offTalents = copyTalents(person, player, "off")
+        if validIndex(player.level, maxSnapshotLevel) then person.level = player.level end
+        person.mainTalents = copyTalents(person, player, ns.specChoice.main)
+        person.offTalents = copyTalents(person, player, ns.specChoice.off)
         snapshot.people[id] = person
         return { id = id, useOff = entry.useOff == true or nil }
     end
@@ -386,14 +432,14 @@ function Plans.ValidateSnapshot(source)
     end
     for index = 1, #source.bench do if not snapshot.bench[index] then return end end
     for index, name in pairs(source.groupNames) do
-        if validIndex(index, 40 / ns.groupSize) and validText(name, 128) then snapshot.groupNames[index] = name end
+        if validIndex(index, Plans.maxGroups) and Plans.ValidText(name, assignmentNameBytes) then snapshot.groupNames[index] = name end
     end
     if type(source.teamNames) == "table" then
         for size, names in pairs(source.teamNames) do
             if type(size) == "number" and Plans.MaxRaidCount(size) > 1 and type(names) == "table" then
                 snapshot.teamNames[size] = {}
                 for index, name in pairs(names) do
-                    if validIndex(index, Plans.MaxRaidCount(size)) and validText(name, 128) then snapshot.teamNames[size][index] = name end
+                    if validIndex(index, Plans.MaxRaidCount(size)) and Plans.ValidText(name, assignmentNameBytes) then snapshot.teamNames[size][index] = name end
                 end
             end
         end
@@ -462,11 +508,11 @@ end
 
 function Plans.RestoreDeleted(scope, plan)
     local kind = plan.deletedFrom
-    if kind ~= "plans" and kind ~= "history" then return end
-    if kind == "plans" and scope.plans[plan.id] then return end
+    if kind ~= Kind.personal and kind ~= Kind.history then return end
+    if kind == Kind.personal and scope.plans[plan.id] then return end
     if not Plans.ForgetDeleted(scope, plan) then return end
     plan.deletedFrom, plan.deletedAt = nil, nil
-    if kind == "history" then
+    if kind == Kind.history then
         local history = scope.history
         local index = #history + 1
         while index > 1 and history[index - 1].savedAt > plan.savedAt do index = index - 1 end
@@ -483,7 +529,7 @@ function Plans.DeleteHistory(scope, record)
     for index, saved in ipairs(scope.history or {}) do
         if saved == record then
             table.remove(scope.history, index)
-            Plans.KeepDeleted(scope, "history", record)
+            Plans.KeepDeleted(scope, Kind.history, record)
             return true
         end
     end
@@ -505,7 +551,7 @@ end
 
 function Plans.Delete(scope, plan)
     if not Plans.RemovePersonal(scope, plan) then return end
-    Plans.KeepDeleted(scope, "plans", plan)
+    Plans.KeepDeleted(scope, Kind.personal, plan)
     return true
 end
 
@@ -521,8 +567,6 @@ function Plans.SavePerson(scope, member, plan)
     people[person.id] = person
     return person
 end
-
-Plans.maxGuestLevel = 60
 
 -- Older guests have no saved level. Apply the default without rewriting snapshots.
 function Plans.PlayerLevel(player)
@@ -547,16 +591,16 @@ function Plans.NewGuest(database, scope, name, class, plan, level)
 end
 
 function Plans.SpecChoice(player, entry)
-    return entry and entry.useOff and ns.HasOffSpec(player) and "off" or "main"
+    return entry and entry.useOff and ns.HasOffSpec(player) and ns.specChoice.off or ns.specChoice.main
 end
 
 function Plans.Find(plan, id)
     for index = 1, plan.size do
         local entry = plan.slots[index]
-        if entry and entry.id == id then return "slots", index, entry end
+        if entry and entry.id == id then return Location.slots, index, entry end
     end
     for index, entry in ipairs(plan.bench) do
-        if entry.id == id then return "bench", index, entry end
+        if entry.id == id then return Location.bench, index, entry end
     end
 end
 
@@ -576,7 +620,7 @@ function Plans.SetSpecs(scope, plan, person, draft)
     if editLevel then
         if not Plans.ValidGuestLevel(draft.level) then return end
         person.level = draft.level
-    elseif sameSpec(person, draft, "main") and sameSpec(person, draft, "off") then
+    elseif sameSpec(person, draft, ns.specChoice.main) and sameSpec(person, draft, ns.specChoice.off) then
         return
     end
     Plans.CopySpecs(person, draft)
@@ -598,8 +642,7 @@ end
 function Plans.FirstOpen(plan, group, team)
     local first, last = Plans.TeamBounds(plan, team)
     if group then
-        first = (group - 1) * ns.groupSize + 1
-        last = first + ns.groupSize - 1
+        first, last = Plans.SlotForGroup(group, 1), Plans.SlotForGroup(group, ns.groupSize)
     end
     for index = first or 1, last or plan.size do
         if not plan.slots[index] then return index end
@@ -607,9 +650,9 @@ function Plans.FirstOpen(plan, group, team)
 end
 
 local function removeAt(plan, list, index)
-    if list == "bench" then
+    if list == Location.bench then
         table.remove(plan.bench, index)
-    elseif list == "slots" then
+    elseif list == Location.slots then
         plan.slots[index] = nil
     end
 end
@@ -626,20 +669,20 @@ end
 -- An already planned player swaps places, including between a seat and a bench row.
 function Plans.Move(scope, plan, id, to, index)
     if plan.locked then return end
-    if to == "slots" and (not index or index < 1 or index > plan.size or index % 1 ~= 0) then return end
-    if to ~= "slots" and to ~= "bench" then return end
+    if to == Location.slots and (not index or index < 1 or index > plan.size or index % 1 ~= 0) then return end
+    if to ~= Location.slots and to ~= Location.bench then return end
     local from, source, entry = Plans.Find(plan, id)
     if from == to and source == index then return end
 
-    if to == "bench" and not from then
+    if to == Location.bench and not from then
         plan.bench[#plan.bench + 1] = { id = id }
         markUpdated(scope, plan)
         return true
     end
 
     local target = index and plan[to][index]
-    if to == "bench" and not target then
-        if from == "bench" and source == #plan.bench then return end
+    if to == Location.bench and not target then
+        if from == Location.bench and source == #plan.bench then return end
         index = #plan.bench + 1
     end
     if target then
@@ -650,7 +693,7 @@ function Plans.Move(scope, plan, id, to, index)
         end
     elseif from then
         removeAt(plan, from, source)
-        if from == "bench" and to == "bench" then index = index - 1 end
+        if from == Location.bench and to == Location.bench then index = index - 1 end
     end
     plan[to][index] = entry or { id = id }
     markUpdated(scope, plan)
@@ -681,7 +724,7 @@ function Plans.Export(scope, plan, team)
     local function addPlayer(entry)
         local player = entry and people[entry.id]
         if not player then
-            lines[#lines + 1] = entry and "- Unknown character" or "- Open"
+            lines[#lines + 1] = entry and "- " .. ns.labels.unknownCharacter or "- Open"
             return
         end
         local class = ns.ClassName(player.class)
@@ -691,7 +734,7 @@ function Plans.Export(scope, plan, team)
 
     local function addGroups(firstSlot, lastSlot, heading)
         for groupStart = firstSlot, lastSlot, ns.groupSize do
-            addSection(Plans.GroupLabel(plan, math.ceil(groupStart / ns.groupSize)), heading)
+            addSection(Plans.GroupLabel(plan, Plans.GroupForSlot(groupStart)), heading)
             for index = groupStart, groupStart + ns.groupSize - 1 do addPlayer(plan.slots[index]) end
         end
     end
@@ -708,7 +751,7 @@ function Plans.Export(scope, plan, team)
         addGroups(1, plan.size, "##")
     end
     if not first and #plan.bench > 0 then
-        addSection("Bench", "##")
+        addSection(ns.labels.bench, "##")
         for _, entry in ipairs(plan.bench) do addPlayer(entry) end
     end
     return table.concat(lines, "\n")

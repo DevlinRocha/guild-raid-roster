@@ -1,4 +1,5 @@
 local _, ns = ...
+local unknownClass = "UNKNOWN"
 local Plans = ns.Plans
 
 -- A nil team includes the entire plan. A group sees its own lineup plus
@@ -10,18 +11,18 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
     local view
     if plan then
         local people = Plans.People(scope, plan)
-        if focusGroup then team = Plans.TeamForSlot(plan, focusGroup * ns.groupSize) end
+        if focusGroup then team = Plans.TeamForGroup(plan, focusGroup) end
         local first, last = Plans.TeamBounds(plan, team)
         first, last = first or 1, last or plan.size
         view = {
-            firstGroup = focusGroup or math.ceil(first / ns.groupSize),
-            lastGroup = focusGroup or last / ns.groupSize,
-            groupsPerTeam = (plan.teamSize or plan.size) / ns.groupSize,
+            firstGroup = focusGroup or Plans.GroupForSlot(first),
+            lastGroup = focusGroup or Plans.GroupForSlot(last),
+            groupsPerTeam = Plans.GroupsPerTeam(plan),
         }
         for index = first, last do
             local entry = plan.slots[index]
             if entry then
-                local group = math.ceil(index / ns.groupSize)
+                local group = Plans.GroupForSlot(index)
                 local player = people[entry.id]
                 local member
                 if player then
@@ -31,7 +32,7 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
                 end
                 if not focusGroup or group == focusGroup then
                     if focusGroup and member then members[#members + 1] = member end
-                    local role = member and member.role or "UNKNOWN"
+                    local role = member and member.role or ns.unassignedRole
                     result.total = result.total + 1
                     result.roles[role] = (result.roles[role] or 0) + 1
                     if player and player.class then
@@ -69,19 +70,19 @@ function ns.CompositionRows(analysis, class, role)
         if (not class or player.class == class) and (not role or member.role == role) then
             -- Spec definitions are class-specific, even for shared names like Protection.
             -- Use the class token for players without a spec.
-            local key = ns.Spec(player, member.choice) or (ns.classes[player.class] and player.class or "UNKNOWN")
+            local key = ns.Spec(player, member.choice) or (ns.classes[player.class] and player.class or unknownClass)
             local players = groups[key] or {}
             groups[key] = players
             players[#players + 1] = { name = player.name or tostring(member.id), group = member.group }
         end
     end
 
-    if role == "UNKNOWN" and analysis.missingProfiles then
-        local players = groups.UNKNOWN or {}
+    if role == ns.unassignedRole and analysis.missingProfiles then
+        local players = groups[unknownClass] or {}
         for _, group in ipairs(analysis.missingProfiles) do
-            players[#players + 1] = { name = "Unknown character", group = group }
+            players[#players + 1] = { name = ns.labels.unknownCharacter, group = group }
         end
-        groups.UNKNOWN = players
+        groups[unknownClass] = players
     end
 
     -- Group numbers run across the entire board in team order, regardless of team names.
@@ -102,6 +103,6 @@ function ns.CompositionRows(analysis, class, role)
         for _, spec in ipairs(ns.classes[token].specs) do add(token, spec) end
         add(token)
     end
-    add("UNKNOWN")
+    add(unknownClass)
     return rows
 end

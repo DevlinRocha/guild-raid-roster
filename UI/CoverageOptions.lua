@@ -1,4 +1,5 @@
 local _, ns = ...
+local EditorMode = { new = "new", edit = "edit", ranks = "ranks" }
 local W, Coverage = ns.Widgets, ns.Coverage
 
 local function addSources(tip, effect)
@@ -8,10 +9,10 @@ local function addSources(tip, effect)
             for _, source in ipairs(effect.sources) do
                 if source.class == class then names[#names + 1] = source.name end
             end
-            tip:AddLine(ns.ClassName(class) .. "  ·  " .. table.concat(names, ", "), 0.87, 0.83, 0.73, true)
+            W.AddWrappedLine(tip, ns.ClassName(class) .. "  ·  " .. table.concat(names, ", "), W.colors.requirement)
         end
     end
-    tip:AddLine("Each player counts once. Check talents, pets and training where indicated.", 0.65, 0.69, 0.74, true)
+    W.AddWrappedLine(tip, "Each player counts once. Check talents, pets and training where indicated.", W.colors.muted)
 end
 
 -- Menu items preview exactly the hovered rank. Saved preferences can fall back downward.
@@ -19,7 +20,7 @@ local function addSpellPreview(tip, effect, preferred, exact)
     local spellID, rank, description = ns.CoveragePreviewID(effect, preferred, exact)
     if not spellID then
         local message = exact and ("Rank %d unavailable."):format(preferred) or "Spell details are unavailable."
-        tip:AddLine(message, 0.65, 0.69, 0.74, true)
+        W.AddWrappedLine(tip, message, W.colors.muted)
         return
     end
     if tip.SetSpellByID and not description then
@@ -27,10 +28,10 @@ local function addSpellPreview(tip, effect, preferred, exact)
         if not exact then tip:AddLine(" ") end
     else
         description = description or (C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID))
-        if description and description ~= "" then tip:AddLine(description, 1, 0.82, 0, true) end
+        if description and description ~= "" then W.AddWrappedLine(tip, description, W.colors.gold) end
     end
     if rank < preferred then
-        tip:AddLine(("Rank %d unavailable. Showing Rank %d."):format(preferred, rank), 0.65, 0.69, 0.74, true)
+        W.AddWrappedLine(tip, ("Rank %d unavailable. Showing Rank %d."):format(preferred, rank), W.colors.muted)
     end
 end
 
@@ -44,7 +45,7 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
     -- Native spell tooltips include rank, current wording and deferred data loading.
     if effect.unverified then
         if not hasCheckDetails then
-            tip:AddLine("The client could not verify this spell. Check its availability.", 1, 0.82, 0, true)
+            W.AddWrappedLine(tip, "The client could not verify this spell. Check its availability.", W.colors.gold)
         end
     elseif C_Spell then
         addSpellPreview(tip, effect, Coverage.PinnedRank(effect, ranks) or effect.tooltipRank)
@@ -57,26 +58,25 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
     end
     local scope = effect.raidWide and "  ·  Raid-wide" or effect.party and "  ·  Party only" or ""
     local level = #effect.rankIDs > 1 and ("Coverage from level " .. effect.level) or ("Level " .. effect.level .. "+")
-    tip:AddLine(requirement .. "  ·  " .. level .. scope, 0.87, 0.83, 0.73, true)
+    W.AddWrappedLine(tip, requirement .. "  ·  " .. level .. scope, W.colors.requirement)
     if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
         tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
     end
     return tip
 end
 
-local presets = Coverage.presets
 
 local function byName(a, b) return a:lower() < b:lower() end
 
 function W.CoverageDropdown(parent, window, layout)
     local function selection()
         local mode = window.database.coverage.mode
-        return presets[mode] or mode
+        return Coverage.presets[mode] or mode
     end
     local button = W.PaneDropdown(parent, window, "Coverage", layout, selection, function(tip)
-        tip:AddLine("Each plan remembers your choice. Only you see it.", 0.92, 0.87, 0.76, true)
-        tip:AddLine("New views copy the current selection. Editing a view updates every plan using it.", 0.65, 0.69, 0.74, true)
-        tip:AddLine("Spell tooltips use a reference rank. Players may know a different rank.", 0.65, 0.69, 0.74, true)
+        W.AddWrappedLine(tip, "Each plan remembers your choice. Only you see it.")
+        W.AddWrappedLine(tip, "New views copy the current selection. Editing a view updates every plan using it.", W.colors.muted)
+        W.AddWrappedLine(tip, "Spell tooltips use a reference rank. Players may know a different rank.", W.colors.muted)
     end)
     button:SetupMenu(function(_, root)
         if window.drag then return end
@@ -90,20 +90,21 @@ function W.CoverageDropdown(parent, window, layout)
         local names = {}
         for name in pairs(settings.views) do names[#names + 1] = name end
         table.sort(names, byName)
-        if #names > 6 then root:SetScrollMode(260) end
-        root:CreateRadio(presets.recommended, selected, selectMode, "recommended")
-        root:CreateRadio(presets.all, selected, selectMode, "all")
+        if #names > 6 then root:SetScrollMode(ns.style.menuScrollHeight) end
+        for _, mode in ipairs(Coverage.presetOrder) do
+            root:CreateRadio(Coverage.presets[mode], selected, selectMode, mode)
+        end
         if #names > 0 then
             root:CreateTitle("Custom views")
             for _, name in ipairs(names) do root:CreateRadio(name, selected, selectMode, name) end
         end
         root:CreateDivider()
-        root:CreateButton("New view...", function() window.dialogs.coverage:Open("new") end)
+        root:CreateButton("New view...", function() window.dialogs.coverage:Open(EditorMode.new) end)
         if settings.views[settings.mode] then
-            root:CreateButton("Edit view...", function() window.dialogs.coverage:Open("edit") end)
+            root:CreateButton("Edit view...", function() window.dialogs.coverage:Open(EditorMode.edit) end)
             root:CreateRedHighlightButton("Delete view...", function() window.dialogs.coverage:ConfirmDelete() end)
         else
-            root:CreateButton("Edit ranks...", function() window.dialogs.coverage:Open("ranks") end)
+            root:CreateButton("Edit ranks...", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
         end
     end)
     return button
@@ -129,8 +130,8 @@ local function updateProviderClasses(row, effect)
                 local icon = icons[count]
                 if not icon then
                     icon = row:CreateTexture(nil, "ARTWORK")
-                    icon:SetSize(16, 16)
-                    icon:SetPoint("LEFT", row.class, "LEFT", (count - 1) * 19, 0)
+                    icon:SetSize(ns.style.classIconSize, ns.style.classIconSize)
+                    icon:SetPoint("LEFT", row.class, "LEFT", (count - 1) * (ns.style.classIconSize + 3), 0)
                     icons[count] = icon
                 end
                 W.ClassIcon(icon, class)
@@ -185,7 +186,7 @@ local editorTitles = { new = "New coverage view", edit = "Edit coverage view", r
 
 function ns.CreateCoverageOptions(overlay, window, createDialog)
     local width, height = 484, 446
-    local panel = createDialog(overlay, width, height, "Save")
+    local panel = createDialog(overlay, width, height, ns.labels.save)
     local label = W.Text(panel, nil, W.colors.muted)
     label:SetPoint("TOPLEFT", 16, -40)
     local input = W.Input(panel, width - 104, 32)
@@ -243,7 +244,7 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         row.class = W.Text(row, nil, W.colors.muted)
         row.class:SetWidth(80)
         row.class:SetPoint("RIGHT", row.rankButton, "LEFT", -10, 0)
-        row.name = W.Text(row, "GameFontHighlight", W.colors.cream)
+        row.name = W.Text(row, W.fonts.text, W.colors.cream)
         row.name:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
         row.name:SetPoint("RIGHT", row.class, "LEFT", -10, 0)
         row:SetScript("OnClick", function(self)
@@ -296,19 +297,19 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
     reset:SetPoint("BOTTOMLEFT", 12, 11)
     reset:SetupMenu(function(_, root)
         root:CreateTitle("This tab only")
-        root:CreateButton("Reset selections", function() editTab("selections") end)
-        root:CreateButton("Reset ranks", function() editTab("ranks") end)
-        root:CreateButton("Reset everything", function() editTab("everything") end)
+        root:CreateButton("Reset selections", function() editTab(Coverage.tabAction.selections) end)
+        root:CreateButton("Reset ranks", function() editTab(Coverage.tabAction.ranks) end)
+        root:CreateButton("Reset everything", function() editTab(Coverage.tabAction.everything) end)
     end)
-    local clear = W.Button(panel, 86, 24, "Clear tab", function() editTab("clear") end)
+    local clear = W.Button(panel, 86, 24, "Clear tab", function() editTab(Coverage.tabAction.clear) end)
     clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
-    local resetRanks = W.Button(panel, 120, 24, "Reset tab ranks", function() editTab("ranks") end)
+    local resetRanks = W.Button(panel, 120, 24, "Reset tab ranks", function() editTab(Coverage.tabAction.ranks) end)
     resetRanks:SetPoint("BOTTOMLEFT", 12, 11)
 
     function panel:Open(action)
         local settings = window.database.coverage
-        local ranksOnly = action == "ranks"
-        self.previous = action == "edit" and settings.mode or nil
+        local ranksOnly = action == EditorMode.ranks
+        self.previous = action == EditorMode.edit and settings.mode or nil
         self.selection = not ranksOnly and Coverage.EditSelection(settings) or nil
         self.ranks = Coverage.EditRanks(settings)
         self.title:SetText(editorTitles[action])
@@ -336,9 +337,9 @@ function ns.CreateCoverageOptions(overlay, window, createDialog)
         overlay:Hide()
     end
 
-    local confirm = createDialog(overlay, 370, 148, "Delete")
+    local confirm = createDialog(overlay, 370, 148, ns.labels.delete)
     confirm.title:SetText("Delete coverage view?")
-    local message = W.Text(confirm, "GameFontHighlight", W.colors.cream)
+    local message = W.Text(confirm, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -42)
     message:SetPoint("TOPRIGHT", -18, -42)
     message:SetWordWrap(true)
