@@ -1,4 +1,5 @@
 local _, ns = ...
+local labels = ns.labels
 local W, Plans = ns.Widgets, ns.Plans
 local Dialogs = {}
 ns.Dialogs = Dialogs
@@ -15,7 +16,7 @@ function Dialogs.Create(overlay, width, height, actionLabel)
     panel:SetSize(width, height)
     panel.title = panel.TitleContainer.TitleText
 
-    local cancel = W.Button(panel, 80, 24, actionLabel and "Cancel" or "Done", function()
+    local cancel = W.Button(panel, 80, 24, actionLabel and labels.cancel or labels.done, function()
         if panel.Cancel then panel:Cancel() else overlay:Hide() end
     end)
     cancel:SetPoint("BOTTOMRIGHT", -12, 11)
@@ -41,7 +42,7 @@ function Dialogs.ErrorLabel(panel)
 end
 
 local function createAssignmentNameDialog(overlay, window, kind, getName, rename, defaultLabel)
-    local panel = Dialogs.Create(overlay, 364, 145, ns.labels.save)
+    local panel = Dialogs.Create(overlay, 364, 145, labels.save)
     Dialogs.FieldLabel(panel, kind .. " Name", 18, 39)
     local input = Dialogs.Input(panel, overlay, 328, Plans.maxAssignmentNameLength)
     input:SetPoint("TOPLEFT", 18, -54)
@@ -140,12 +141,13 @@ function ns.CreateDialogs(window)
         overlay = overlay,
         plan = ns.CreatePlanDialog(overlay, window),
         player = ns.CreatePlayerDialog(overlay, window),
-        group = createAssignmentNameDialog(overlay, window, "Group", Plans.GroupName, Plans.RenameGroup, Plans.DefaultGroupLabel),
-        team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
+        group = createAssignmentNameDialog(overlay, window, labels.group,
+            Plans.GroupName, Plans.RenameGroup, Plans.DefaultGroupLabel),
+        team = createAssignmentNameDialog(overlay, window, labels.team, Plans.TeamName, Plans.RenameTeam),
         delete = ns.CreateDeleteDialog(overlay, window),
-        export = createCopyDialog(overlay, "Copy Roster", 492, true),
-        copyName = createCopyDialog(overlay, ns.labels.copyName, 332),
-        copyArmory = createCopyDialog(overlay, ns.labels.copyArmory, 548),
+        export = createCopyDialog(overlay, labels.copyRoster, 492, true),
+        copyName = createCopyDialog(overlay, labels.copyName, 332),
+        copyArmory = createCopyDialog(overlay, labels.copyArmory, 548),
         permissions = ns.CreateGuildPermissions(overlay, window),
         library = ns.CreatePlanLibrary(overlay, window),
         coverage = ns.CreateCoverageOptions(overlay, window),

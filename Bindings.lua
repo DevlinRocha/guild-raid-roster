@@ -1,7 +1,6 @@
 local _, ns = ...
 local action = "GUILDRAIDROSTER_TOGGLE"
-local defaultKey = "CTRL-J"
-local Bindings = { label = "Toggle " .. ns.labels.title }
+local Bindings = { label = "Toggle " .. ns.labels.title, defaultKey = "CTRL-J" }
 ns.Bindings = Bindings
 
 BINDING_HEADER_GUILDRAIDROSTER = ns.labels.title
@@ -58,12 +57,12 @@ end
 -- An explicit reset replaces both GRR slots together, even if the default is in slot two.
 function Bindings.RestoreDefault()
     local keys = { Bindings.GetKeys() }
-    if keys[1] == defaultKey and not keys[2] then return true end
+    if keys[1] == Bindings.defaultKey and not keys[2] then return true end
     if InCombatLockdown() then return false, "Shortcuts unchanged during combat." end
-    if occupied(defaultKey, action) then
-        return false, GetBindingText(defaultKey) .. " is already in use. Shortcuts unchanged."
+    if occupied(Bindings.defaultKey, action) then
+        return false, GetBindingText(Bindings.defaultKey) .. " is already in use. Shortcuts unchanged."
     end
-    return saveKeys(1, keys, { defaultKey })
+    return saveKeys(1, keys, { Bindings.defaultKey })
 end
 
 local function applyDefault(database)
@@ -83,8 +82,8 @@ local function applyDefault(database)
 
     -- Only seed an unused key. Remember the check so clearing a binding stays intentional.
     checked[scope] = true
-    if Bindings.GetKeys() or occupied(defaultKey) then return true end
-    if Bindings.SetKey(1, defaultKey) then return true end
+    if Bindings.GetKeys() or occupied(Bindings.defaultKey) then return true end
+    if Bindings.SetKey(1, Bindings.defaultKey) then return true end
     checked[scope] = nil
     return false
 end

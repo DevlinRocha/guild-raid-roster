@@ -8,6 +8,7 @@
 ## SavedVariables: GuildRaidRosterDB, RaidRosterDB
 
 Data\Keys.lua
+Data\Icons.lua
 Data\Labels.lua
 Data\Options.lua
 Data\Classes.lua

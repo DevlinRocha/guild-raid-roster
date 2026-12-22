@@ -3,7 +3,7 @@ local W, style = ns.Widgets, ns.style
 
 local function applyCircleMask(row, texture)
     local mask = row:CreateMaskTexture(nil, "OVERLAY")
-    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetTexture(ns.icons.portraitMask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     mask:SetAllPoints(texture)
     texture:AddMaskTexture(mask)
 end

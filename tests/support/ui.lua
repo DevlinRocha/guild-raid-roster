@@ -52,7 +52,9 @@ function CreateFrame(_, name, parent, template)
     frame.GetName = function() return name end
     frame.TitleContainer, frame.Text = widget(), widget()
     frame.TitleContainer.TitleText = widget()
-    if template == "WowStyle1FilterDropdownTemplate" then
+    if template == "WowStyle1DropdownTemplate" then
+        function frame:OverrideText(label) self.caption = label end
+    elseif template == "WowStyle1FilterDropdownTemplate" then
         frame.OverrideText = false -- Compact dropdowns use SetText directly.
         frame.resizeToText = true
         function frame:UpdateText()

@@ -6,7 +6,7 @@ time = function() return now end
 
 local first = assert(Database.Initialize())
 local second = assert(Database.Initialize({}))
-assert(first.version == 3 and first.nextId == 1 and first.coverage.mode == "recommended")
+assert(first.version == 3 and first.nextId == 1 and first.coverage.mode == ns.coveragePreset.recommended)
 assert(first.scopes ~= second.scopes and first.window ~= second.window and first.coverage.views ~= second.coverage.views)
 assert(first.options ~= second.options and first.options.showSpecIcons and first.options.expandTooltips == false)
 assert(not first.options.rememberFilters and first.options.defaultTeamSize == 20 and first.options.defaultTeamCount == 1)
@@ -43,7 +43,7 @@ assert(bad.options.rememberFilters == false and not bad.scopes.personal.rosterFi
 local repaired = assert(Database.Initialize({ options = { showSpecIcons = 1, expandTooltips = "false" } }))
 assert(repaired.options.showSpecIcons == true and repaired.options.expandTooltips == false)
 assert(Database.GetScope(first, nil) == nil)
-local personal = Database.GetScope(first, "personal")
+local personal = Database.GetScope(first, ns.personalScope)
 assert(Plans.New(first, personal, "Fresh", 10).id == "1")
 assert(not next(second.scopes) and second.nextId == 1)
 

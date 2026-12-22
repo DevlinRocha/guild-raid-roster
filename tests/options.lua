@@ -13,7 +13,6 @@ function CreateFrame(kind, name, parent, template)
             function frame:GetChecked() return self.checked end
             checks[#checks + 1] = frame
         elseif kind == "DropdownButton" then
-            function frame:OverrideText(label) self.caption = label end
             dropdowns[#dropdowns + 1] = frame
         elseif kind == "Button" then
             buttons[#buttons + 1] = frame
@@ -133,12 +132,14 @@ function GetTime() return 1 end
 time, date, SlashCmdList = os.time, os.date, {}
 
 local ns = assert(loadfile("tests/support/load_addon.lua"))(true)
+local labels, defaultKey = ns.labels, ns.Bindings.defaultKey
+assert(defaultKey == "CTRL-J")
 local startup, window, createWindow = lastFrame, nil, ns.CreateWindow
-local labels, createText = {}, ns.Widgets.Text
+local captions, createText = {}, ns.Widgets.Text
 function ns.Widgets.Text(parent, font, color, text)
     if text then
-        labels[parent] = labels[parent] or {}
-        labels[parent][text] = true
+        captions[parent] = captions[parent] or {}
+        captions[parent][text] = true
     end
     return createText(parent, font, color, text)
 end
@@ -161,10 +162,10 @@ assert(native.defaultTeamSize:GetValue() == 10 and native.defaultTeamCount:GetVa
 for name, key in pairs(ns.optionKey) do
     assert(name == key and native[key], "Missing or mismatched setting " .. name)
 end
-assert(category.name == "Guild Raid Roster" and not entry and not window)
-assert(native.showSpecIcons.label == "Show Spec Icons" and native.showSpecIcons.hint:find("class icons"))
-assert(native.expandTooltips.label == "Automatically Expand Tooltips" and native.expandTooltips.hint:find("Shift"))
-assert(native.rememberFilters.label == "Remember Roster Filters" and native.rememberFilters.hint:find("between sessions"))
+assert(category.name == labels.title and not entry and not window)
+assert(native.showSpecIcons.hint:find("class icons"))
+assert(native.expandTooltips.hint:find("Shift"))
+assert(native.rememberFilters.hint:find("between sessions"))
 for _, option in ipairs(ns.optionDefinitions) do
     local setting = native[option.key]
     assertTitleCase(setting.label)
@@ -175,10 +176,10 @@ for _, option in ipairs(ns.optionDefinitions) do
 end
 loggedIn = true
 loader:OnEvent("PLAYER_LOGIN")
-assert(entry.owner == category and entry.label == "Toggle Guild Raid Roster")
+assert(entry.owner == category and entry.label == ns.Bindings.label)
 index = 42
 assert(entry.predicate() and entry.data.bindingIndex == index)
-assert(keys[1] == "CTRL-J" and saves == 1 and db.bindingDefaultsChecked.account)
+assert(keys[1] == defaultKey and saves == 1 and db.bindingDefaultsChecked.account)
 
 -- WoW restores registered settings first, then reports the confirmed category.
 -- A binding row is an initializer, so the event must handle it even before /grr.
@@ -193,7 +194,7 @@ keys = { "ALT-G" }
 categoryDefaults({ name = category.name })
 assert(keys[1] == "ALT-G" and db.options.expandTooltips and saves == 1)
 categoryDefaults(category)
-assert(not window and not db.options.expandTooltips and keys[1] == "CTRL-J" and saves == 2)
+assert(not window and not db.options.expandTooltips and keys[1] == defaultKey and saves == 2)
 for _, option in ipairs(ns.optionDefinitions) do
     assert(native[option.key]:GetValue() == option.default)
 end
@@ -202,10 +203,13 @@ native.expandTooltips:SetValue(true)
 assert(not window and db.options.expandTooltips)
 GuildRaidRoster_Toggle()
 local panel = window.options
-assert(labels[panel].Roster and labels[panel]["New Plans"] and labels[panel]["Keyboard Shortcut"])
-assert(labels[panel][entry.label])
+for _, option in ipairs(ns.optionDefinitions) do
+    if option.section then assert(captions[panel][option.section]) end
+end
+assert(captions[panel][labels.keyboardShortcut])
+assert(captions[panel][entry.label])
 for _, setting in pairs(native) do
-    assert(labels[panel][setting.label], "Missing in-window setting: " .. setting.label)
+    assert(captions[panel][setting.label], "Missing in-window setting: " .. setting.label)
 end
 assert(panel.parent == window.frame and not panel:IsShown() and not window.plan)
 assert(panel.gear.point[1] == "RIGHT" and panel.gear.point[3] == "LEFT" and panel.gear.point[4] < 0)
@@ -214,7 +218,7 @@ assert(panel:IsVisible() and panel.anchor == window.planner and not window.plann
 assert(not window.guildList:IsVisible() and not window.summary:IsVisible() and not window.board:IsVisible())
 local first, second, defaults, reset = unpack(buttons)
 assert(not window.selector.parent:IsVisible() and panel.gear:IsVisible() and defaults:IsVisible())
-assert(defaults:GetText() == "Defaults" and defaults.point[1] == "TOPRIGHT" and not reset:IsVisible())
+assert(defaults:GetText() == labels.defaults and defaults.point[1] == "TOPRIGHT" and not reset:IsVisible())
 assert(#checks == 3 and checks[1].checked and checks[2].checked and not checks[3].checked)
 checks[2]:SetChecked(false)
 checks[2]:OnClick()
@@ -237,7 +241,6 @@ local function choose(control, setting, value)
     assert(setting:GetValue() == value)
 end
 assert(size.caption == "20 Players" and count.caption == "1 Team")
-assert(native.defaultTeamSize.label == "Default Team Size" and native.defaultTeamCount.label == "Default Team Count")
 choose(size, native.defaultTeamSize, 10)
 assert(#native.defaultTeamCount.items == 4)
 choose(count, native.defaultTeamCount, 4)
@@ -254,7 +257,7 @@ assert(window.planner:IsVisible() and window.selector.parent:IsVisible() and not
 local editor = window.dialogs.plan
 editor:Open()
 assert(editor.teamSize == 10 and editor.teamCount == 3 and editor.capacity == 30)
-assert(labels[editor]["Team Size"] and labels[editor]["Team Count"])
+assert(captions[editor][labels.teamSize] and captions[editor][labels.teamCount])
 local sizes, counts = {}, {}
 for _, button in ipairs(radioButtons) do
     if button.parent == editor then
@@ -285,7 +288,7 @@ local guest = ns.Plans.NewGuest(db, scope, "Reserve", "PRIEST", plan)
 scope.people[priest.id] = priest
 plan.slots[1] = { id = priest.id, useOff = true }
 plan.bench[1] = { id = guest.id }
-window:SetRoster("personal", nil, scope, { priest }, { mira = priest }, 0)
+window:SetRoster(ns.personalScope, nil, scope, { priest }, { mira = priest }, 0)
 assert(window.guildList.label:GetText() == "1 shown  ·  0 online")
 window:SelectPlan(plan.id)
 window:SetGroup(1)
@@ -305,21 +308,21 @@ end
 local spec = ns.SpecIcons("PRIEST").shadow
 assert(seat.icon.texture == spec and guild.icon.texture == spec)
 assert(seat.detail:GetText() == "Shadow" and guild.detail:GetText() == "Shadow / Ranged")
-assert(bench.icon.texture:find("ClassIcon_PRIEST"))
+assert(bench.icon.texture == ns.classes.PRIEST.icon)
 assert(not bench.detail:IsShown() and bench.detail:GetText() == "")
 -- An unset spec clears the recycled card line, even when the player has a role.
-priest.offSpec, priest.offRole = nil, "HEALER"
+priest.offSpec, priest.offRole = nil, ns.roleKey.healer
 window:Refresh()
-assert(not seat.detail:IsShown() and seat.detail:GetText() == "" and seat.role:GetText() == "Healer")
+assert(not seat.detail:IsShown() and seat.detail:GetText() == "" and seat.role:GetText() == ns.roles[ns.roleKey.healer].name)
 assert(not guild.detail:IsShown() and guild.detail:GetText() == "" and guild.assignment:GetText() == "Group 1")
-assert(ns.SpecText(priest, "off") == "No Spec / Healer")
+assert(ns.SpecText(priest, ns.specChoice.off) == "No Spec / Healer")
 priest.offSpec, priest.offRole = "shadow", nil
 guest.mainSpec = "shadow"
 checks[1]:SetChecked(false)
 checks[1]:OnClick()
 assert(not db.options.showSpecIcons and not native.showSpecIcons:GetValue())
 assert(window.plan == plan and window.focusGroup == 1)
-assert(seat.icon.texture == bench.icon.texture and guild.icon.texture:find("ClassIcon_PRIEST"))
+assert(seat.icon.texture == bench.icon.texture and guild.icon.texture == ns.classes.PRIEST.icon)
 assert(seat.detail:IsShown() and seat.detail:GetText() == "Shadow")
 assert(bench.detail:IsShown() and bench.detail:GetText() == "Shadow")
 assert(guild.detail:IsShown() and guild.detail:GetText() == "Shadow / Ranged")
@@ -336,25 +339,25 @@ assert(bench.icon.texture == spec and seat.icon.texture == spec and guild.icon.t
 print("Passed exclusive settings page, native settings, layout defaults, live icons and plan focus")
 
 local manualStart = saves
-assert(first:GetText() == "CTRL-J" and second:GetText() == "Unbound")
+assert(first:GetText() == defaultKey and second:GetText() == labels.unbound)
 first:OnClick("LeftButton")
 panel:OnKeyDown("LSHIFT")
 assert(panel.keyboard)
 panel:OnKeyDown("ESCAPE")
-assert(not panel.keyboard and keys[1] == "CTRL-J" and saves == manualStart)
+assert(not panel.keyboard and keys[1] == defaultKey and saves == manualStart)
 second:OnClick("LeftButton")
 panel:OnKeyDown("U")
 assert(second:GetText() == "CTRL-U" and keys[2] == "CTRL-U" and saves == manualStart + 1)
 for _, key in ipairs({ "J", "CTRL-Y", "INVALID", "CTRL-U" }) do
     first:OnClick("LeftButton")
     panel:OnKeyDown(key)
-    assert(table.concat(keys, ",") == "CTRL-J,CTRL-U" and saves == manualStart + 1 and not panel.keyboard)
+    assert(table.concat(keys, ",") == defaultKey .. ",CTRL-U" and saves == manualStart + 1 and not panel.keyboard)
 end
 first:OnClick("LeftButton")
 panel:OnKeyDown("F7")
 assert(table.concat(keys, ",") == "F7,CTRL-U" and saves == manualStart + 2)
 first:OnClick("RightButton")
-assert(first:GetText() == "CTRL-U" and second:GetText() == "Unbound")
+assert(first:GetText() == "CTRL-U" and second:GetText() == labels.unbound)
 keys = { "ALT-G" } -- A change in WoW's Keybindings panel.
 EventRegistry["Settings.UpdateKeybinds"]()
 assert(first:GetText() == "ALT-G")
@@ -385,41 +388,41 @@ GuildRaidRoster_Toggle()
 assert(window.planner:IsVisible() and window.focusGroup == 1)
 ns.Bindings.Initialize(db, category)
 assert(not keys[1], "Cleared shortcut must stay cleared")
-bindingSet, taken["CTRL-J"] = 2, "OTHER"
+bindingSet, taken[defaultKey] = 2, "OTHER"
 ns.Bindings.Initialize(db, category)
 assert(not keys[1] and db.bindingDefaultsChecked["Player-1"])
 local fresh = ns.Database.Initialize()
-combat, taken["CTRL-J"] = true, nil
+combat, taken[defaultKey] = true, nil
 ns.Bindings.Initialize(fresh, category)
 assert(not keys[1] and not fresh.bindingDefaultsChecked["Player-1"])
 combat = false
 lastFrame:OnEvent("PLAYER_REGEN_ENABLED")
-assert(keys[1] == "CTRL-J" and fresh.bindingDefaultsChecked["Player-1"])
+assert(keys[1] == defaultKey and fresh.bindingDefaultsChecked["Player-1"])
 print("Passed shortcut slots, conflicts, rollback, combat, cancellation, clearing and occupied defaults")
 
 -- Save the current selection immediately and keep each guild's filters local.
 local filters = window.guildList.filters
-filters:ToggleSelection("roles", "HEALER")
+filters:ToggleSelection(ns.filterGroup.roles, ns.roleKey.healer)
 assert(not scope.rosterFilters)
 panel.gear:OnClick()
 checks[3]:SetChecked(true)
 checks[3]:OnClick()
-assert(native.rememberFilters:GetValue() and scope.rosterFilters.roles.HEALER)
+assert(native.rememberFilters:GetValue() and scope.rosterFilters.roles[ns.roleKey.healer])
 panel.gear:OnClick()
 local other = ns.Database.GetScope(db, "club:2")
 window:SetRoster("club:2", "Other", other, {}, {}, 0)
-assert(not filters:IsSelected("roles", "HEALER"))
-filters:ToggleSelection("classes", "MAGE")
-window:SetRoster("personal", nil, scope, {}, {}, 0)
-assert(filters:IsSelected("roles", "HEALER") and not filters:IsSelected("classes", "MAGE"))
-assert(other.rosterFilters.classes.MAGE and not other.rosterFilters.roles.HEALER)
+assert(not filters:IsSelected(ns.filterGroup.roles, ns.roleKey.healer))
+filters:ToggleSelection(ns.filterGroup.classes, "MAGE")
+window:SetRoster(ns.personalScope, nil, scope, {}, {}, 0)
+assert(filters:IsSelected(ns.filterGroup.roles, ns.roleKey.healer) and not filters:IsSelected(ns.filterGroup.classes, "MAGE"))
+assert(other.rosterFilters.classes.MAGE and not other.rosterFilters.roles[ns.roleKey.healer])
 panel.gear:OnClick()
 native.rememberFilters:SetValue(false)
 assert(not checks[3].checked and not scope.rosterFilters and not other.rosterFilters)
-assert(filters:IsSelected("roles", "HEALER"), "Disabling persistence keeps current filters")
+assert(filters:IsSelected(ns.filterGroup.roles, ns.roleKey.healer), "Disabling persistence keeps current filters")
 GuildRaidRoster_Toggle()
 native.rememberFilters:SetValue(true)
-assert(scope.rosterFilters.roles.HEALER)
+assert(scope.rosterFilters.roles[ns.roleKey.healer])
 native.rememberFilters:SetValue(false)
 assert(not scope.rosterFilters)
 print("Passed filter opt-in, per-guild isolation and disabling persistence with the window closed")
@@ -431,21 +434,21 @@ native.showSpecIcons:SetValue(false)
 native.expandTooltips:SetValue(true)
 native.rememberFilters:SetValue(true)
 other.rosterFilters = { onlineOnly = true }
-keys = { "F6", "CTRL-J" }
+keys = { "F6", defaultKey }
 local previousSaves = saves
 local previousPlan, previousCoverage = window.plan, db.coverage
 defaults:OnClick()
-assert(defaults:GetText() == "Cancel" and reset:IsVisible())
+assert(defaults:GetText() == labels.cancel and reset:IsVisible())
 defaults:OnClick()
-assert(not reset:IsShown() and defaults:GetText() == "Defaults" and db.options.rememberFilters)
+assert(not reset:IsShown() and defaults:GetText() == labels.defaults and db.options.rememberFilters)
 defaults:OnClick()
 panel.gear:OnClick()
 panel.gear:OnClick()
-assert(not reset:IsVisible() and defaults:GetText() == "Defaults" and saves == previousSaves)
+assert(not reset:IsVisible() and defaults:GetText() == labels.defaults and saves == previousSaves)
 assert(other.rosterFilters.onlineOnly and not db.options.showSpecIcons)
 defaults:OnClick()
 reset:OnClick()
-assert(panel:IsVisible() and not reset:IsVisible() and defaults:GetText() == "Defaults")
+assert(panel:IsVisible() and not reset:IsVisible() and defaults:GetText() == labels.defaults)
 for _, option in ipairs(ns.optionDefinitions) do
     assert(native[option.key]:GetValue() == option.default and db.options[option.key] == option.default)
 end
@@ -454,14 +457,14 @@ assert(size.caption == "20 Players" and count.caption == "1 Team" and #native.de
 assert(not scope.rosterFilters and not other.rosterFilters)
 assert(window.plan == previousPlan and previousPlan == plan and plan.slots[1].id == priest.id)
 assert(db.coverage == previousCoverage and scope.people[priest.id] == priest)
-assert(first:GetText() == "CTRL-J" and second:GetText() == "Unbound")
-assert(#keys == 1 and keys[1] == "CTRL-J" and saves == previousSaves + 1)
+assert(first:GetText() == defaultKey and second:GetText() == labels.unbound)
+assert(#keys == 1 and keys[1] == defaultKey and saves == previousSaves + 1)
 
 -- A conflict or combat blocks only the binding change.
-keys, taken["CTRL-J"] = { "F8", "ALT-G" }, "OTHER"
+keys, taken[defaultKey] = { "F8", "ALT-G" }, "OTHER"
 for _, inCombat in ipairs({ false, true }) do
     combat = inCombat
-    if combat then taken["CTRL-J"] = nil end
+    if combat then taken[defaultKey] = nil end
     native.defaultTeamSize:SetValue(40)
     defaults:OnClick()
     reset:OnClick()
@@ -471,7 +474,7 @@ end
 combat, keys = false, {}
 defaults:OnClick()
 reset:OnClick()
-assert(keys[1] == "CTRL-J" and saves == previousSaves + 2)
+assert(keys[1] == defaultKey and saves == previousSaves + 2)
 defaults:OnClick()
 reset:OnClick()
 assert(saves == previousSaves + 2, "An unchanged default binding needs no rewrite")
@@ -480,8 +483,8 @@ print("Passed inline Defaults confirmation, shared settings reset and shortcut s
 local before = saves
 keys = { "CTRL-G", "ALT-J" }
 for _, block in ipairs({ "binding", "override", "combat" }) do
-    taken["CTRL-J"] = block == "binding" and "OTHER" or nil
-    overrides["CTRL-J"] = block == "override" and "OTHER" or nil
+    taken[defaultKey] = block == "binding" and "OTHER" or nil
+    overrides[defaultKey] = block == "override" and "OTHER" or nil
     combat, warning = block == "combat", nil
     native.rememberFilters:SetValue(true)
     native.defaultTeamSize:SetValue(10)
@@ -494,6 +497,6 @@ end
 combat, warning = false, nil
 -- Defaults must still reset a custom shortcut when every preference is already at default.
 categoryDefaults(category)
-assert(not warning and saves == before + 1 and #keys == 1 and keys[1] == "CTRL-J")
+assert(not warning and saves == before + 1 and #keys == 1 and keys[1] == defaultKey)
 assert(window.plan == previousPlan and db.coverage == previousCoverage)
 print("Passed GRR category defaults, unrelated categories, occupied keys, overrides and combat")

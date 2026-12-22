@@ -76,13 +76,13 @@ local function refreshToolbar(self, assignedCount)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or labels.planLibrary
     if self.sharedKind then
-        label = (self.sharedKind == Kind.drafts and "Guild Draft · " or "Published · ") .. label
+        label = (self.sharedKind == Kind.drafts and labels.guildDraft or labels.planTabs[Kind.published]) .. " · " .. label
     elseif self.guildDraft then
-        label = "Guild Revision · " .. label
+        label = labels.guildRevision .. " · " .. label
     elseif history and history.deletedAt then
-        label = ("Deleted · %s · %s"):format(Plans.DeletedDate(history, true), label)
+        label = ("%s · %s · %s"):format(labels.deleted, Plans.DeletedDate(history, true), label)
     elseif history then
-        label = ("History · %s · %s"):format(Plans.HistoryDate(history, true), label)
+        label = ("%s · %s · %s"):format(labels.planTabs[Kind.history], Plans.HistoryDate(history, true), label)
     end
     self.selector:SetText(label)
     self.selector:SetEnabled(self.scope ~= nil)
@@ -267,9 +267,9 @@ local function createToolbar(frame, window)
         local plan = window.plan
         local tip = W.Tooltip(owner, plan and plan.name or labels.planLibrary)
         if plan and plan.deletedAt then
-            tip:AddLine("Deleted " .. Plans.DeletedDate(plan), unpack(W.colors.muted))
+            tip:AddLine(labels.deleted .. " " .. Plans.DeletedDate(plan), unpack(W.colors.muted))
         elseif window.history then
-            tip:AddLine("Saved " .. Plans.HistoryDate(plan), unpack(W.colors.muted))
+            tip:AddLine(labels.saved .. " " .. Plans.HistoryDate(plan), unpack(W.colors.muted))
         end
         local mode = window:PlanMode()
         if mode then
@@ -287,7 +287,7 @@ local function createToolbar(frame, window)
     end, window.frame)
     window.planLock:SetPoint("LEFT", window.selector, "RIGHT", gap, 0)
 
-    window.manage = W.CompactDropdown(toolbar, optionWidth, "Options")
+    window.manage = W.CompactDropdown(toolbar, optionWidth, labels.options)
     window.manage:SetupMenu(function(_, root)
         local kind = window.sharedKind or (window.guildDraft and Kind.working) or window:PlanLibraryView()
         root:SetMinimumWidth(156)

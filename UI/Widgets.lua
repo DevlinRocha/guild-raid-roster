@@ -1,6 +1,6 @@
 local _, ns = ...
 local Status = ns.coverageStatus
-local style = ns.style
+local style, icons = ns.style, ns.icons
 local W = {
     colors = style.colors, fonts = style.fonts, coverageColors = style.coverageColors,
     listInset = style.listInset, scrollbarGutter = style.scrollbarGutter,
@@ -74,7 +74,7 @@ end
 
 function W.Highlight(parent)
     local highlight = parent:CreateTexture(nil, "HIGHLIGHT")
-    highlight:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+    highlight:SetTexture(icons.rowHighlight)
     highlight:SetBlendMode("ADD")
     highlight:SetAlpha(0.45)
     highlight:SetAllPoints(parent)
@@ -152,14 +152,13 @@ function W.RadioButton(parent, width, height, label, onClick)
     button:SetSize(width, height)
     button:SetScript("OnClick", onClick)
 
-    local radioTexture = "Interface\\Buttons\\UI-RadioButton"
     local ring = button:CreateTexture(nil, "ARTWORK")
-    ring:SetTexture(radioTexture)
+    ring:SetTexture(icons.radio)
     ring:SetTexCoord(0, 0.25, 0, 1)
     ring:SetSize(16, 16)
     ring:SetPoint("LEFT", 4, 0)
 
-    button:SetCheckedTexture(radioTexture)
+    button:SetCheckedTexture(icons.radio)
     local dot = button:GetCheckedTexture()
     dot:ClearAllPoints()
     dot:SetAllPoints(ring)
@@ -175,7 +174,7 @@ end
 
 function W.LockIcon(parent, width, height)
     local icon = parent:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture("Interface\\PetBattles\\PetBattle-LockIcon")
+    icon:SetTexture(icons.lockIndicator)
     -- Crop the transparent margins around the standalone padlock.
     icon:SetTexCoord(5 / 32, 27 / 32, 2 / 32, 29 / 32)
     icon:SetSize(width, height)
@@ -183,8 +182,6 @@ function W.LockIcon(parent, width, height)
 end
 
 function W.LockButton(parent, size, onClick, tooltipPanel)
-    local closedLock = "Interface\\Buttons\\LockButton-Locked-Up"
-    local openLock = "Interface\\Buttons\\LockButton-Unlocked-Up"
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(size, size)
     local icon = button:CreateTexture(nil, "ARTWORK")
@@ -193,7 +190,7 @@ function W.LockButton(parent, size, onClick, tooltipPanel)
     icon:SetSize(size - 2, size - 2)
     icon:SetPoint("CENTER")
     button:SetMotionScriptsWhileDisabled(true)
-    button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    button:SetHighlightTexture(icons.buttonHighlight, "ADD")
     button:GetHighlightTexture():SetAlpha(0.4)
     button:SetScript("OnClick", function(owner, mouseButton)
         W.HideTooltip(owner)
@@ -210,7 +207,7 @@ function W.LockButton(parent, size, onClick, tooltipPanel)
 
     function button:SetLocked(isLocked, canToggle, hint)
         self.locked, self.hint = isLocked, hint
-        icon:SetTexture(isLocked and closedLock or openLock)
+        icon:SetTexture(isLocked and icons.locked or icons.unlocked)
         icon:SetDesaturated(not canToggle)
         self:SetEnabled(canToggle)
     end
@@ -219,11 +216,11 @@ end
 
 function W.PageButton(parent, forward, onClick)
     local button = CreateFrame("Button", nil, parent)
-    local prefix = "Interface\\Buttons\\UI-SpellbookIcon-" .. (forward and "NextPage-" or "PrevPage-")
+    local page = forward and icons.nextPage or icons.previousPage
     button:SetSize(18, 18)
-    button:SetNormalTexture(prefix .. "Up")
-    button:SetPushedTexture(prefix .. "Down")
-    button:SetDisabledTexture(prefix .. "Disabled")
+    button:SetNormalTexture(page.normal)
+    button:SetPushedTexture(page.pushed)
+    button:SetDisabledTexture(page.disabled)
     button:SetScript("OnClick", onClick)
     return button
 end
@@ -306,9 +303,9 @@ local function iconArt(class, spec)
     local specIcon = spec and ns.SpecIcons(class)[spec[1]]
     if specIcon then return specIcon, W.specCrop end
     local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[class]
-    if coords then return "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", coords end
-    local icon = ns.classes[class] and "ClassIcon_" .. class or "INV_Misc_QuestionMark"
-    return ns.iconPath .. icon, W.iconCrop
+    if coords then return icons.classSheet, coords end
+    local info = ns.classes[class]
+    return info and info.icon or icons.unknownClass, W.iconCrop
 end
 
 function W.ClassIcon(texture, class, spec)

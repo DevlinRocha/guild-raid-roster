@@ -55,7 +55,8 @@ local judgement = "Each paladin can maintain one judgement at a time."
 local curse = "Each warlock can maintain one curse per target."
 local aura = "Each paladin can use one aura at a time."
 
-ns.effectOrder = { "Buffs", "Debuffs", "Utility" }
+local Category = ns.effectCategory
+ns.effectOrder = { Category.buffs, Category.debuffs, Category.utility }
 ns.sharedUtility = {
     curse = "Curse Removal",
     disease = "Disease Removal",
@@ -68,7 +69,7 @@ ns.sharedUtility = {
 -- Availability of five level-60 training books is unconfirmed for this build.
 -- Keep the IDs for future use and pin the preview to the preceding rank for now.
 ns.effects = {
-    Buffs = {
+    [Category.buffs] = {
         effect({ 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, "Mark of the Wild", "DRUID", 1, { recommended = true }),
         effect({ 1243, 1244, 1245, 2791, 10937, 10938 }, "Power Word: Fortitude", "PRIEST", 1, { recommended = true }),
         effect({ 14752, 14818, 14819, 27841 }, "Divine Spirit", "PRIEST", 30, { recommended = true }),
@@ -122,7 +123,7 @@ ns.effects = {
         effect({ 1008, 8455, 10169, 10170 }, "Amplify Magic", "MAGE", 18),
         effect({ 604, 8450, 8451, 10173, 10174 }, "Dampen Magic", "MAGE", 12),
     },
-    Debuffs = {
+    [Category.debuffs] = {
         effect({ 7386, 7405, 8380, 11596, 11597 }, "Sunder Armor", "WARRIOR", 10,
             { recommended = true, note = "Coordinate with Expose Armor." }),
         effect({ 8647, 8649, 8650, 11197, 11198 }, "Expose Armor", "ROGUE", 14,
@@ -152,7 +153,7 @@ ns.effects = {
         effect({ 24423, 24577, 24578, 24579 }, "Demoralizing Screech", "HUNTER", 10,
             { pet = true, note = "Requires a pet with Demoralizing Screech." }),
     },
-    Utility = {
+    [Category.utility] = {
         effect({ 20484, 20739, 20742, 20747, 20748 }, "Rebirth", "DRUID", 20,
             { recommended = true, note = "Usable in combat." }),
         effect({ 693, 20752, 20755, 20756, 20757 }, "Soulstone", "WARLOCK", 18,

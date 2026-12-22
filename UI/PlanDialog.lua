@@ -1,4 +1,5 @@
 local _, ns = ...
+local labels = ns.labels
 local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
 local Kind = ns.planKind
 
@@ -6,11 +7,11 @@ function ns.CreatePlanDialog(overlay, window)
     local width, height, inset = 400, 210, 18
     local sizeTop, countTop, messageTop = 88, 114, 143
     local choiceLeft, choiceHeight = 86, 22
-    local panel = Dialogs.Create(overlay, width, height, ns.labels.save)
-    local back = W.Button(panel, 80, 24, "Back", function() overlay:ReturnToLibrary() end)
+    local panel = Dialogs.Create(overlay, width, height, labels.save)
+    local back = W.Button(panel, 80, 24, labels.back, function() overlay:ReturnToLibrary() end)
     back:SetPoint("BOTTOMLEFT", 12, 11)
 
-    Dialogs.FieldLabel(panel, "Plan Name", inset, 40)
+    Dialogs.FieldLabel(panel, labels.planName, inset, 40)
     local input = Dialogs.Input(panel, overlay, width - 2 * inset, Plans.maxNameLength)
     input:SetPoint("TOPLEFT", inset, -55)
 
@@ -18,8 +19,8 @@ function ns.CreatePlanDialog(overlay, window)
         local label = W.Text(panel, W.fonts.smallHeading, W.colors.muted, text)
         label:SetPoint("LEFT", panel, "TOPLEFT", inset, -(top + choiceHeight / 2))
     end
-    choiceLabel("Team Size", sizeTop)
-    choiceLabel("Team Count", countTop)
+    choiceLabel(labels.teamSize, sizeTop)
+    choiceLabel(labels.teamCount, countTop)
 
     local total = W.Text(panel, nil, W.colors.muted)
     total:SetPoint("TOPRIGHT", -inset, -messageTop)
@@ -67,8 +68,8 @@ function ns.CreatePlanDialog(overlay, window)
     function panel:Open(plan)
         if plan and (window.plan ~= plan or not window:CanEditPlan()) then return end
         self.plan = plan
-        self.title:SetText(plan and ns.labels.editPlan or ns.labels.newPlan)
-        self.action:SetText(plan and ns.labels.save or "Create")
+        self.title:SetText(plan and labels.editPlan or labels.newPlan)
+        self.action:SetText(plan and labels.save or labels.create)
         back:SetShown(not plan)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
@@ -101,8 +102,8 @@ function ns.CreatePlanDialog(overlay, window)
 end
 
 function ns.CreateDeleteDialog(overlay, window)
-    local tabs = ns.labels.planTabs
-    local panel = Dialogs.Create(overlay, 370, 128, ns.labels.delete)
+    local tabs = labels.planTabs
+    local panel = Dialogs.Create(overlay, 370, 128, labels.delete)
     local message = W.Text(panel, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -45)
     message:SetPoint("TOPRIGHT", -18, -45)
@@ -113,10 +114,10 @@ function ns.CreateDeleteDialog(overlay, window)
         self.kind = kind or (plan.savedAt and Kind.history or Kind.personal)
         self.operation, self.restoreBase = operation, nil
         self:SetHeight(166)
-        self.action:SetText(ns.labels.delete)
+        self.action:SetText(labels.delete)
         if operation == ns.planOperation.restore then
-            self.title:SetText(plan.deletedFrom == Kind.history and "Restore history entry?" or "Restore plan?")
-            self.action:SetText("Restore")
+            self.title:SetText(plan.deletedFrom == Kind.history and labels.confirmRestoreHistory or labels.confirmRestorePlan)
+            self.action:SetText(labels.restore)
             if plan.deletedFrom == Kind.published then
                 message:SetText(("Restore %s as a new published plan visible to the entire guild?"):format(plan.name))
             elseif plan.deletedFrom == Kind.drafts then
@@ -134,24 +135,24 @@ function ns.CreateDeleteDialog(overlay, window)
                 message:SetText(("Restore %s to your plans?"):format(Plans.RestoredName(self.scope, plan)))
             end
         elseif self.kind == Kind.deleted then
-            self.title:SetText("Delete permanently?")
+            self.title:SetText(labels.confirmDeletePermanently)
             message:SetText(("Permanently remove %s from %s? This cannot be undone."):format(plan.name, tabs[Kind.deleted]))
         elseif operation == ns.planOperation.unpublish then
-            self.action:SetText(ns.labels.unpublish)
+            self.action:SetText(labels.unpublish)
             self:SetHeight(148)
-            self.title:SetText("Unpublish guild plan?")
+            self.title:SetText(labels.confirmUnpublish)
             message:SetText(("Move %s from published plans to drafts?"):format(plan.name))
         elseif self.kind == Kind.published then
-            self.title:SetText("Delete published guild plan?")
+            self.title:SetText(labels.confirmDeletePublished)
             message:SetText(("Delete the published version of %s for the guild?"):format(plan.name))
         elseif self.kind == Kind.drafts then
-            self.title:SetText("Delete guild draft?")
+            self.title:SetText(labels.confirmDeleteDraft)
             message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
         elseif self.kind == Kind.history then
-            self.title:SetText("Delete history entry?")
+            self.title:SetText(labels.confirmDeleteHistory)
             message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
         else
-            self.title:SetText("Delete plan?")
+            self.title:SetText(labels.confirmDeletePlan)
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))
         end
         if self.kind ~= Kind.deleted and operation ~= ns.planOperation.unpublish then

@@ -32,7 +32,7 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
                 end
                 if not focusGroup or group == focusGroup then
                     if focusGroup and member then members[#members + 1] = member end
-                    local role = member and member.role or ns.noRole
+                    local role = member and member.role or ns.roleKey.none
                     result.total = result.total + 1
                     result.roles[role] = (result.roles[role] or 0) + 1
                     if player and player.class then
@@ -77,7 +77,7 @@ function ns.CompositionRows(analysis, class, role)
         end
     end
 
-    if role == ns.noRole and analysis.missingProfiles then
+    if role == ns.roleKey.none and analysis.missingProfiles then
         local players = groups[unknownClass] or {}
         for _, group in ipairs(analysis.missingProfiles) do
             players[#players + 1] = { name = ns.labels.unknownCharacter, group = group }

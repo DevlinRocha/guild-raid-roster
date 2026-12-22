@@ -1,10 +1,11 @@
 local _, ns = ...
+local labels, LevelMode = ns.labels, ns.levelMode
 local W = ns.Widgets
 
 local levelModes = {
-    { key = "exact", label = "Exactly", matches = function(level, limit) return level == limit end },
-    { key = "min", label = "At Least", matches = function(level, limit) return level >= limit end },
-    { key = "max", label = "At Most", matches = function(level, limit) return level <= limit end },
+    { key = LevelMode.exact, label = labels.exactly, matches = function(level, limit) return level == limit end },
+    { key = LevelMode.minimum, label = labels.atLeast, matches = function(level, limit) return level >= limit end },
+    { key = LevelMode.maximum, label = labels.atMost, matches = function(level, limit) return level <= limit end },
 }
 
 -- Filters contain only saved IDs. Resolve comparison functions and spells locally.
@@ -68,13 +69,13 @@ local function levelChoices(members, selected)
     end
     local choices = {}
     for level = maxLevel, 1, -1 do
-        choices[#choices + 1] = { value = level, label = "Level " .. level }
+        choices[#choices + 1] = { value = level, label = labels.level .. " " .. level }
     end
     return choices
 end
 
 local function addLevelMenu(menu, filters, members, changed)
-    menu:CreateRadio("Any Level", function() return not filters.levelMode end, function()
+    menu:CreateRadio(labels.anyLevel, function() return not filters.levelMode end, function()
         filters.levelMode, filters.level = nil, nil
         changed()
     end)
@@ -110,12 +111,12 @@ end
 
 function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     local filters = loadFilters()
-    local button = W.CompactDropdown(parent, width, "Filter")
+    local button = W.CompactDropdown(parent, width, labels.filter)
 
     local clear
     local function changed(refreshing)
         local count = activeCount(filters)
-        button:SetText(count > 0 and ("Filter (%d)"):format(count) or "Filter")
+        button:SetText(count > 0 and ("%s (%d)"):format(labels.filter, count) or labels.filter)
         if clear then clear:SetEnabled(count > 0) end
         if not refreshing then onChange() end
     end
@@ -172,14 +173,14 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
     end
 
     button:SetupMenu(function(owner, root)
-        addMultiSelect(root:CreateButton("Classes"), ns.classOrder, classLabel, owner, ns.filterGroup.classes)
-        addMultiSelect(root:CreateButton("Roles"), ns.roleOrder, roleName, owner, ns.filterGroup.roles)
-        addToggle(root, ns.labels.online, filters, "onlineOnly", changed)
-        addToggle(root, "Unassigned", filters, "hideAssigned", changed)
-        addLevelMenu(root:CreateButton(ns.labels.level), filters, getMembers(), changed)
+        addMultiSelect(root:CreateButton(labels.classes), ns.classOrder, classLabel, owner, ns.filterGroup.classes)
+        addMultiSelect(root:CreateButton(labels.roles), ns.roleOrder, roleName, owner, ns.filterGroup.roles)
+        addToggle(root, labels.online, filters, "onlineOnly", changed)
+        addToggle(root, labels.unassigned, filters, "hideAssigned", changed)
+        addLevelMenu(root:CreateButton(labels.level), filters, getMembers(), changed)
 
         root:CreateDivider()
-        clear = root:CreateButton("Clear Filters", function()
+        clear = root:CreateButton(labels.clearFilters, function()
             wipe(filters.classes)
             wipe(filters.roles)
             filters.onlineOnly, filters.hideAssigned = false, false

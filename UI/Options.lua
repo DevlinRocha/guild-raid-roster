@@ -1,4 +1,5 @@
 local addonName, ns = ...
+local labels = ns.labels
 local W, Bindings = ns.Widgets, ns.Bindings
 local OptionKey = ns.optionKey
 local settings = {}
@@ -14,7 +15,7 @@ local function dropdownChoices(option, options)
 end
 
 function ns.InitializeOptions(database, onChanged)
-    local category = Settings.RegisterVerticalLayoutCategory(ns.labels.title)
+    local category = Settings.RegisterVerticalLayoutCategory(labels.title)
     local options = database.options
     for _, option in ipairs(ns.optionDefinitions) do
         local key = option.key
@@ -45,7 +46,7 @@ function ns.InitializeOptions(database, onChanged)
     EventRegistry:RegisterCallback("Settings.CategoryDefaulted", function(owner, resetCategory)
         if resetCategory ~= owner then return end
         local _, problem = Bindings.RestoreDefault()
-        if problem then W.ShowError(ns.labels.title .. " · " .. problem) end
+        if problem then W.ShowError(labels.title .. " · " .. problem) end
     end, category)
     Settings.RegisterAddOnCategory(category)
 end
@@ -107,7 +108,7 @@ local function createPreferences(panel, options)
     function panel:Refresh()
         for _, refresh in ipairs(refreshers) do refresh() end
     end
-    return heading(panel, "Keyboard Shortcut", top + 8)
+    return heading(panel, labels.keyboardShortcut, top + 8)
 end
 
 local function createShortcut(panel, top)
@@ -122,7 +123,7 @@ local function createShortcut(panel, top)
         for slot, button in ipairs(buttons) do
             local key = keys[slot]
             button:SetEnabled(not combat)
-            button:SetText(listening == slot and "Press a Key…" or (key and GetBindingText(key) or "Unbound"))
+            button:SetText(listening == slot and labels.pressKey or (key and GetBindingText(key) or labels.unbound))
         end
         W.Color(hint, problem and W.colors.red or W.colors.muted)
         hint:SetText(problem or combat and "Shortcuts cannot be changed in combat."
@@ -141,7 +142,7 @@ local function createShortcut(panel, top)
 
     for i = 1, 2 do
         local slot = i
-        local button = W.Button(panel, 104, 23, "Unbound", function(_, mouseButton)
+        local button = W.Button(panel, 104, 23, labels.unbound, function(_, mouseButton)
             if mouseButton == "RightButton" then
                 change(slot, nil)
             elseif listening == slot or InCombatLockdown() then
@@ -198,16 +199,16 @@ local function createShortcut(panel, top)
 end
 
 local function createDefaults(panel, updateShortcut)
-    local defaults = W.Button(panel, 132, 24, "Defaults")
+    local defaults = W.Button(panel, 132, 24, labels.defaults)
     defaults:SetPoint("TOPRIGHT", -panel.inset, -17)
-    local restore = W.Button(panel, 84, 24, "Reset")
+    local restore = W.Button(panel, 84, 24, labels.reset)
     restore:SetPoint("RIGHT", defaults, "LEFT", -6, 0)
     local prompt = W.Text(panel, nil, W.colors.hint, "Reset settings, shortcuts and saved filters for all guilds?")
     prompt:SetPoint("RIGHT", restore, "LEFT", -12, 0)
 
     -- Keep Cancel under the pointer so a double-click cannot erase saved filters.
     local function confirm(active)
-        defaults:SetText(active and "Cancel" or "Defaults")
+        defaults:SetText(active and labels.cancel or labels.defaults)
         restore:SetShown(active)
         prompt:SetShown(active)
     end
@@ -231,25 +232,25 @@ function ns.CreateOptions(window, close, pageWidth)
     gear:SetSize(20, 20)
     gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
     gear:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
-    gear:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    gear:SetHighlightTexture(ns.icons.buttonHighlight, "ADD")
     local icon = gear:CreateTexture(nil, "ARTWORK")
     icon:SetSize(16, 16)
     icon:SetPoint("CENTER")
-    icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+    icon:SetTexture(ns.icons.settings)
 
     local panel = W.Inset(frame)
     panel:Hide()
     panel.gear = gear
     panel.inset = (pageWidth - width) / 2
     panel:SetAllPoints(window.planner)
-    local title = W.Text(panel, "GameFontNormalLarge", W.colors.gold, "Settings")
+    local title = W.Text(panel, "GameFontNormalLarge", W.colors.gold, labels.settings)
     title:SetPoint("TOPLEFT", panel.inset, -21)
     local shortcutTop = createPreferences(panel, window.database.options)
     local updateShortcut = createShortcut(panel, shortcutTop)
     createDefaults(panel, updateShortcut)
     W.TooltipOn(gear, function(owner)
         if not window.drag then
-            local text = panel:IsShown() and "Back to Roster" or ns.labels.title .. " Settings"
+            local text = panel:IsShown() and labels.backToRoster or labels.title .. " " .. labels.settings
             W.ShowTooltip(W.Tooltip(owner, text), frame)
         end
     end)

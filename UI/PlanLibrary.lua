@@ -6,8 +6,8 @@ local dateFields = {
     [Kind.personal] = "updatedAt", [Kind.drafts] = "savedAt", [Kind.published] = "savedAt",
     [Kind.history] = "savedAt", [Kind.deleted] = "deletedAt",
 }
-local dateLabels = { [Kind.history] = "Saved", [Kind.deleted] = "Deleted" }
-local labels = ns.labels.planTabs
+local labels, planTabs = ns.labels, ns.labels.planTabs
+local dateLabels = { [Kind.history] = labels.saved, [Kind.deleted] = labels.deleted }
 
 local function planDetail(plan, view, includeDate)
     local count, size = Plans.TeamCount(plan), Plans.TeamSize(plan)
@@ -16,34 +16,34 @@ local function planDetail(plan, view, includeDate)
         local timestamp = Plans.LibraryDate(plan[dateFields[view]], true)
         if timestamp then detail = timestamp .. "  ·  " .. detail end
     end
-    if view == Kind.deleted then detail = labels[plan.deletedFrom] .. "  ·  " .. detail end
+    if view == Kind.deleted then detail = planTabs[plan.deletedFrom] .. "  ·  " .. detail end
     return detail
 end
 
 function ns.CreatePlanLibrary(overlay, window)
     local width, height = 556, 329
     local panel, done = ns.Dialogs.Create(overlay, width, height)
-    panel.title:SetText(ns.labels.planLibrary)
+    panel.title:SetText(labels.planLibrary)
 
     local tabTop, tabHeight = 33, 22
     local refreshTabs = W.TabBar(panel, tabs, {
-        left = 13, top = tabTop, height = tabHeight, width = 80, widths = { [Kind.deleted] = 122 }, labels = labels,
+        left = 13, top = tabTop, height = tabHeight, width = 80, widths = { [Kind.deleted] = 122 }, labels = planTabs,
     }, function(key) panel:SetView(key) end)
 
     local count = W.Text(panel, nil, W.colors.muted)
     count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
 
-    local create = W.Button(panel, 96, 22, ns.labels.newPlan, function() window.dialogs.plan:Open() end)
+    local create = W.Button(panel, 96, 22, labels.newPlan, function() window.dialogs.plan:Open() end)
     create:SetPoint("RIGHT", done, "LEFT", -7, 0)
     W.TooltipOn(create, function(owner)
-        local tip = W.Tooltip(owner, ns.labels.newPlan)
-        tip:AddLine(("New plans save automatically in %s."):format(labels[Kind.personal]), unpack(W.colors.tooltipText))
-        tip:AddLine("Use Options to share a plan with your guild.", unpack(W.colors.tooltipText))
+        local tip = W.Tooltip(owner, labels.newPlan)
+        tip:AddLine(("New plans save automatically in %s."):format(planTabs[Kind.personal]), unpack(W.colors.tooltipText))
+        tip:AddLine(("Use %s to share a plan with your guild."):format(labels.options), unpack(W.colors.tooltipText))
         W.ShowTooltip(tip, panel)
     end)
-    local permissions = W.Button(panel, 96, 22, "Permissions", function() window.dialogs.permissions:Open() end)
+    local permissions = W.Button(panel, 96, 22, labels.managePermissions, function() window.dialogs.permissions:Open() end)
     permissions:SetPoint("BOTTOMLEFT", 12, 12)
-    local sync = W.Button(panel, 80, 23, "Sync", function() GuildPlans.RequestSync() end)
+    local sync = W.Button(panel, 80, 23, labels.sync, function() GuildPlans.RequestSync() end)
 
     local recoveryHint = W.Text(panel, W.fonts.small, W.colors.muted,
         ("Kept for %d days. Right-click to restore."):format(Plans.deletedDays))
@@ -77,14 +77,14 @@ function ns.CreatePlanLibrary(overlay, window)
             local tip = W.Tooltip(self, plan.name)
             tip:AddLine(planDetail(plan, view), unpack(W.colors.muted))
             if view == Kind.deleted and plan.deletedFrom == Kind.history then
-                tip:AddLine("Saved " .. Plans.LibraryDate(plan.savedAt), unpack(W.colors.tooltipText))
+                tip:AddLine(labels.saved .. " " .. Plans.LibraryDate(plan.savedAt), unpack(W.colors.tooltipText))
             end
             local timestamp = Plans.LibraryDate(plan[dateFields[view]])
             if timestamp then
                 tip:AddLine((dateLabels[view] or "Last updated") .. " " .. timestamp, unpack(W.colors.tooltipText))
             end
             if self.lock:IsShown() then
-                W.AddWrappedLine(tip, ("Locked. Right-click and choose %s to make changes."):format(ns.labels.unlock))
+                W.AddWrappedLine(tip, ("%s. Right-click and choose %s to make changes."):format(labels.locked, labels.unlock))
             elseif Plans.IsGuildKind(view) then
                 W.AddWrappedLine(tip, "Opens read-only. " .. window:GuildPlanMode(plan).hint)
             elseif view == Kind.deleted then
@@ -147,7 +147,7 @@ function ns.CreatePlanLibrary(overlay, window)
             return contains(absolute) or contains(Plans.LibraryDate(stamp, true))
         end
         local function add(plan)
-            if contains(plan.name) or (view == Kind.deleted and contains(labels[plan.deletedFrom])) or matchesDate(plan) then
+            if contains(plan.name) or (view == Kind.deleted and contains(planTabs[plan.deletedFrom])) or matchesDate(plan) then
                 matches[#matches + 1] = plan
             end
         end
@@ -171,9 +171,9 @@ function ns.CreatePlanLibrary(overlay, window)
         list:SetItems(matches, reset ~= false, listHeight - 2 * W.listInset)
         empty:SetShown(#matches == 0)
         if shared and not window.guildName then
-            empty:SetText(ns.labels.joinGuildForPlans)
+            empty:SetText(labels.joinGuildForPlans)
         elseif shared and not GuildPlans.IsReady() then
-            empty:SetText(ns.labels.waitingForGuild)
+            empty:SetText(labels.waitingForGuild)
         elseif view == Kind.drafts and not GuildPlans.Can(Permission.view) then
             empty:SetText("Draft access is set by the guild leader.")
         elseif search:GetText() ~= "" then
@@ -181,7 +181,7 @@ function ns.CreatePlanLibrary(overlay, window)
         elseif view == Kind.deleted then
             empty:SetText("No recently deleted plans.")
         elseif view == Kind.history then
-            empty:SetText(("Open a plan and choose Options > %s."):format(ns.labels.saveToHistory))
+            empty:SetText(("Open a plan and choose %s > %s."):format(labels.options, labels.saveToHistory))
         elseif view == Kind.drafts then
             empty:SetText("No guild drafts yet.")
         elseif view == Kind.published then
@@ -194,7 +194,7 @@ function ns.CreatePlanLibrary(overlay, window)
     end
 
     function panel:SetView(view)
-        self.view = view == true and Kind.history or labels[view] and view or Kind.personal
+        self.view = view == true and Kind.history or planTabs[view] and view or Kind.personal
         refreshTabs(self.view, true)
         self:Refresh()
         if Plans.IsGuildKind(self.view) then GuildPlans.RequestSync() end

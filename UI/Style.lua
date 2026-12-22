@@ -1,4 +1,4 @@
-local addonName, ns = ...
+local _, ns = ...
 
 -- Shared visual defaults. Sizes are in UI units before window scaling.
 local style = {
@@ -13,8 +13,6 @@ local style = {
         dropdownWidth = 160,
         noRoleIconSize = 12,
         noRoleIconGap = -2, -- Account for transparent padding in the quest icon.
-        noRoleIcon = "Interface\\GossipFrame\\ActiveQuestIcon",
-        classOutline = "Interface\\AddOns\\" .. addonName .. "\\Media\\ClassHoverOutline.tga",
         providerLimit = 8,
         checkNameLimit = 3,
     },

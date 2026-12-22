@@ -11,7 +11,8 @@ function CreateFrame()
 end
 
 local ns = assert(loadfile("tests/support/load_addon.lua"))(true)
-assert(BINDING_HEADER_GUILDRAIDROSTER == "Guild Raid Roster")
+assert(BINDING_HEADER_GUILDRAIDROSTER == ns.labels.title)
+local Kind, Permission = ns.planKind, ns.guildPermission
 local guild, plans = ns.GuildPlans, ns.Plans
 local leader = { fullName = "Leader-Realm", guid = "leader", rankIndex = 0, online = true }
 local viewer = { fullName = "Viewer-Realm", guid = "viewer", rankIndex = 1, rank = "Officer", online = true }
@@ -92,18 +93,18 @@ player = viewer
 local viewerDb = ns.Database.Initialize()
 local viewerScope = ns.Database.GetScope(viewerDb, "club:1")
 guild.SetRoster("club:1", viewerScope, members)
-assert(not guild.Can("view"))
+assert(not guild.Can(Permission.view))
 policy()
-assert(guild.Can("view") and not guild.Can("edit") and not guild.Can("publish"))
+assert(guild.Can(Permission.view) and not guild.Can(Permission.edit) and not guild.Can(Permission.publish))
 save()
-assert(guild.Get("drafts", draft.id).plan.groupNames[8] == "Healers")
+assert(guild.Get(Kind.drafts, draft.id).plan.groupNames[8] == "Healers")
 publish()
-assert(not guild.Get("drafts", draft.id) and guild.Get("published", draft.id).plan.teamSize == 10)
+assert(not guild.Get(Kind.drafts, draft.id) and guild.Get(Kind.published, draft.id).plan.teamSize == 10)
 withdraw()
-assert(not guild.Get("published", draft.id) and not guild.Get("drafts", draft.id))
+assert(not guild.Get(Kind.published, draft.id) and not guild.Get(Kind.drafts, draft.id))
 restore()
-assert(guild.Get("drafts", draft.id).plan.name == "Friday")
+assert(guild.Get(Kind.drafts, draft.id).plan.name == "Friday")
 assert(ns.Database.Initialize(viewerDb) == viewerDb)
 assert(viewerScope.guildPlans.drafts[draft.id].plan.groupNames[8] == "Healers")
-assert(viewerScope.guildPlans.published[draft.id].deleted and guild.Can("view") and not guild.Can("edit"))
+assert(viewerScope.guildPlans.published[draft.id].deleted and guild.Can(Permission.view) and not guild.Can(Permission.edit))
 print("Passed addon load order, guild permissions, draft delivery, publishing and withdrawal")

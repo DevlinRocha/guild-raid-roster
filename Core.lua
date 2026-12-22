@@ -78,7 +78,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         local problem
         database, problem = ns.Database.Initialize(saved)
         if not database then
-            print("Guild Raid Roster could not load. " .. problem .. " Saved data was left unchanged.")
+            print(ns.labels.title .. " could not load. " .. problem .. " Saved data was left unchanged.")
             return
         end
         if GuildRaidRosterDB == nil then RaidRosterDB = nil end

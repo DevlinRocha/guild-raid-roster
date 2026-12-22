@@ -1,4 +1,5 @@
 local _, ns = ...
+local labels = ns.labels
 local W, style = ns.Widgets, ns.style.summary
 local Status, statusColors = ns.coverageStatus, W.coverageColors
 local headerInset, countGap = 7, 4
@@ -26,7 +27,7 @@ local function createClassCell(parent, class, width)
     cell.icon = icon
     cell.value = value
     cell.linkTint = cell:CreateTexture(nil, "OVERLAY")
-    cell.linkTint:SetTexture(style.classOutline)
+    cell.linkTint:SetTexture(ns.icons.classOutline)
     cell.linkTint:SetVertexColor(0.96, 0.77, 0.49, 0.68)
     cell.linkTint:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
     cell.linkTint:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -2)
@@ -70,7 +71,7 @@ end
 local function createCompositionSelector(parent, window, layout)
     local Plans = ns.Plans
     local function allLabel(plan)
-        return Plans.TeamCount(plan) > 1 and "All Teams" or "Entire Team"
+        return Plans.TeamCount(plan) > 1 and labels.allTeams or labels.entireTeam
     end
     local function selection(forTooltip)
         local plan, team, group = window.plan, window.team, window.focusGroup
@@ -81,13 +82,13 @@ local function createCompositionSelector(parent, window, layout)
         if team then return Plans.TeamLabel(plan, team) end
         return allLabel(plan)
     end
-    local button = W.PaneDropdown(parent, window, "Composition", layout, selection, function(tip)
+    local button = W.PaneDropdown(parent, window, labels.composition, layout, selection, function(tip)
         if Plans.TeamCount(window.plan) < 2 then
             W.AddWrappedLine(tip, "Click to choose the entire team or a group.")
             return
         end
         W.AddWrappedLine(tip, "Click to choose a team or group. Scroll in Composition to cycle through teams.")
-        if window.team then tip:AddLine(ns.labels.teamOptions, unpack(W.colors.muted)) end
+        if window.team then tip:AddLine(labels.teamOptions, unpack(W.colors.muted)) end
     end)
     button:Hide()
     button:SetupMenu(function(owner, root)
@@ -247,7 +248,7 @@ function ns.CreateSummary(panel, window)
 
     local function highlightRole(role)
         window.board:HighlightPlayers(hovered, function(id, plannedRole)
-            if (plannedRole or ns.noRole) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if (plannedRole or ns.roleKey.none) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
@@ -274,17 +275,17 @@ function ns.CreateSummary(panel, window)
     local composition = CreateFrame("Frame", nil, panel)
     composition:SetPoint("TOPLEFT")
     composition:SetSize(panel:GetWidth(), coverageTop)
-    local title = W.Text(composition, W.fonts.heading, W.colors.gold, "Composition")
+    local title = W.Text(composition, W.fonts.heading, W.colors.gold, labels.composition)
     title:SetPoint("TOPLEFT", inset + 2, -9)
     local compositionHeader, noRoleIndicator = headerRow(composition, -5, W.colors.gold)
     title:SetPoint("TOPRIGHT", noRoleIndicator, "TOPLEFT", -countGap, 1)
-    noRoleIndicator.filterRole = ns.noRole
+    noRoleIndicator.filterRole = ns.roleKey.none
     noRoleIndicator.icon = noRoleIndicator:CreateTexture(nil, "ARTWORK")
     noRoleIndicator.icon:SetSize(style.noRoleIconSize, style.noRoleIconSize)
     noRoleIndicator.icon:SetPoint("RIGHT")
-    noRoleIndicator.icon:SetTexture(style.noRoleIcon)
+    noRoleIndicator.icon:SetTexture(ns.icons.noRole)
     noRoleIndicator.value:SetPoint("RIGHT", noRoleIndicator.icon, "LEFT", -style.noRoleIconGap, 0)
-    bindCompositionCell(noRoleIndicator, ns.noRole, highlightRole)
+    bindCompositionCell(noRoleIndicator, ns.roleKey.none, highlightRole)
     noRoleIndicator:Hide()
     local selector = createCompositionSelector(compositionHeader, window, layout)
     selector:SetPoint("LEFT")
@@ -399,7 +400,7 @@ function ns.CreateSummary(panel, window)
         if GameTooltip:IsOwned(row) then W.ShowCoverageReport(row, window) end
     end, stepCategory)
 
-    local empty = W.Text(coverage, nil, W.colors.muted, ns.labels.noPlan)
+    local empty = W.Text(coverage, nil, W.colors.muted, labels.noPlan)
     empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
     empty:SetWidth(width - 4)
     empty:SetWordWrap(true)
@@ -411,7 +412,7 @@ function ns.CreateSummary(panel, window)
         title:SetShown(not plan)
         composition:EnableMouseWheel(ns.Plans.TeamCount(plan) > 1)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
-        local noRoleCount = result.roles[ns.noRole] or 0
+        local noRoleCount = result.roles[ns.roleKey.none] or 0
         if noRoleCount == 0 and hovered == noRoleIndicator then self:ClearHover() end
         setHeaderCount(noRoleIndicator, tostring(noRoleCount))
         noRoleIndicator:SetShown(noRoleCount > 0)
@@ -439,7 +440,7 @@ function ns.CreateSummary(panel, window)
         if GameTooltip:IsOwned(effectCount) then W.ShowCoverageCount(effectCount, window) end
         dropdown:Refresh()
         list:SetItems(plan and result.effects or {}, reset, window.sidePaneHeight - coverageTop - listTop - bottomInset)
-        empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or ns.labels.noPlan)
+        empty:SetText(plan and "No effects selected. Use the view dropdown to customize this tab." or labels.noPlan)
         empty:SetShown(not plan or #result.effects == 0)
     end
     return panel

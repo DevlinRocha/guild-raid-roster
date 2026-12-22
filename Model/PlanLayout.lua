@@ -82,7 +82,7 @@ function Plans.TeamName(plan, team)
 end
 
 function Plans.TeamLabel(plan, team)
-    return Plans.TeamName(plan, team) or "Team " .. team
+    return Plans.TeamName(plan, team) or ns.labels.team .. " " .. team
 end
 
 local function assignmentName(text)
@@ -115,7 +115,7 @@ function Plans.DisplayGroupNumber(plan, number)
 end
 
 function Plans.DefaultGroupLabel(plan, number)
-    return ("Group %d"):format(Plans.DisplayGroupNumber(plan, number))
+    return ns.labels.group .. " " .. Plans.DisplayGroupNumber(plan, number)
 end
 
 function Plans.GroupName(plan, number)

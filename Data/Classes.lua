@@ -1,68 +1,72 @@
 local _, ns = ...
+local Role, ability = ns.roleKey, ns.icons.abilities
 
-ns.iconPath = "Interface\\Icons\\"
 ns.groupSize = 5
 ns.maxLevel = 60
-ns.assignedRoles = { "TANK", "HEALER", "MELEE", "RANGED" }
+ns.assignedRoles = { Role.tank, Role.healer, Role.melee, Role.ranged }
 ns.roleOrder = { unpack(ns.assignedRoles) }
-ns.roleOrder[#ns.roleOrder + 1] = ns.noRole
+ns.roleOrder[#ns.roleOrder + 1] = Role.none
 ns.roles = {
-    TANK = { name = "Tank", singular = "tank", plural = "tanks", color = { 0.54, 0.76, 0.95 } },
-    HEALER = { name = "Healer", singular = "healer", plural = "healers", color = { 0.54, 0.84, 0.61 } },
-    MELEE = { name = "Melee", singular = "melee", color = { 0.95, 0.70, 0.48 } },
-    RANGED = { name = "Ranged", singular = "ranged", color = { 0.81, 0.68, 0.95 } },
-    [ns.noRole] = { name = "No Role", singular = "with no role", color = { 0.64, 0.61, 0.55 } },
+    [Role.tank] = { name = "Tank", singular = "tank", plural = "tanks", color = { 0.54, 0.76, 0.95 } },
+    [Role.healer] = { name = "Healer", singular = "healer", plural = "healers", color = { 0.54, 0.84, 0.61 } },
+    [Role.melee] = { name = "Melee", singular = "melee", color = { 0.95, 0.70, 0.48 } },
+    [Role.ranged] = { name = "Ranged", singular = "ranged", color = { 0.81, 0.68, 0.95 } },
+    [Role.none] = { name = "No Role", singular = "with no role", color = { 0.64, 0.61, 0.55 } },
 }
 
 -- Match the class row on the Forever character creation screen.
 ns.classOrder = { "WARRIOR", "HUNTER", "MAGE", "ROGUE", "PRIEST", "WARLOCK", "PALADIN", "DRUID", "SHAMAN" }
 ns.classes = {
     WARRIOR = { name = "Warrior", id = 1, specs = {
-        { "arms", "Arms", "MELEE", "Ability_Warrior_SavageBlow" },
-        { "fury", "Fury", "MELEE", "Ability_Warrior_InnerRage" },
-        { "protection", "Protection", "TANK", "Ability_Warrior_DefensiveStance" },
+        { "arms", "Arms", Role.melee, ability.savageBlow },
+        { "fury", "Fury", Role.melee, ability.innerRage },
+        { "protection", "Protection", Role.tank, ability.defensiveStance },
     } },
     PALADIN = { name = "Paladin", id = 2, specs = {
-        { "holy", "Holy", "HEALER", "Spell_Holy_HolyBolt" },
-        { "protection", "Protection", "TANK", "Spell_Holy_DevotionAura" },
-        { "retribution", "Retribution", "MELEE", "Spell_Holy_AuraOfLight" },
+        { "holy", "Holy", Role.healer, ability.holyBolt },
+        { "protection", "Protection", Role.tank, ability.devotionAura },
+        { "retribution", "Retribution", Role.melee, ability.auraOfLight },
     } },
     HUNTER = { name = "Hunter", id = 3, specs = {
-        { "beast_mastery", "Beast Mastery", "RANGED", "Ability_Hunter_BeastTaming" },
-        { "marksmanship", "Marksmanship", "RANGED", "Ability_Marksmanship" },
-        { "survival", "Survival", "MELEE", "Ability_Hunter_SwiftStrike" },
+        { "beast_mastery", "Beast Mastery", Role.ranged, ability.beastTaming },
+        { "marksmanship", "Marksmanship", Role.ranged, ability.marksmanship },
+        { "survival", "Survival", Role.melee, ability.swiftStrike },
     } },
     ROGUE = { name = "Rogue", id = 4, specs = {
-        { "assassination", "Assassination", "MELEE", "Ability_Rogue_Eviscerate" },
-        { "combat", "Combat", "MELEE", "Ability_BackStab" },
-        { "subtlety", "Subtlety", "MELEE", "Ability_Stealth" },
+        { "assassination", "Assassination", Role.melee, ability.eviscerate },
+        { "combat", "Combat", Role.melee, ability.backstab },
+        { "subtlety", "Subtlety", Role.melee, ability.stealth },
     } },
     PRIEST = { name = "Priest", id = 5, specs = {
-        { "discipline", "Discipline", "HEALER", "Spell_Holy_WordFortitude" },
-        { "holy", "Holy", "HEALER", "Spell_Holy_GuardianSpirit" },
-        { "shadow", "Shadow", "RANGED", "Spell_Shadow_ShadowWordPain" },
+        { "discipline", "Discipline", Role.healer, ability.fortitude },
+        { "holy", "Holy", Role.healer, ability.guardianSpirit },
+        { "shadow", "Shadow", Role.ranged, ability.shadowWordPain },
     } },
     SHAMAN = { name = "Shaman", id = 7, specs = {
-        { "elemental", "Elemental", "RANGED", "Spell_Nature_Lightning" },
-        { "enhancement", "Enhancement", "MELEE", "Spell_Nature_LightningShield" },
-        { "restoration", "Restoration", "HEALER", "Spell_Nature_HealingWaveGreater" },
+        { "elemental", "Elemental", Role.ranged, ability.lightning },
+        { "enhancement", "Enhancement", Role.melee, ability.lightningShield },
+        { "restoration", "Restoration", Role.healer, ability.healingWave },
     } },
     MAGE = { name = "Mage", id = 8, specs = {
-        { "arcane", "Arcane", "RANGED", "Spell_Holy_MagicalSentry" },
-        { "fire", "Fire", "RANGED", "Spell_Fire_FireBolt02" },
-        { "frost", "Frost", "RANGED", "Spell_Frost_FrostBolt02" },
+        { "arcane", "Arcane", Role.ranged, ability.magicalSentry },
+        { "fire", "Fire", Role.ranged, ability.fireBolt },
+        { "frost", "Frost", Role.ranged, ability.frostBolt },
     } },
     WARLOCK = { name = "Warlock", id = 9, specs = {
-        { "affliction", "Affliction", "RANGED", "Spell_Shadow_DeathCoil" },
-        { "demonology", "Demonology", "RANGED", "Spell_Shadow_Metamorphosis" },
-        { "destruction", "Destruction", "RANGED", "Spell_Shadow_RainOfFire" },
+        { "affliction", "Affliction", Role.ranged, ability.deathCoil },
+        { "demonology", "Demonology", Role.ranged, ability.metamorphosis },
+        { "destruction", "Destruction", Role.ranged, ability.rainOfFire },
     } },
     DRUID = { name = "Druid", id = 11, specs = {
-        { "balance", "Balance", "RANGED", "Spell_Nature_StarFall" },
-        { "feral", "Feral Combat", "MELEE", "Ability_Racial_BearForm" },
-        { "restoration", "Restoration", "HEALER", "Spell_Nature_HealingTouch" },
+        { "balance", "Balance", Role.ranged, ability.starFall },
+        { "feral", "Feral Combat", Role.melee, ability.bearForm },
+        { "restoration", "Restoration", Role.healer, ability.healingTouch },
     } },
 }
+
+for token, class in pairs(ns.classes) do
+    class.icon = ns.icons.classPattern:format(token)
+end
 
 function ns.ClassName(token)
     return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]
@@ -86,7 +90,7 @@ function ns.SpecIcons(token)
         end
     end
     for _, spec in ipairs(class.specs) do
-        icons[spec[1]] = nativeIcons[spec[2]] or ns.iconPath .. spec[4]
+        icons[spec[1]] = nativeIcons[spec[2]] or spec[4]
     end
     specIconsByClass[token] = icons
     return icons
@@ -106,16 +110,16 @@ function ns.Role(player, choice)
     local override = player[choice .. "Role"]
     if ns.roles[override] then return override end
     local spec = ns.Spec(player, choice)
-    return spec and spec[3] or ns.noRole
+    return spec and spec[3] or Role.none
 end
 
 function ns.HasOffSpec(player)
-    return ns.Spec(player, ns.specChoice.off) ~= nil or ns.Role(player, ns.specChoice.off) ~= ns.noRole
+    return ns.Spec(player, ns.specChoice.off) ~= nil or ns.Role(player, ns.specChoice.off) ~= Role.none
 end
 
 function ns.SpecText(player, choice)
     local spec = ns.Spec(player, choice)
     local role = ns.Role(player, choice)
-    if not spec and role == ns.noRole then return ns.labels.noSpec end
+    if not spec and role == Role.none then return ns.labels.noSpec end
     return (spec and spec[2] or ns.labels.noSpec) .. " / " .. ns.roles[role].name
 end

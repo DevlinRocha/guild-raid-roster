@@ -1,4 +1,5 @@
 local _, ns = ...
+local labels = ns.labels
 local W, Coverage = ns.Widgets, ns.Coverage
 local Status, statusColors = ns.coverageStatus, W.coverageColors
 local style = ns.style.summary
@@ -58,7 +59,7 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
         end
     end
     local scope = effect.raidWide and "  ·  Raid-Wide" or effect.party and "  ·  Party Only" or ""
-    local level = #effect.rankIDs > 1 and ("Coverage from Level " .. effect.level) or ("Level " .. effect.level .. "+")
+    local level = #effect.rankIDs > 1 and ("Coverage from Level " .. effect.level) or (labels.level .. " " .. effect.level .. "+")
     W.AddWrappedLine(tip, requirement .. "  ·  " .. level .. scope, W.colors.requirement)
     if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
         tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
@@ -132,12 +133,12 @@ function W.ShowCoverageReport(row, window)
     local tip = W.CoverageTooltip(row, effect, settings and settings.ranks, #details > 0)
     if #details > 0 then
         tip:AddLine(" ")
-        tip:AddLine("What to Verify", unpack(statusColors[Status.check]))
+        tip:AddLine(labels.whatToVerify, unpack(statusColors[Status.check]))
         for _, line in ipairs(details) do W.AddWrappedLine(tip, line) end
     end
     if report.units and #report.units > 1 then
         tip:AddLine(" ")
-        tip:AddLine(effect.party and "Coverage by Group" or "Providers by Team", unpack(W.colors.tooltipAccent))
+        tip:AddLine(effect.party and labels.coverageByGroup or labels.providersByTeam, unpack(W.colors.tooltipAccent))
         for _, unit in ipairs(report.units) do
             local label = effect.party and W.FullGroupLabel(row.plan, unit.number) or ns.Plans.TeamLabel(row.plan, unit.number)
             local color = W.ReachColor(unit.status)
@@ -147,12 +148,12 @@ function W.ShowCoverageReport(row, window)
         W.AddWrappedLine(tip, "Includes providers in other groups on this team.", W.colors.tooltipAccent)
     end
     if #report.providers > 0 then
-        addProviderLines(tip, "Active Group Providers", report.providers, row.plan)
+        addProviderLines(tip, labels.activeGroupProviders, report.providers, row.plan)
     else
         W.AddWrappedLine(tip, "No eligible provider in the active groups.", W.colors.tooltipNote)
     end
     if #report.benchProviders > 0 then
-        addProviderLines(tip, "Bench Candidates", report.benchProviders, row.plan)
+        addProviderLines(tip, labels.benchCandidates, report.benchProviders, row.plan)
     end
     if report.assumed > 0 then
         tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)
@@ -165,9 +166,9 @@ function W.ShowCoverageReport(row, window)
 end
 
 local effectNouns = {
-    Buffs = { singular = "Buff", plural = "Buffs" },
-    Debuffs = { singular = "Debuff", plural = "Debuffs" },
-    Utility = { singular = "Utility Effect", plural = "Utility Effects" },
+    [ns.effectCategory.buffs] = { singular = "Buff", plural = "Buffs" },
+    [ns.effectCategory.debuffs] = { singular = "Debuff", plural = "Debuffs" },
+    [ns.effectCategory.utility] = { singular = "Utility Effect", plural = "Utility Effects" },
 }
 
 function W.ShowCoverageCount(owner, window)

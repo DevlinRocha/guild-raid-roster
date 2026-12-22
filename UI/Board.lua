@@ -1,4 +1,5 @@
 local _, ns = ...
+local Role, labels = ns.roleKey, ns.labels
 local W, Plans = ns.Widgets, ns.Plans
 local Location, Status = ns.planLocation, ns.coverageStatus
 local groupGap, cardInset = 2, W.listInset
@@ -29,7 +30,7 @@ local function newSeat(parent, window)
     row.detail:ClearAllPoints()
     row.detail:SetPoint("LEFT", seatTextLeft, -6)
     row.empty:SetPoint("LEFT", seatTextLeft, 0)
-    local toggle = W.ToggleButton(row, toggleWidth, 12, "Main", function(_, button)
+    local toggle = W.ToggleButton(row, toggleWidth, 12, labels.main, function(_, button)
         if not row.playerId then return end
         if button == "RightButton" then
             window:OpenPlayerMenu(row, row.playerId)
@@ -60,7 +61,7 @@ local function updateSeat(row, window, entry, empty)
     local role = person and ns.Role(person, choice)
     row.plannedRole = role
     if person then
-        row.role:SetText(role ~= ns.noRole and ns.roles[role].name or "")
+        row.role:SetText(role ~= Role.none and ns.roles[role].name or "")
         W.Color(row.role, ns.roles[role].color)
     end
     local toggle = row.specToggle
@@ -71,7 +72,7 @@ local function updateSeat(row, window, entry, empty)
     toggle:SetShown(hasOffSpec and true or false)
     toggle:SetEnabled(window:CanEditPlan())
     if hasOffSpec then
-        toggle:SetText(choice == ns.specChoice.off and "Off" or "Main")
+        toggle:SetText(choice == ns.specChoice.off and labels.off or labels.main)
         toggle:SetSelected(choice == ns.specChoice.off)
     end
     local detailInset = seatTextRight + (hasOffSpec and (toggleWidth + textGap) or 0)
@@ -79,7 +80,7 @@ local function updateSeat(row, window, entry, empty)
     row.role:SetShown(person ~= nil)
     local member = entry and not window.history and window.byId[entry.id] or nil
     W.UpdatePlayerRow(row, entry and entry.id, person, choice,
-        entry and ns.labels.unknownCharacter or empty, member and member.online)
+        entry and labels.unknownCharacter or empty, member and member.online)
     row.back:SetAlpha(person and 1 or 0.4)
 end
 
@@ -142,7 +143,7 @@ end
 
 local function countRole(counts, people, entry)
     local person = people[entry.id]
-    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or ns.noRole
+    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or Role.none
     counts[role] = (counts[role] or 0) + 1
 end
 
@@ -153,14 +154,14 @@ end
 
 local function benchRoleTally(entries, people)
     if #entries == 0 then return "" end
-    local counts, labels = {}, {}
+    local counts, parts = {}, {}
     for _, entry in ipairs(entries) do countRole(counts, people, entry) end
     for _, role in ipairs(ns.roleOrder) do
-        if role ~= ns.noRole or counts[role] then
-            labels[#labels + 1] = roleCountLabel(counts, role)
+        if role ~= Role.none or counts[role] then
+            parts[#parts + 1] = roleCountLabel(counts, role)
         end
     end
-    return table.concat(labels, "  ·  ")
+    return table.concat(parts, "  ·  ")
 end
 
 local function createTeamHeader(parent, window, number)
@@ -199,7 +200,7 @@ local function createTeamHeader(parent, window, number)
         if window.drag or not Plans.TeamBounds(window.plan, number) then return end
         local tip = W.Tooltip(owner, Plans.TeamLabel(window.plan, number))
         tip:AddLine("Click to view team composition and coverage.", unpack(W.colors.tooltipText))
-        tip:AddLine(ns.labels.teamOptions, unpack(W.colors.muted))
+        tip:AddLine(labels.teamOptions, unpack(W.colors.muted))
         local hint = window:EditHint()
         if hint then W.AddWrappedLine(tip, hint) end
         W.ShowTooltip(tip, window.frame, window.board)
@@ -275,11 +276,11 @@ local function drawGroup(group, window, plan, number, layout)
             countRole(roles, window.planPeople, entry)
         end
         row:SetWidth(width - 2 * cardInset)
-        updateSeat(row, window, entry, "Open Slot")
+        updateSeat(row, window, entry, labels.openSlot)
     end
     group.countText = filled .. "/" .. ns.groupSize
     group.count:SetText(group.countText)
-    group.roleText = roleCountLabel(roles, "TANK") .. "  ·  " .. roleCountLabel(roles, "HEALER")
+    group.roleText = roleCountLabel(roles, Role.tank) .. "  ·  " .. roleCountLabel(roles, Role.healer)
     group.roles:SetText(group.roleText)
     group.roles:SetShown(not compact)
 end
@@ -324,7 +325,7 @@ local function createBenchSeats(grid, window, width, stepPage)
 end
 
 function ns.CreateBoard(panel, window, boardHeight)
-    local placeholder = W.Text(panel, W.fonts.text, W.colors.muted, ns.labels.noPlan)
+    local placeholder = W.Text(panel, W.fonts.text, W.colors.muted, labels.noPlan)
     placeholder:SetPoint("CENTER")
 
     local groups, teams = {}, {}
@@ -335,7 +336,7 @@ function ns.CreateBoard(panel, window, boardHeight)
     W.DropTint(bench)
     local benchHeader = createCardHeader(bench, "Frame")
     addHoverTint(benchHeader)
-    local benchTitle = W.Text(benchHeader, W.fonts.heading, W.colors.gold, ns.labels.bench)
+    local benchTitle = W.Text(benchHeader, W.fonts.heading, W.colors.gold, labels.bench)
     benchTitle:SetPoint("LEFT", 8, 0)
     local benchCount = W.Text(benchHeader, nil, W.colors.muted)
     benchCount:SetPoint("LEFT", benchTitle, "RIGHT", 8, 0)
@@ -363,7 +364,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         W.StepOnWheel(target, stepPage)
     end
     local benchRows, layoutBench = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset, stepPage)
-    local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No Reserves")
+    local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, labels.noReserves)
     benchEmpty:SetPoint("TOP", 0, -13)
 
     local filters = window.guildList.filters
@@ -467,7 +468,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         end
 
         bench:SetPoint("TOPLEFT", 0, -benchTop)
-        benchTitle:SetText(multipleTeams and "Shared Bench" or ns.labels.bench)
+        benchTitle:SetText(multipleTeams and labels.sharedBench or labels.bench)
         local reserveCount = #plan.bench
         benchCount:SetText(reserveCount > 0 and tostring(reserveCount) or "")
         benchRoles:SetText(benchRoleTally(plan.bench, window.planPeople))

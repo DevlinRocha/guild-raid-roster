@@ -57,7 +57,7 @@ function Window:StartDrag(owner, source, label, player)
     local icon = self.ghost.icon
     if source.group or source.team then
         icon:SetSize(17, 17)
-        icon:SetTexture(ns.iconPath .. "INV_Misc_Book_09")
+        icon:SetTexture(ns.icons.addon)
         icon:SetTexCoord(unpack(W.iconCrop))
     else
         W.PlayerIcon(icon, player, owner.plannedChoice, self.database.options)

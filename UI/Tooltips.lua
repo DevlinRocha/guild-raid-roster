@@ -1,4 +1,5 @@
 local _, ns = ...
+local labels = ns.labels
 local W = ns.Widgets
 
 function W.AddWrappedLine(tip, text, color)
@@ -113,19 +114,19 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     if color then tip:SetText(person.name, color.r, color.g, color.b) end
     local detail = ns.ClassName(person.class)
     local level = ns.Plans.PlayerLevel(person)
-    if level then detail = "Level " .. level .. " " .. detail end
+    if level then detail = labels.level .. " " .. level .. " " .. detail end
     if member and member.rank then detail = detail .. " · " .. member.rank end
     W.AddWrappedLine(tip, detail)
     if member then
-        tip:AddLine(member.online and ns.labels.online or "Offline", unpack(W.colors.tooltipNote))
+        tip:AddLine(member.online and labels.online or labels.offline, unpack(W.colors.tooltipNote))
     elseif person.guest then
         tip:AddLine(person.level and "Guest" or "Guest · Default Level", unpack(W.colors.tooltipNote))
     end
     if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)
     tip:AddLine(" ")
-    local main = ns.labels.mainSpec .. (choice == ns.specChoice.main and " (Planned)" or "")
-    local off = ns.labels.offSpec .. (choice == ns.specChoice.off and " (Planned)" or "")
+    local main = labels.mainSpec .. (choice == ns.specChoice.main and " (Planned)" or "")
+    local off = labels.offSpec .. (choice == ns.specChoice.off and " (Planned)" or "")
     tip:AddDoubleLine(main, ns.SpecText(person, ns.specChoice.main))
     tip:AddDoubleLine(off, ns.SpecText(person, ns.specChoice.off))
     W.AddWrappedLine(tip, instruction or "Click for options.", W.colors.tooltipNote)

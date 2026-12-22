@@ -1,5 +1,7 @@
 -- Run from the addon directory with Lua 5.1. This file is not loaded by WoW.
 local ns = dofile("tests/support/load_addon.lua")
+local Role, Status, Category = ns.roleKey, ns.coverageStatus, ns.effectCategory
+local Preset, TabAction = ns.coveragePreset, ns.Coverage.tabAction
 
 local catalog, count = {}, 0
 for _, category in ipairs(ns.effectOrder) do
@@ -10,15 +12,15 @@ for _, category in ipairs(ns.effectOrder) do
         count = count + 1
         assert(ns.classes[effect.class] and effect.level >= 1 and effect.level <= 60, name)
         local player = { class = effect.class, level = effect.level, mainSpec = effect.spec }
-        local expected = effect.spec and "Assumed" or (effect.trained or effect.pet) and "Check" or "Available"
-        assert(ns.CoverageEstimate(effect, player, "main") == expected, name)
+        local expected = effect.spec and Status.assumed or (effect.trained or effect.pet) and Status.check or Status.available
+        assert(ns.CoverageEstimate(effect, player, ns.specChoice.main) == expected, name)
         player.level = effect.level - 1
         assert(not ns.CoverageCandidate(effect, player), name)
         player.level = nil
-        local unknown = effect.level == 1 and expected or "Check"
-        assert(ns.CoverageEstimate(effect, player, "main") == unknown, name)
+        local unknown = effect.level == 1 and expected or Status.check
+        assert(ns.CoverageEstimate(effect, player, ns.specChoice.main) == unknown, name)
         player.guest = true
-        assert(ns.CoverageEstimate(effect, player, "main") == expected, name)
+        assert(ns.CoverageEstimate(effect, player, ns.specChoice.main) == expected, name)
         assert(not player.level, "Default levels must not overwrite the roster")
         player.class = "OTHER"
         assert(not ns.CoverageCandidate(effect, player), name)
@@ -33,39 +35,39 @@ local function expect(name, category, class, level, spec)
     return effect
 end
 
-local kings = expect("Blessing of Kings", "Buffs", "PALADIN", 20)
+local kings = expect("Blessing of Kings", Category.buffs, "PALADIN", 20)
 do
     -- The same routine training assumption applies to all five level 1 buffs.
     for _, name in ipairs({ "Mark of the Wild", "Power Word: Fortitude", "Arcane Intellect",
         "Battle Shout", "Devotion Aura" }) do
         local spell = catalog[name].effect
-        assert(spell.level == 1 and ns.CoverageCandidate(spell, { class = spell.class }) == "Available", name)
-        assert(ns.CoverageCandidate(spell, { class = spell.class, level = 1 }) == "Available", name)
+        assert(spell.level == 1 and ns.CoverageCandidate(spell, { class = spell.class }) == Status.available, name)
+        assert(ns.CoverageCandidate(spell, { class = spell.class, level = 1 }) == Status.available, name)
     end
     local member = { class = "PALADIN" }
     local special = { class = "PALADIN", level = 1, trained = true }
-    assert(ns.CoverageCandidate(special, member) == "Check")
-    assert(ns.CoverageCandidate(kings, member) == "Check")
+    assert(ns.CoverageCandidate(special, member) == Status.check)
+    assert(ns.CoverageCandidate(kings, member) == Status.check)
     member.guest = true
-    assert(ns.CoverageCandidate(kings, member) == "Available" and not member.level)
+    assert(ns.CoverageCandidate(kings, member) == Status.available and not member.level)
     member.level = 19
     assert(not ns.CoverageCandidate(kings, member))
 end
-expect("Divine Spirit", "Buffs", "PRIEST", 30)
-expect("Leader of the Pack", "Buffs", "DRUID", 30, "feral")
-local trueshot = expect("Trueshot Aura", "Buffs", "HUNTER", 25, "marksmanship")
-expect("Curse of the Elements", "Debuffs", "WARLOCK", 20)
-expect("Thunder Clap", "Debuffs", "WARRIOR", 6)
-expect("Fear Ward", "Utility", "PRIEST", 20)
-expect("Innervate", "Utility", "DRUID", 40)
-assert(ns.CoverageEstimate(kings, { class = "PALADIN", level = 20 }, "main") == "Available")
+expect("Divine Spirit", Category.buffs, "PRIEST", 30)
+expect("Leader of the Pack", Category.buffs, "DRUID", 30, "feral")
+local trueshot = expect("Trueshot Aura", Category.buffs, "HUNTER", 25, "marksmanship")
+expect("Curse of the Elements", Category.debuffs, "WARLOCK", 20)
+expect("Thunder Clap", Category.debuffs, "WARRIOR", 6)
+expect("Fear Ward", Category.utility, "PRIEST", 20)
+expect("Innervate", Category.utility, "DRUID", 40)
+assert(ns.CoverageEstimate(kings, { class = "PALADIN", level = 20 }, ns.specChoice.main) == Status.available)
 local hunter = { class = "HUNTER", level = 60, mainSpec = "survival" }
-assert(ns.CoverageCandidate(trueshot, hunter) == "Set Spec")
+assert(ns.CoverageCandidate(trueshot, hunter) == Status.setSpec)
 hunter.offSpec = "beast_mastery"
 assert(not ns.CoverageCandidate(trueshot, hunter))
 hunter.offSpec = "marksmanship"
-assert(ns.CoverageCandidate(trueshot, hunter) == "Assumed")
-assert(not ns.CoverageEstimate(trueshot, hunter, "main"))
+assert(ns.CoverageCandidate(trueshot, hunter) == Status.assumed)
+assert(not ns.CoverageEstimate(trueshot, hunter, ns.specChoice.main))
 
 -- Exercise every displayed class and spec on one 40-player team.
 local scope = { people = {} }
@@ -82,7 +84,7 @@ end
 assert(index == 27)
 assert(table.concat(ns.classOrder, " ") == "WARRIOR HUNTER MAGE ROGUE PRIEST WARLOCK PALADIN DRUID SHAMAN",
     "Class order must match Forever character creation")
-local all = ns.AnalyzePlan(scope, plan, "Buffs")
+local all = ns.AnalyzePlan(scope, plan, Category.buffs)
 assert(all.total == index)
 for _, token in ipairs(ns.classOrder) do assert(all.classes[token] == 3, token) end
 for _, role in ipairs(ns.roleOrder) do assert((all.roles[role] or 0) == expectedRoles[role], role) end
@@ -94,7 +96,7 @@ local function report(result, effect)
     error("Missing report for " .. effect.name)
 end
 
-scope.people.paladin = { class = "PALADIN", level = 20, mainSpec = "holy", mainRole = "TANK" }
+scope.people.paladin = { class = "PALADIN", level = 20, mainSpec = "holy", mainRole = Role.tank }
 scope.people.hunter = hunter
 scope.people.reserve = { class = "PALADIN", level = 60 }
 scope.people.unknown = { class = "ROGUE" }
@@ -103,20 +105,20 @@ plan = {
     slots = { [1] = { id = "hunter", useOff = true }, [2] = { id = "unknown" }, [11] = { id = "paladin" } },
     bench = { { id = "reserve" } },
 }
-local first = ns.AnalyzePlan(scope, plan, "Buffs", 1)
-local second = ns.AnalyzePlan(scope, plan, "Buffs", 2)
-assert(first.total == 2 and first.roles.RANGED == 1 and first.roles.UNKNOWN == 1)
-assert(not first.classes.PALADIN and second.total == 1 and second.roles.TANK == 1)
-assert(report(first, trueshot).status == "Assumed" and report(second, trueshot).status == "Missing")
-assert(report(first, kings).status == "Missing" and report(first, kings).benchStatus == "Available")
-assert(report(second, kings).status == "Available" and #report(second, kings).providers == 1)
+local first = ns.AnalyzePlan(scope, plan, Category.buffs, 1)
+local second = ns.AnalyzePlan(scope, plan, Category.buffs, 2)
+assert(first.total == 2 and first.roles[Role.ranged] == 1 and first.roles[Role.none] == 1)
+assert(not first.classes.PALADIN and second.total == 1 and second.roles[Role.tank] == 1)
+assert(report(first, trueshot).status == Status.assumed and report(second, trueshot).status == Status.missing)
+assert(report(first, kings).status == Status.missing and report(first, kings).benchStatus == Status.available)
+assert(report(second, kings).status == Status.available and #report(second, kings).providers == 1)
 -- The selection and its order are independent of the current lineup.
 local defaults = { Buffs = 17, Debuffs = 11, Utility = 11 }
 local order, seen = {}, {}
 for index, class in ipairs(ns.classOrder) do order[class] = index end
 for _, category in ipairs(ns.effectOrder) do
     local recommended = ns.AnalyzePlan(scope, plan, category, 1)
-    local full = ns.AnalyzePlan(scope, plan, category, 2, { mode = "all" })
+    local full = ns.AnalyzePlan(scope, plan, category, 2, { mode = Preset.all })
     assert(#recommended.effects == defaults[category] and #full.effects == #ns.effects[category])
     local previous, previousName = -1, ""
     for _, effect in ipairs(ns.Coverage.choices[category]) do
@@ -159,42 +161,42 @@ do
         [1] = { id = "a" }, [2] = { id = "b" }, [6] = { id = "mage" },
     }, bench = { { id = "d" } } }
     local function buffs(team, group)
-        return ns.AnalyzePlan(guild, split, "Buffs", team, { mode = "all" }, group)
+        return ns.AnalyzePlan(guild, split, Category.buffs, team, { mode = Preset.all }, group)
     end
     local allTeams = buffs()
     assert(allTeams.total == 3 and allTeams.classes.SHAMAN == 2 and allTeams.classes.MAGE == 1)
     local wind, spring = report(allTeams, seen[8512]), report(allTeams, seen[5675])
-    assert(wind.status == "Partial" and wind.covered == 1 and #wind.units == 2 and wind.available == 2)
-    assert(wind.groupStatus[2] == "Available" and wind.groupStatus[3] == "Missing")
-    assert(spring.status == "Partial" and spring.covered == 1 and #spring.units == 4)
-    assert(spring.groupStatus[2] == "Missing" and spring.benchStatus == "Available")
+    assert(wind.status == Status.partial and wind.covered == 1 and #wind.units == 2 and wind.available == 2)
+    assert(wind.groupStatus[2] == Status.available and wind.groupStatus[3] == Status.missing)
+    assert(spring.status == Status.partial and spring.covered == 1 and #spring.units == 4)
+    assert(spring.groupStatus[2] == Status.missing and spring.benchStatus == Status.available)
     assert(report(allTeams, seen[1459]).groupStatus == nil)
     local one = buffs(1)
-    assert(report(one, seen[8512]).status == "Available" and #report(one, seen[5675]).units == 2)
+    assert(report(one, seen[8512]).status == Status.available and #report(one, seen[5675]).units == 2)
     local casters = buffs(1, 2)
-    assert(casters.total == 1 and casters.roles.RANGED == 1 and not casters.classes.SHAMAN)
-    assert(report(casters, seen[8512]).status == "Available" and report(casters, seen[5675]).status == "Missing")
+    assert(casters.total == 1 and casters.roles[Role.ranged] == 1 and not casters.classes.SHAMAN)
+    assert(report(casters, seen[8512]).status == Status.available and report(casters, seen[5675]).status == Status.missing)
     assert(report(casters, seen[8512]).groupStatus[1] == nil)
-    assert(report(buffs(nil, 3), seen[8512]).status == "Missing")
-    assert(report(buffs(2), seen[8512]).benchStatus == "Available")
+    assert(report(buffs(nil, 3), seen[8512]).status == Status.missing)
+    assert(report(buffs(2), seen[8512]).benchStatus == Status.available)
     local tide = report(buffs(1), seen[16190])
-    assert(tide.checks == 1 and tide.covered == 1 and tide.status == "Partial")
-    assert(tide.groupStatus[1] == "Assumed" and tide.groupStatus[2] == "Missing")
+    assert(tide.checks == 1 and tide.covered == 1 and tide.status == Status.partial)
+    assert(tide.groupStatus[1] == Status.assumed and tide.groupStatus[2] == Status.missing)
     guild.people.a.mainTalents = { [16190] = true }
-    assert(report(buffs(1), seen[16190]).checks == 0 and report(buffs(1, 1), seen[16190]).status == "Available")
-    local interrupts = report(ns.AnalyzePlan(guild, split, "Utility"), seen.interrupt)
+    assert(report(buffs(1), seen[16190]).checks == 0 and report(buffs(1, 1), seen[16190]).status == Status.available)
+    local interrupts = report(ns.AnalyzePlan(guild, split, Category.utility), seen.interrupt)
     assert(interrupts.covered == 1 and #interrupts.units == 2 and interrupts.available == 3)
 
     split.slots[11] = { id = "c" }
     wind = report(buffs(), seen[8512])
-    assert(wind.covered == 1 and wind.checks == 1 and wind.units[2].status == "Check")
-    assert(report(buffs(2), seen[16190]).units[1].status == "Set Spec")
+    assert(wind.covered == 1 and wind.checks == 1 and wind.units[2].status == Status.check)
+    assert(report(buffs(2), seen[16190]).units[1].status == Status.setSpec)
     guild.people.c.level = 60
     wind = report(buffs(), seen[8512])
-    assert(wind.covered == 2 and wind.status == "Available" and wind.checks == 0)
+    assert(wind.covered == 2 and wind.status == Status.available and wind.checks == 0)
     split.teamSize = nil
-    assert(report(buffs(nil, 4), seen[8512]).status == "Available")
-    assert(report(buffs(nil, 4), seen[5675]).status == "Missing")
+    assert(report(buffs(nil, 4), seen[8512]).status == Status.available)
+    assert(report(buffs(nil, 4), seen[5675]).status == Status.missing)
     split.size = 40
     assert(#report(buffs(), seen[5675]).units == 8)
     split.teamSize = 10
@@ -210,23 +212,23 @@ do
         for _, spec in ipairs(ns.classes[token].specs) do
             n = n + 1
             local player = { class = token, mainSpec = spec[1], offSpec = spec[1], level = 60 }
-            for _, choice in ipairs({ "main", "off" }) do
-                local other = choice == "main" and "off" or "main"
+            for _, choice in ipairs({ ns.specChoice.main, ns.specChoice.off }) do
+                local other = choice == ns.specChoice.main and ns.specChoice.off or ns.specChoice.main
                 local field = choice .. "Talents"
                 for _, spell in ipairs(ns.Coverage.Talents(player, choice)) do
                     assert(spell.class == token and spell.spec == spec[1])
                     tracked[spell] = (tracked[spell] or 0) + 1
-                    assert(ns.CoverageEstimate(spell, player, choice) == "Assumed")
+                    assert(ns.CoverageEstimate(spell, player, choice) == Status.assumed)
                     player[field] = { [spell.id] = false }
                     assert(not ns.CoverageEstimate(spell, player, choice))
-                    assert(ns.CoverageEstimate(spell, player, other) == "Assumed")
+                    assert(ns.CoverageEstimate(spell, player, other) == Status.assumed)
                     player[field][spell.id] = true
-                    assert(ns.CoverageEstimate(spell, player, choice) == "Available")
-                    assert(ns.CoverageCandidate(spell, player) == "Available")
+                    assert(ns.CoverageEstimate(spell, player, choice) == Status.available)
+                    assert(ns.CoverageCandidate(spell, player) == Status.available)
                     player.level = spell.level - 1
                     assert(not ns.CoverageCandidate(spell, player))
                     player.level = nil
-                    assert(ns.CoverageEstimate(spell, player, choice) == "Check")
+                    assert(ns.CoverageEstimate(spell, player, choice) == Status.check)
                     player.level, player[field] = 60, nil
                 end
             end
@@ -251,38 +253,38 @@ do
         if i <= 4 then split.slots[1 + (i - 1) * 10] = { id = i } end
     end
     local function pack(team, group)
-        return report(ns.AnalyzePlan({ people = people }, split, "Buffs", team, nil, group), seen[17007])
+        return report(ns.AnalyzePlan({ people = people }, split, Category.buffs, team, nil, group), seen[17007])
     end
     local row = pack()
-    assert(row.status == "Assumed" and row.covered == 4 and row.checks == 4)
-    assert(row.assumed == 4 and row.available == 0 and pack(1, 2).status == "Assumed")
+    assert(row.status == Status.assumed and row.covered == 4 and row.checks == 4)
+    assert(row.assumed == 4 and row.available == 0 and pack(1, 2).status == Status.assumed)
     people[5].mainTalents[17007] = true
     split.slots[6] = { id = 5 }
     row = pack()
-    assert(row.status == "Assumed" and row.covered == 4 and row.checks == 3)
-    assert(row.units[1].status == "Available" and pack(1, 1).checks == 0)
+    assert(row.status == Status.assumed and row.covered == 4 and row.checks == 3)
+    assert(row.units[1].status == Status.available and pack(1, 1).checks == 0)
     for i = 2, 4 do people[i].mainTalents[17007] = true end
-    assert(pack().status == "Available" and pack().checks == 0)
+    assert(pack().status == Status.available and pack().checks == 0)
     people[5].mainTalents[17007] = false
     assert(not ns.CoverageCandidate(seen[17007], people[5]))
     people[2].mainTalents[17007] = false
     row = pack()
-    assert(row.status == "Partial" and row.covered == 3 and row.checks == 1)
-    assert(row.units[1].status == "Assumed" and row.units[2].status == "Missing")
+    assert(row.status == Status.partial and row.covered == 3 and row.checks == 1)
+    assert(row.units[1].status == Status.assumed and row.units[2].status == Status.missing)
     people[1].mainTalents[17007] = true
-    assert(pack().status == "Partial" and pack().checks == 0)
+    assert(pack().status == Status.partial and pack().checks == 0)
     people[1].level = nil
-    assert(pack().covered == 2 and pack().checks == 1 and pack(1).status == "Check")
+    assert(pack().covered == 2 and pack().checks == 1 and pack(1).status == Status.check)
     people[1].mainSpec = nil
-    assert(pack(1).status == "Set Spec" and pack().checks == 0)
+    assert(pack(1).status == Status.setSpec and pack().checks == 0)
     split.bench[1] = { id = 6 }
     people[6] = { class = "DRUID", mainSpec = "feral", level = 60 }
-    assert(pack(2).benchStatus == "Assumed" and pack(2).status == "Missing")
-    local kicks = report(ns.AnalyzePlan({ people = people }, split, "Utility", 2), seen.interrupt)
-    assert(kicks.status == "Assumed" and kicks.assumed == 1 and kicks.providers[1].spells[1] == "Feral Charge")
+    assert(pack(2).benchStatus == Status.assumed and pack(2).status == Status.missing)
+    local kicks = report(ns.AnalyzePlan({ people = people }, split, Category.utility, 2), seen.interrupt)
+    assert(kicks.status == Status.assumed and kicks.assumed == 1 and kicks.providers[1].spells[1] == "Feral Charge")
     people[2].mainTalents[1238122] = false
     assert(not ns.CoverageCandidate(seen.interrupt, people[2]))
-    assert(report(ns.AnalyzePlan({ people = people }, split, "Utility", 2), seen.interrupt).status == "Missing")
+    assert(report(ns.AnalyzePlan({ people = people }, split, Category.utility, 2), seen.interrupt).status == Status.missing)
 end
 print("Passed all coverage talents, independent spec choices, shared utility and four-team assumptions")
 
@@ -303,25 +305,25 @@ local function legacyCoverage(settings)
 end
 local custom = legacyCoverage({ mode = "custom", custom = { interrupt = true, [1766] = true } })
 assert(custom.mode == "Custom" and custom.custom == nil)
-assert(#ns.AnalyzePlan(scope, plan, "Buffs", 1, custom).effects == 0)
-assert(#ns.AnalyzePlan(scope, plan, "Utility", 1, custom).effects == 2)
+assert(#ns.AnalyzePlan(scope, plan, Category.buffs, 1, custom).effects == 0)
+assert(#ns.AnalyzePlan(scope, plan, Category.utility, 1, custom).effects == 2)
 
 -- A new view starts from the active preset or named view, even with other saved choices.
 local initial = ns.Coverage.EditSelection()
 assert(initial[kings.id] and initial.interrupt and not initial[1766])
-local full = ns.Coverage.EditSelection({ mode = "all" })
+local full = ns.Coverage.EditSelection({ mode = Preset.all })
 assert(full[kings.id] and not full.interrupt and full[1766])
 local snapshot = ns.Coverage.EditSelection(custom)
 assert(snapshot.interrupt and snapshot[1766] and not snapshot[kings.id])
 snapshot.interrupt, snapshot[kings.id] = nil, true
 assert(custom.views.Custom.interrupt and not custom.views.Custom[kings.id])
 do
-    local saved = legacyCoverage({ mode = "all", custom = {}, ranks = { [6673] = 6 } })
-    assert(saved.mode == "all" and ns.Coverage.EditSelection(saved)[1766])
+    local saved = legacyCoverage({ mode = Preset.all, custom = {}, ranks = { [6673] = 6 } })
+    assert(saved.mode == Preset.all and ns.Coverage.EditSelection(saved)[1766])
     assert(saved.ranks[6673] == 6 and not next(saved.views.Custom))
     saved.mode = "Custom"
     assert(not next(ns.Coverage.EditSelection(ns.Coverage.Initialize(saved))))
-    assert(ns.Coverage.Initialize({ mode = "missing", views = {} }).mode == "recommended")
+    assert(ns.Coverage.Initialize({ mode = "missing", views = {} }).mode == Preset.recommended)
 end
 
 -- Tab actions edit only the working copies, even for unchecked abilities and shared rows.
@@ -329,22 +331,22 @@ local savedOptions = legacyCoverage({
     mode = "custom", custom = { [6673] = true, [1766] = true },
     ranks = { [6673] = 6, [1766] = 1, [527] = 2 },
 })
-for _, action in ipairs({ "selections", "ranks", "everything", "clear" }) do
+for _, action in ipairs({ TabAction.selections, TabAction.ranks, TabAction.everything, TabAction.clear }) do
     local selection = ns.Coverage.EditSelection(savedOptions)
     local ranks = ns.Coverage.EditRanks(savedOptions)
-    ns.Coverage.ApplyTabAction("Utility", action, selection, ranks)
+    ns.Coverage.ApplyTabAction(Category.utility, action, selection, ranks)
     assert(selection[6673] and ranks[6673] == 6)
-    if action == "ranks" then
+    if action == TabAction.ranks then
         assert(selection[1766] and not selection.interrupt)
-    elseif action == "clear" then
+    elseif action == TabAction.clear then
         assert(not selection.interrupt and not selection[1766])
     else
         assert(selection.interrupt and not selection[1766])
-        for _, effect in ipairs(ns.Coverage.choices.Utility) do
+        for _, effect in ipairs(ns.Coverage.choices[Category.utility]) do
             assert(selection[effect.id] == initial[effect.id], effect.name)
         end
     end
-    if action == "ranks" or action == "everything" then
+    if action == TabAction.ranks or action == TabAction.everything then
         assert(not ranks[1766] and not ranks[527])
     else
         assert(ranks[1766] == 1 and ranks[527] == 2)
@@ -361,16 +363,16 @@ scope.people = {
 }
 plan.slots = { [1] = { id = "warrior" }, [2] = { id = "warlock" }, [3] = { id = "paladin" } }
 plan.bench = { { id = "mage" } }
-local utility = ns.AnalyzePlan(scope, plan, "Utility", 1)
+local utility = ns.AnalyzePlan(scope, plan, Category.utility, 1)
 local kicks = report(utility, seen.interrupt)
 assert(kicks.available == 1 and kicks.conditional == 1 and #kicks.providers == 2)
-assert(#kicks.providers[1].spells == 2 and kicks.benchStatus == "Available")
+assert(#kicks.providers[1].spells == 2 and kicks.benchStatus == Status.available)
 assert(report(utility, seen.poison).available == 1 and report(utility, seen.disease).available == 1)
-assert(report(utility, seen.curse).status == "Missing" and report(utility, seen.curse).benchStatus == "Available")
-assert(report(utility, seen.magic).available == 1 and report(utility, seen.purge).status == "Check")
+assert(report(utility, seen.curse).status == Status.missing and report(utility, seen.curse).benchStatus == Status.available)
+assert(report(utility, seen.magic).available == 1 and report(utility, seen.purge).status == Status.check)
 
 -- Simulate a client patch, unavailable API values and a retired spell.
-local patched = {}
+local patched = { effectCategory = ns.effectCategory }
 C_Spell = {
     GetSpellName = function(id)
         if id == 14752 then return "" end
@@ -383,11 +385,11 @@ C_Spell = {
 assert(loadfile("Data/Effects.lua"))("GuildRaidRoster", patched)
 C_Spell = nil
 local byID = {}
-for _, entry in ipairs(patched.effects.Buffs) do byID[entry.id] = entry end
+for _, entry in ipairs(patched.effects[Category.buffs]) do byID[entry.id] = entry end
 assert(byID[20217].name == "Spell 20217" and byID[20217].level == 22)
 assert(byID[14752].name == "Divine Spirit (updated)" and byID[14752].level == 30)
 assert(byID[17007].level == 30)
-assert(byID[1459].name == "Arcane Intellect" and ns.CoverageCandidate(byID[1459], scope.people.mage) == "Check")
+assert(byID[1459].name == "Arcane Intellect" and ns.CoverageCandidate(byID[1459], scope.people.mage) == Status.check)
 
 -- Ordinary hover uses the native spell tooltip. Shared rows keep their class breakdown.
 local tip = {}
@@ -449,7 +451,7 @@ hover(shout, { [6673] = 99 })
 assert(tip.spell == 11551)
 
 -- Working copies of pinned ranks are separate from the account's saved values.
-for _, mode in ipairs({ "recommended", "all", "Custom" }) do
+for _, mode in ipairs({ Preset.recommended, Preset.all, "Custom" }) do
     local settings = { mode = mode, ranks = pinned, views = custom.views }
     local ranks = ns.Coverage.EditRanks(settings)
     ranks[6673] = nil
@@ -460,7 +462,7 @@ end
 local mark = seen[1126]
 assert(mark.rankIDs[3] == 6756 and mark.rankIDs[4] == 5234)
 assert(hover(mark):find("Coverage from Level 1") and tip.spell == 9885)
-assert(ns.CoverageEstimate(mark, { class = "DRUID", level = 1 }, "main") == "Available")
+assert(ns.CoverageEstimate(mark, { class = "DRUID", level = 1 }, ns.specChoice.main) == Status.available)
 assert(ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [1126] = true } } }))
 assert(not ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [9885] = true } } }))
 
@@ -633,7 +635,7 @@ local function login()
     CreateFrame = function() return frame end
     SlashCmdList = {}
     assert(loadfile("Core.lua"))("GuildRaidRoster", {
-        Database = ns.Database, Coverage = ns.Coverage,
+        labels = ns.labels, Database = ns.Database, Coverage = ns.Coverage,
         InitializeOptions = function() end, GuildPlans = { Start = function() end },
     })
     frame:OnEvent("ADDON_LOADED", "GuildRaidRoster")
@@ -642,10 +644,10 @@ local function login()
 end
 
 RaidRosterDB = { version = 1 }
-RaidRosterDB.coverage = { mode = "recommended", custom = { interrupt = true }, ranks = { [6673] = 6 } }
+RaidRosterDB.coverage = { mode = Preset.recommended, custom = { interrupt = true }, ranks = { [6673] = 6 } }
 assert(not login() and calls == 0 and #messages == 0)
 local migrated = GuildRaidRosterDB.coverage
-assert(not RaidRosterDB and migrated.mode == "recommended" and migrated.views.Custom.interrupt)
+assert(not RaidRosterDB and migrated.mode == Preset.recommended and migrated.views.Custom.interrupt)
 assert(not migrated.custom and migrated.ranks[6673] == 6)
 assert(not ns.Coverage.SaveView(migrated, "Custom", "Raid night", migrated.views.Custom))
 GuildRaidRosterDB.devSpellCheck = {}

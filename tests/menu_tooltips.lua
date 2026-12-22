@@ -49,7 +49,7 @@ local function menuItem()
 end
 
 local action, preview = menuItem(), menuItem()
-W.DisableMenuItem(action, "Offline")
+W.DisableMenuItem(action, ns.labels.offline)
 W.MenuTooltipOn(preview, function(tooltip) tooltip:SetSpellByID(1459) end)
 assert(not action.enabled and preview.enabled)
 local function checkAlignment(item, expected)
@@ -58,7 +58,7 @@ local function checkAlignment(item, expected)
     assert(tip.content == expected and tip.x == menu:GetRight())
     assert(math.abs(tip.y - 16 * tip:GetEffectiveScale() - row.y) < 0.01)
 end
-checkAlignment(action, "Offline")
+checkAlignment(action, ns.labels.offline)
 row.y = 350
 checkAlignment(preview, 1459)
 

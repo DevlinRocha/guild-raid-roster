@@ -5,7 +5,10 @@ local noop, widget, textWidth = ui.noop, ui.widget, ui.textWidth
 local rows, coverageRows
 local ns = dofile("tests/support/load_addon.lua")
 ns.CreateBoard = widget
-local W = ns.Widgets
+local W, labels = ns.Widgets, ns.labels
+local Role, Status, Category = ns.roleKey, ns.coverageStatus, ns.effectCategory
+local Preset = ns.coveragePreset
+local recommended, allEffects = ns.Coverage.presets[Preset.recommended], ns.Coverage.presets[Preset.all]
 local placeTooltip = W.ShowTooltip
 W.LockButton, W.ShowTooltip = widget, noop
 local cells, tooltipOn = {}, W.TooltipOn
@@ -53,8 +56,8 @@ local db = assert(ns.Database.Initialize({ version = 1 }))
 local settings = db.coverage
 local window = ns.CreateWindow(db)
 local input = ui.lastInput
-local dropdown, teams = panes.Coverage, panes.Composition
-local scope = ns.Database.GetScope(db, "personal")
+local dropdown, teams = panes[labels.coverage], panes[labels.composition]
+local scope = ns.Database.GetScope(db, ns.personalScope)
 local first = ns.Plans.New(db, scope, "Tuesday", 20, 10)
 window.scope = scope
 window:SelectPlan(first.id)
@@ -94,14 +97,14 @@ end
 -- Updating native menu text must not widen either column or restore a long caption.
 local headerStyle = ns.style.summary
 local fixedWidth = headerStyle.dropdownWidth
-local noRoleIndicator, available = cells.UNKNOWN, cells[dropdown.parent]
-assert(fixedWidth == 160 and dropdown.caption == "Recommended")
+local noRoleIndicator, available = cells[Role.none], cells[dropdown.parent]
+assert(fixedWidth == 160 and dropdown.caption == recommended)
 assert(not noRoleIndicator.shown)
 local iconSize = noRoleIndicator.icon.width
 assert(iconSize == headerStyle.noRoleIconSize and iconSize > 0
     and iconSize == noRoleIndicator.icon.height and iconSize <= noRoleIndicator.height,
     "The no-role icon must be square and fit the header")
-assert(noRoleIndicator.icon.texture == "Interface\\GossipFrame\\ActiveQuestIcon")
+assert(noRoleIndicator.icon.texture == ns.icons.noRole)
 assert(noRoleIndicator.icon.point[1] == "RIGHT")
 assert(noRoleIndicator.value.point[2] == noRoleIndicator.icon and noRoleIndicator.value.point[3] == "LEFT"
     and noRoleIndicator.value.point[4] == -headerStyle.noRoleIconGap)
@@ -135,17 +138,17 @@ do
         W.ShowCoverageCount({ available = count }, panel)
         assert(GameTooltip:GetText() == expected, GameTooltip:GetText())
     end
-    expectCount("Buffs", {}, 0, "0 of 0 Buffs Available")
-    expectCount("Buffs", { 1 }, 1, "1 of 1 Buff Available")
-    expectCount("Debuffs", { 1 }, 0, "0 of 1 Debuff Available")
-    expectCount("Debuffs", { 1, 2 }, 1, "1 of 2 Debuffs Available")
-    expectCount("Utility", { 1 }, 1, "1 of 1 Utility Effect Available")
-    expectCount("Utility", { 1, 2 }, 1, "1 of 2 Utility Effects Available")
+    expectCount(Category.buffs, {}, 0, "0 of 0 Buffs Available")
+    expectCount(Category.buffs, { 1 }, 1, "1 of 1 Buff Available")
+    expectCount(Category.debuffs, { 1 }, 0, "0 of 1 Debuff Available")
+    expectCount(Category.debuffs, { 1, 2 }, 1, "1 of 2 Debuffs Available")
+    expectCount(Category.utility, { 1 }, 1, "1 of 1 Utility Effect Available")
+    expectCount(Category.utility, { 1, 2 }, 1, "1 of 2 Utility Effects Available")
 end
 do
     assert(fixedWidth + textWidth("40/40") + 4 <= dropdown.parent.width)
-    window.analysis.roles.UNKNOWN = 40
-    for _, report in ipairs(window.analysis.effects) do report.status = "Available" end
+    window.analysis.roles[Role.none] = 40
+    for _, report in ipairs(window.analysis.effects) do report.status = Status.available end
     window.summary:Refresh()
     assert(noRoleIndicator.shown and noRoleIndicator.value:GetText() == "40" and available.value:GetText() == "17/17")
     for i = 1, 3 do
@@ -159,7 +162,7 @@ do
     for i = 1, 10 do first.slots[i] = { id = "unknown" .. i } end
     window:Refresh()
     checkHeaders()
-    assert(teams.shown and window.analysis.roles.UNKNOWN == 10)
+    assert(teams.shown and window.analysis.roles[Role.none] == 10)
     local name = "Thursday 漢字 progression"
     ns.Plans.RenameTeam(scope, first, 1, name)
     window:Refresh()
@@ -169,7 +172,7 @@ do
     assert(GameTooltip:GetText() == "Composition · " .. name)
     window:ToggleGroup(1)
     checkHeaders()
-    assert(teams.caption == "Thursday 漢字 pro… · G1" and window.analysis.roles.UNKNOWN == 5)
+    assert(teams.caption == "Thursday 漢字 pro… · G1" and window.analysis.roles[Role.none] == 5)
     local choices = menu(teams)
     assert(table.concat(choices, "|") == "All Teams|" .. name .. "|    Group 1|    Group 2|Team 2|    Group 1|    Group 2")
     assert(choices.activeIndex == 3)
@@ -182,7 +185,7 @@ do
     assert(teams.caption == "Team 2 · Group 1" and menu(teams).activeIndex == 6)
     teams:OnEnter()
     assert(GameTooltip:GetText() == "Composition · Team 2 · Group 1")
-    menu(teams)["All Teams"]()
+    menu(teams)[labels.allTeams]()
     teams:OnEnter()
     assert(not window.focusGroup and GameTooltip:GetText() == "Composition · All Teams")
     ns.Plans.RenameGroup(scope, first, 3, "Casters")
@@ -232,7 +235,7 @@ do
     first.slots = {}
     window:Refresh()
     checkHeaders()
-    assert(not window.analysis.roles.UNKNOWN and not noRoleIndicator.shown and teams.caption == "Thursday 漢字 progress…")
+    assert(not window.analysis.roles[Role.none] and not noRoleIndicator.shown and teams.caption == "Thursday 漢字 progress…")
 end
 
 -- Composition hovers use the selected lineup and the spec planned for each seat.
@@ -289,8 +292,8 @@ do
     assign(4, "Bram", "WARRIOR", "protection")
     assign(5, "Sola", "PALADIN", "protection")
     assign(6, "Vale", "HUNTER")
-    assign(7, "Oak", "DRUID", "feral", "TANK")
-    assign(8, "Rune", "WARRIOR", nil, "TANK")
+    assign(7, "Oak", "DRUID", "feral", Role.tank)
+    assign(8, "Rune", "WARRIOR", nil, Role.tank)
     assign(11, "Ivy", "HUNTER", "survival")
     assign(-1, "Reserve", "HUNTER", "marksmanship")
     assign(-2, "Backup", "WARRIOR", "protection")
@@ -299,30 +302,30 @@ do
     -- Recycling a player row must clear the previous player's tooltip and presence.
     local seat = W.PlayerRow(widget(), 130, ns.style.seatHeight, window)
     seat.isPlanSeat = true
-    W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, "off", nil, true)
+    W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, ns.specChoice.off, nil, true)
     assert(seat.icon.texture == 12345 and seat.presence:IsShown() and not seat.empty:IsShown())
     seat:OnEnter()
     assert(GameTooltip:IsOwned(seat) and GameTooltip:GetText() == "Zinn")
     assert(lines[2][1] == first.teamNames[10][1] .. " · Group 1")
-    assert(lines[4][1] == "Main Spec" and lines[5][1] == "Off-Spec (Planned)")
-    assert(ns.SpecText(scope.people.Vale, "main") == "No Spec")
-    assert(ns.SpecText(scope.people.Rune, "main") == "No Spec / Tank")
-    W.UpdatePlayerRow(seat, nil, nil, nil, "Open Slot")
+    assert(lines[4][1] == labels.mainSpec and lines[5][1] == "Off-Spec (Planned)")
+    assert(ns.SpecText(scope.people.Vale, ns.specChoice.main) == labels.noSpec)
+    assert(ns.SpecText(scope.people.Rune, ns.specChoice.main) == "No Spec / Tank")
+    W.UpdatePlayerRow(seat, nil, nil, nil, labels.openSlot)
     assert(not GameTooltip:IsOwned(seat) and not seat.presence:IsShown() and not seat.icon:IsShown())
-    assert(seat.empty:IsShown() and seat.empty:GetText() == "Open Slot")
+    assert(seat.empty:IsShown() and seat.empty:GetText() == labels.openSlot)
 
-    local hunter, tank = cells.HUNTER, cells.TANK
+    local hunter, tank = cells.HUNTER, cells[Role.tank]
     hunter:OnEnter()
     assert(GameTooltip:GetText() == "Hunter · 4" and hunter.MODIFIER_STATE_CHANGED == true)
-    assert(expect(1, "Beast Mastery", 1) == "Interface\\Icons\\Ability_Hunter_BeastTaming")
+    assert(expect(1, "Beast Mastery", 1) == ns.icons.abilities.beastTaming)
     assert(expect(2, "Marksmanship", 2) == "12345")
-    assert(expect(3, "No Spec", 1):find("UI-CharacterCreate-Classes", 1, true))
+    assert(expect(3, labels.noSpec, 1) == ns.icons.classSheet)
     assert(lines[3][1]:find(":256:256:0:64:64:128|t", 1, true))
     assert(lines[5][1]:find("Shift") and lines[6][1]:find("Click"))
     -- Auto-expand takes the same path as Shift, including after a modifier release.
     db.options.expandTooltips, db.options.showSpecIcons = true, false
     window:Refresh()
-    assert(expect(3, "Marksmanship", 2, "arlen", "Zinn"):find("UI-CharacterCreate-Classes", 1, true))
+    assert(expect(3, "Marksmanship", 2, "arlen", "Zinn") == ns.icons.classSheet)
     hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 0)
     expectLocation(4, "Group 1")
     assert(lines[9][1]:find("Click") and not lines[10])
@@ -330,13 +333,13 @@ do
     window:Refresh()
     assert(expect(2, "Marksmanship", 2) == "12345" and lines[5][1]:find("Shift"))
     hunter:OnClick()
-    assert(filters:IsSelected("classes", "HUNTER"))
+    assert(filters:IsSelected(ns.filterGroup.classes, "HUNTER"))
     hunter:OnClick()
     shift = true
     hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
     expect(1, "Beast Mastery", 1, "Fenn")
     expect(3, "Marksmanship", 2, "arlen", "Zinn")
-    expect(6, "No Spec", 1, "Vale")
+    expect(6, labels.noSpec, 1, "Vale")
     expectLocation(2, "Group 1")
     expectLocation(7, "Group 2")
     window:ToggleGroup(1)
@@ -360,9 +363,9 @@ do
 
     tank:OnEnter() -- Shift was already held.
     assert(GameTooltip:GetText() == "Tank · 4")
-    assert(expect(1, "Protection Warrior", 1, "Bram") == "Interface\\Icons\\Ability_Warrior_DefensiveStance")
+    assert(expect(1, "Protection Warrior", 1, "Bram") == ns.icons.abilities.defensiveStance)
     assert(lines[1][3] == RAID_CLASS_COLORS.WARRIOR.r)
-    assert(expect(3, "Warrior · No Spec", 1, "Rune") == "Interface\\Icons\\ClassIcon_WARRIOR")
+    assert(expect(3, "Warrior · No Spec", 1, "Rune") == ns.classes.WARRIOR.icon)
     expect(5, "Protection Paladin", 1, "Sola")
     expect(7, "Feral Combat Druid", 1, "Oak")
     expectLocation(2, "Thursday 漢字 progression · Group 1")
@@ -386,6 +389,11 @@ do
 
     -- The count and icon share a hover target. Only active seats in scope are highlighted.
     do
+        local function expectNoRoleTitle(count)
+            local title = GameTooltip:GetText()
+            assertTitleCase(title)
+            assert(title == count .. " with " .. ns.roles[Role.none].name)
+        end
         local colorFor
         function window.board:HighlightPlayers(owner, getColor)
             assert(owner == noRoleIndicator)
@@ -395,7 +403,7 @@ do
             if owner == noRoleIndicator then colorFor = nil end
         end
         assign(12, "Birch", "HUNTER", "marksmanship")
-        scope.people.Birch.offSpec, scope.people.Birch.offRole = "survival", "UNKNOWN"
+        scope.people.Birch.offSpec, scope.people.Birch.offRole = "survival", Role.none
         first.slots[12].useOff = true
         assign(-3, "Spare", "HUNTER")
         window:Refresh()
@@ -406,25 +414,28 @@ do
         assert(not colorFor and GameTooltip:IsOwned(teams))
         window.drag = nil
         noRoleIndicator:OnEnter()
-        assert(GameTooltip:GetText() == "1 with No Role" and #lines == 1 and lines[1][1]:find("Shift"))
+        expectNoRoleTitle(1)
+        assert(#lines == 1 and lines[1][1]:find("Shift"))
         db.options.expandTooltips = true
         noRoleIndicator:OnEnter()
         expect(1, "Hunter · No Spec", 1, "Vale")
         db.options.expandTooltips = false
-        assert(colorFor("Vale", "UNKNOWN") and not colorFor("Rune", "TANK") and not colorFor("Birch", "UNKNOWN"))
+        assert(colorFor("Vale", Role.none) and not colorFor("Rune", Role.tank) and not colorFor("Birch", Role.none))
         shift = true
         noRoleIndicator:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
         expect(1, "Hunter · No Spec", 1, "Vale")
         expectLocation(2, "Group 2")
         window:SetTeam(nil)
-        assert(GameTooltip:GetText() == "2 with No Role" and #lines == 4)
-        assert(colorFor("Birch", "UNKNOWN"))
+        expectNoRoleTitle(2)
+        assert(#lines == 4)
+        assert(colorFor("Birch", Role.none))
         expect(1, "Survival Hunter", 1, "Birch")
         expectLocation(2, "Team 2 · Group 1")
         expect(3, "Hunter · No Spec", 1, "Vale")
         expectLocation(4, "Thursday 漢字 progression · Group 2")
         window:SetGroup(3)
-        assert(GameTooltip:GetText() == "1 with No Role" and not colorFor("Vale", "UNKNOWN"))
+        expectNoRoleTitle(1)
+        assert(not colorFor("Vale", Role.none))
         expect(1, "Survival Hunter", 1, "Birch")
         assert(type(lines[2][2]) == "number")
         shift = false
@@ -437,8 +448,9 @@ do
         window:SetGroup(4)
         shift = true
         noRoleIndicator:OnEnter()
-        assert(colorFor("missing", nil) and GameTooltip:GetText() == "1 with No Role")
-        expect(1, "Unknown Class · No Spec", 1, "Unknown Character")
+        expectNoRoleTitle(1)
+        assert(colorFor("missing", nil))
+        expect(1, "Unknown Class · No Spec", 1, labels.unknownCharacter)
         noRoleIndicator:OnLeave()
         assert(not colorFor and not noRoleIndicator.MODIFIER_STATE_CHANGED and not GameTooltip.owner)
         window.board.HighlightPlayers, window.board.ClearPlayerHighlights = nil, nil
@@ -507,7 +519,7 @@ do
     for i = 1, 3 do scope.people[("Shot%02d"):format(i)].mainSpec = "beast_mastery" end
     window:Refresh()
     GameTooltip:SetScale(1)
-    cells.RANGED:OnEnter()
+    cells[Role.ranged]:OnEnter()
     expect(1, "Beast Mastery Hunter", 3)
     for i = 1, 3 do
         expectColumn(i + 1, 1, i)
@@ -550,7 +562,7 @@ do
     expectLocation(6, "Zulu")
     expectLocation(11, "Alpha")
     expectLocation(42, "Group 8")
-    cells.RANGED:OnLeave()
+    cells[Role.ranged]:OnLeave()
 
     -- Distinct groups can share a display name. A 2/5 split leaves three
     -- right-only lines, with no dropped or duplicated players on the left.
@@ -580,12 +592,12 @@ do
     print("Passed composition icons, counts, roles, group focus, renamed groups and screen-dependent column breaks")
 end
 
-assert(menu().active == "Recommended" and not menu()["Edit View"])
-menu()["New View"]()
-assert(editor.title:GetText() == "New Coverage View")
+assert(menu().active == recommended and not menu()[labels.editView])
+menu()[labels.newView]()
+assert(editor.title:GetText() == labels.newCoverageView)
 assert(editor.selection.interrupt and not editor.selection[1766])
 rows[6673]:OnClick()
-editor:SetCategory("Utility")
+editor:SetCategory(Category.utility)
 rows[1766]:OnClick()
 editor.ranks[6673] = 6
 for _, name in ipairs({ "   ", "ALL", " recommended " }) do
@@ -595,70 +607,70 @@ end
 submit("  Molten Core  ")
 local mc = settings.views["Molten Core"]
 assert(not overlay.active and menu().active == "Molten Core")
-assert(menu().heading == "Custom Views")
+assert(menu().heading == labels.customViews)
 assert(mc.interrupt and mc[1766] and not mc[6673] and settings.ranks[6673] == 6)
 assert(#window.analysis.effects == 16)
 
 -- New view copies even a custom view. Cancelling changes neither the source nor the global ranks.
-menu()["New View"]()
+menu()[labels.newView]()
 assert(input:GetText() == "" and editor.selection[1766] and not editor.selection[6673])
 rows[6673]:OnClick()
 editor.ranks[6673] = 3
 input:OnEscapePressed()
 assert(not overlay.active and not mc[6673] and settings.ranks[6673] == 6)
-menu()["New View"]()
+menu()[labels.newView]()
 submit("Blackwing Lair")
 assert(settings.views["Blackwing Lair"] ~= mc and menu().active == "Blackwing Lair")
-menu()["Edit View"]()
-assert(editor.title:GetText() == "Edit Coverage View")
+menu()[labels.editView]()
+assert(editor.title:GetText() == labels.editCoverageView)
 assert(input:GetText() == "Blackwing Lair")
 rows[6673]:OnClick()
 submit("molten core")
 assert(overlay.active == editor and settings.mode == "Blackwing Lair" and not mc[6673])
 submit("BWL")
 assert(settings.views.BWL[6673] and not settings.views["Blackwing Lair"] and not mc[6673])
-assert(table.concat(menu(), ",") == "Recommended,All,BWL,Molten Core")
+assert(table.concat(menu(), ",") == table.concat({ recommended, allEffects, "BWL", "Molten Core" }, ","))
 assert(ns.Coverage.Initialize(settings).mode == "BWL")
 
 filters:ToggleCoverage(rows[6673].effect)
-assert(filters:IsSelected("classes", "WARRIOR"))
+assert(filters:IsSelected(ns.filterGroup.classes, "WARRIOR"))
 menu()["Molten Core"]()
-assert(not filters:IsSelected("classes", "WARRIOR") and #window.analysis.effects == 16)
-menu()["Edit View"]()
+assert(not filters:IsSelected(ns.filterGroup.classes, "WARRIOR") and #window.analysis.effects == 16)
+menu()[labels.editView]()
 rows[1126]:OnClick()
 editor:Submit()
 mc = settings.views["Molten Core"]
 assert(menu().active == "Molten Core" and not mc[1126] and settings.views.BWL[1126])
 assert(#window.analysis.effects == 15)
-menu().All()
-assert(#window.analysis.effects == #ns.effects.Buffs and not menu()["Delete View"])
-menu()["Edit Ranks"]()
-assert(editor.title:GetText() == "Edit Tooltip Ranks")
+menu()[allEffects]()
+assert(#window.analysis.effects == #ns.effects[Category.buffs] and not menu()[labels.deleteView])
+menu()[labels.editRanks]()
+assert(editor.title:GetText() == labels.editTooltipRanks)
 assert(not input.shown and not rows[6673].check.shown and not rows[20217])
 editor.ranks[6673] = 5
 editor:Submit()
-assert(settings.mode == "all" and settings.ranks[6673] == 5 and settings.views["Molten Core"] == mc)
-menu()["New View"]()
+assert(settings.mode == Preset.all and settings.ranks[6673] == 5 and settings.views["Molten Core"] == mc)
+menu()[labels.newView]()
 assert(editor.selection[6673] and editor.selection[1766] and not editor.selection.interrupt)
 overlay:Hide()
 
 menu().BWL()
-menu()["Delete View"]()
+menu()[labels.deleteView]()
 assert(overlay.active ~= editor and settings.views.BWL)
-assert(overlay.active.title:GetText() == "Delete coverage view?")
+assert(overlay.active.title:GetText() == labels.confirmDeleteView)
 overlay:Hide()
 assert(menu().active == "BWL")
-menu()["Delete View"]()
+menu()[labels.deleteView]()
 overlay.active:Submit()
-assert(not settings.views.BWL and menu().active == "Recommended")
+assert(not settings.views.BWL and menu().active == recommended)
 assert(settings.views["Molten Core"] == mc and settings.ranks[6673] == 5)
 for i = 1, 15 do
-    menu()["New View"]()
+    menu()[labels.newView]()
     submit("Raid " .. i)
 end
 assert(menu().scroll and menu().active == "Raid 15")
 local longName = "Blackwing Lair progression group"
-menu()["Edit View"]()
+menu()[labels.editView]()
 submit(longName)
 checkHeaders()
 assert(dropdown.caption == "Blackwing Lair progr…")
@@ -679,7 +691,7 @@ local second = ns.Plans.New(db, scope, "Thursday", 20)
 window:SelectPlan(second.id)
 do
     local choices = menu(teams)
-    assert(teams.shown and teams.caption == "Entire Team" and choices.active == "Entire Team")
+    assert(teams.shown and teams.caption == labels.entireTeam and choices.active == labels.entireTeam)
     assert(table.concat(choices, "|") == "Entire Team|Group 1|Group 2|Group 3|Group 4")
     teams:OnEnter()
     assert(GameTooltip:GetText() == "Composition · Entire Team")
@@ -693,40 +705,40 @@ do
     assert(GameTooltip:GetText() == "Composition · Casters")
     teams.parent.parent:OnMouseWheel(-1)
     assert(window.focusGroup == 4)
-    expectView("Recommended", 17)
-    menu(teams)["Entire Team"]()
-    assert(not window.focusGroup and window.analysis.total == 2 and teams.caption == "Entire Team")
+    expectView(recommended, 17)
+    menu(teams)[labels.entireTeam]()
+    assert(not window.focusGroup and window.analysis.total == 2 and teams.caption == labels.entireTeam)
     menu(teams)["Group 1"]()
     window:ToggleGroup(1)
-    assert(menu(teams).active == "Entire Team")
+    assert(menu(teams).active == labels.entireTeam)
     second.slots = {}
     window:Refresh()
 end
-expectView("Recommended", 17)
-menu().All()
+expectView(recommended, 17)
+menu()[allEffects]()
 local shout = rows[6673].effect
 filters:ToggleCoverage(shout)
-filters:ToggleSelection("classes", "MAGE")
+filters:ToggleSelection(ns.filterGroup.classes, "MAGE")
 window:SelectPlan(first.id)
 expectView("Molten Core", 15)
-assert(not filters:IsSelected("classes", "WARRIOR") and filters:IsSelected("classes", "MAGE"))
+assert(not filters:IsSelected(ns.filterGroup.classes, "WARRIOR") and filters:IsSelected(ns.filterGroup.classes, "MAGE"))
 window:SetTeam(2)
 window:Refresh()
 expectView("Molten Core", 15)
 window:SelectPlan(second.id)
-expectView("All", #ns.effects.Buffs)
-menu().Recommended()
+expectView(allEffects, #ns.effects[Category.buffs])
+menu()[recommended]()
 local stamp = second.updatedAt
 second.locked = true
 window:SelectPlan(first.id)
 window:SelectPlan(second.id)
-expectView("Recommended", 17)
+expectView(recommended, 17)
 menu()["Molten Core"]()
 assert(second.updatedAt == stamp and scope.order[1] == first.id)
 
 -- Renames follow every reference. History and copies start with the source's choice,
 -- then remember independent changes. A plan rename does not affect the link.
-menu()["Edit View"]()
+menu()[labels.editView]()
 submit("MC")
 ns.Plans.Edit(scope, first, "Tuesday late", 20, 10)
 window:SelectPlan(first.id)
@@ -735,10 +747,10 @@ local saved = ns.Plans.SaveHistory(db, scope, first, time())
 local copy = ns.Plans.Duplicate(db, scope, first)
 window:SelectPlan(copy.id)
 expectView("MC", 15)
-menu().All()
+menu()[allEffects]()
 window:ViewHistory(saved)
 expectView("MC", 15)
-menu().Recommended()
+menu()[recommended]()
 window:SelectPlan(second.id)
 expectView("MC", 15)
 assert(ns.Plans.Delete(scope, first))
@@ -747,20 +759,20 @@ db.coverage = ns.Coverage.Initialize(settings, db.scopes)
 assert(not settings.planModes.unused and settings.planModes[first.id] == "MC")
 assert(ns.Plans.RestoreDeleted(scope, first))
 window:ViewHistory(saved)
-expectView("Recommended", 17)
+expectView(recommended, 17)
 window:SelectPlan(first.id)
 expectView("MC", 15)
-menu()["Delete View"]()
+menu()[labels.deleteView]()
 overlay.active:Submit()
-expectView("Recommended", 17)
-menu()["New View"]()
+expectView(recommended, 17)
+menu()[labels.newView]()
 rows[6673]:OnClick()
 submit("MC")
 expectView("MC", 16)
 window:SelectPlan(second.id)
-expectView("Recommended", 17)
+expectView(recommended, 17)
 window:SelectPlan(copy.id)
-expectView("All", #ns.effects.Buffs)
+expectView(allEffects, #ns.effects[Category.buffs])
 assert(settings.ranks[6673] == 5)
 
 -- A pre-upgrade selection applies to existing plans only, even on later logins.
@@ -770,7 +782,7 @@ local upgraded = ns.Database.Initialize({
 assert(upgraded.planModes[first.id] == "Custom" and upgraded.planModes[saved.id] == "Custom")
 local fresh = ns.Plans.New(db, scope, "Friday", 20)
 ns.Coverage.Initialize(upgraded, db.scopes)
-assert(ns.Coverage.LoadPlanView(upgraded, fresh) and upgraded.mode == "recommended")
+assert(ns.Coverage.LoadPlanView(upgraded, fresh) and upgraded.mode == Preset.recommended)
 print("Passed automatic plan views, visible labels, filters, upgrade, history, copies and restoration")
 
 -- Wide fonts truncate the preset just like a custom name. Window and pane
@@ -780,31 +792,31 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
     local other = ns.CreateWindow(db)
     other.scope = scope
     other:SelectPlan(second.id)
-    local button, team = panes.Coverage, panes.Composition
+    local button, team = panes[labels.coverage], panes[labels.composition]
     local buttonWidth = button.width
     assert(other.frame.width == 1058 and other.summary.width == 216)
     assert(team.width == buttonWidth and team.parent.width == button.parent.width)
     assert(not team.parent.scale and not button.parent.scale and other.frame.scale == 1)
     button:UpdateText()
     assert(button.Text:GetUnboundedStringWidth() <= button.Text.width)
-    if textWidth("Recommended") <= button.Text.width then
-        assert(button.caption == "Recommended")
+    if textWidth(recommended) <= button.Text.width then
+        assert(button.caption == recommended)
     else
-        assert(button.caption:match("…$") and menu(button).active == "Recommended")
+        assert(button.caption:match("…$") and menu(button).active == recommended)
         button:OnEnter()
         assert(GameTooltip:GetText() == "Coverage · Recommended")
     end
     assert(buttonWidth == fixedWidth)
-    local missing, total = cells.UNKNOWN, cells[button.parent]
-    other.analysis.roles.UNKNOWN = 40
-    for _, report in ipairs(other.analysis.effects) do report.status = "Available" end
+    local missing, total = cells[Role.none], cells[button.parent]
+    other.analysis.roles[Role.none] = 40
+    for _, report in ipairs(other.analysis.effects) do report.status = Status.available end
     other.summary:Refresh()
     assert(missing.value:GetText() == "40" and total.value:GetText() == "17/17")
     assert(missing.icon.width == iconSize and missing.icon.height == iconSize,
         "Changing fonts must leave the no-role icon size unchanged")
     assert(countWidth(missing) <= missing.width + 0.001)
     assert(countWidth(total) <= total.width + 0.001)
-    other.analysis.roles.UNKNOWN = 1
+    other.analysis.roles[Role.none] = 1
     other.summary:Refresh()
     assert(missing.value.textScale == 1, "Restore normal text size for short counts")
     other:SelectPlan(first.id)
@@ -855,12 +867,12 @@ do
         assert(status:GetText() == label, status:GetText())
         for i = 1, 3 do assert(status.color[i] == color[i]) end
     end
-    expect("Assumed", W.colors.orange)
+    expect(Status.assumed, W.colors.orange)
     choices.actions[12]() -- Team 4, Group 1
     assert(window.team == 4 and window.focusGroup == 7 and window.analysis.total == 1)
     assert(window.analysis.members[1].id == "bear4" and menu(teams).activeIndex == 12)
-    expect("Assumed", W.colors.orange)
-    menu(teams)["All Teams"]()
+    expect(Status.assumed, W.colors.orange)
+    menu(teams)[labels.allTeams]()
     expect("4/4 teams", W.colors.orange)
     local before = tonumber(available.value:GetText():match("^%d+"))
     for team = 1, 4 do
@@ -881,9 +893,9 @@ do
     for team = 2, 4 do window:ToggleOffSpec("bear" .. team) end
     expect("0/4 teams", W.colors.red)
     window:SetTeam(1)
-    expect("Missing", W.colors.faint)
+    expect(Status.missing, W.colors.faint)
     window:ToggleOffSpec("bear1")
-    expect("Available", W.colors.green)
+    expect(Status.available, W.colors.green)
 end
 print("Passed Coverage row labels, orange uncertainty, confirmed totals and planned spec toggles")
 
@@ -906,8 +918,8 @@ do
         row:OnLeave()
         return table.concat(lines, "\n")
     end
-    assert(not hover(1126, "Available", W.colors.green):find("What to Verify"))
-    assert(not hover(24907, "Assumed", W.colors.orange):find("Level unknown"))
+    assert(not hover(1126, Status.available, W.colors.green):find(labels.whatToVerify))
+    assert(not hover(24907, Status.assumed, W.colors.orange):find("Level unknown"))
     lines = {}
     W.PlayerTooltip({}, guest)
     assert(lines[1] == "Level 60 Druid" and lines[2]:find("Default Level"))
@@ -916,17 +928,17 @@ do
     assert(ns.Plans.PlayerLevel(snapshot.people[guest.id]) == 60 and not snapshot.people[guest.id].level)
     guest.level = 39
     window:Refresh()
-    hover(24907, "Missing", W.colors.faint)
+    hover(24907, Status.missing, W.colors.faint)
     guest.level, guest.guest = nil, nil
     window:Refresh()
-    assert(not hover(1126, "Available", W.colors.green):find("What to Verify"))
-    local reason = hover(24907, "Check", W.colors.orange)
-    assert(reason:find("What to Verify"))
+    assert(not hover(1126, Status.available, W.colors.green):find(labels.whatToVerify))
+    local reason = hover(24907, Status.check, W.colors.orange)
+    assert(reason:find(labels.whatToVerify))
     assert(reason:find("Level unknown for Grove") and reason:find("requires level 40 or higher"))
     local mark = coverageRows[1126].report.effect
     mark.unverified = true
     window:Refresh()
-    local unverified = hover(1126, "Check", W.colors.orange)
+    local unverified = hover(1126, Status.check, W.colors.orange)
     assert(unverified:find("spell ID 1126") and not unverified:find("Level unknown"))
     mark.unverified = nil
     guest.guest = true
@@ -934,21 +946,21 @@ do
     local lock = ns.Plans.NewGuest(db, scope, "Fel", "WARLOCK", plan)
     plan.slots[2] = { id = lock.id }
     guest.mainSpec = "feral"
-    window:SetCoverageCategory("Utility")
+    window:SetCoverageCategory(Category.utility)
     assert(hover("interrupt", "1 assumed", W.colors.orange):find("Assumed talents"))
     guest.mainTalents = { [1238122] = false }
     window:Refresh()
     local text = hover("interrupt", "1 to check", W.colors.orange)
     assert(text:find("Felhunter with Spell Lock") and not text:find("Level unknown"))
-    settings.mode = "all"
+    settings.mode = Preset.all
     local hunter = ns.Plans.NewGuest(db, scope, "Scout", "HUNTER", plan)
     plan.bench[1] = { id = hunter.id }
     window:Refresh()
-    assert(hover(19801, "On Bench", W.colors.muted):find("hunter has learned it"))
-    local spell = hover(19244, "Check", W.colors.orange)
+    assert(hover(19801, Status.onBench, W.colors.muted):find("hunter has learned it"))
+    local spell = hover(19244, Status.check, W.colors.orange)
     local _, repeats = spell:gsub("Requires an active Felhunter", "")
     assert(repeats == 1)
-    window:SetCoverageCategory("Buffs")
+    window:SetCoverageCategory(Category.buffs)
     assert(hover(6307, "0/2 groups", W.colors.orange):find("active Imp with Blood Pact"))
 end
 print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")

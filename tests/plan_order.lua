@@ -28,6 +28,8 @@ local now = created
 time = function(fields) return fields and os.time(fields) or now end
 date = os.date
 local ns = dofile("tests/support/load_addon.lua")
+local labels, planTabs = ns.labels, ns.labels.planTabs
+local Kind, Role = ns.planKind, ns.roleKey
 local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 ns.AnalyzePlan = noop
 ns.CreateBoard, ns.CreateSummary, ns.CreateGuildList = widget, widget, widget
@@ -47,7 +49,7 @@ function W.ToggleButton(parent, _, _, label, click)
 end
 function W.RadioButton(row, _, _, label, click)
     local button = widget()
-    if label == "Assumed" then
+    if label == ns.coverageStatus.assumed then
         talentRows[#talentRows + 1] = row
         row.options = {}
         function row:Show() self.shown = true end
@@ -103,7 +105,7 @@ end
 
 local Plans = ns.Plans
 local database = ns.Database.Initialize()
-local scope = ns.Database.GetScope(database, "personal")
+local scope = ns.Database.GetScope(database, ns.personalScope)
 local a = Plans.New(database, scope, "Raid A", 20, 10)
 local b = Plans.New(database, scope, "Raid B", 20)
 local c = Plans.New(database, scope, "Other", 20)
@@ -111,9 +113,9 @@ a.updatedAt = nil -- Existing plans have no recorded edit time.
 local window = ns.CreateWindow(database)
 window.scope = scope
 local library = window.dialogs.library
-assert(library.title:GetText() == "Plan Library")
+assert(library.title:GetText() == labels.planLibrary)
 local function expect(...)
-    library:Open("plans")
+    library:Open(Kind.personal)
     assert(#rows == select("#", ...), "Unexpected plan count")
     for index, plan in ipairs({...}) do
         assert(rows[index] == plan, ("Row %d should be %s, got %s"):format(index, plan.name, rows[index].name))
@@ -129,30 +131,30 @@ assert(showRow(3) == "2 × 10" and #tip == 1)
 window:SetPlanLocked(a, true)
 window:SetPlanLocked(a, false)
 expect(c, b, a)
-window:OpenLibraryPlan("plans", a)
+window:OpenLibraryPlan(Kind.personal, a)
 assert(window.plan == a and scope.active == a.id)
 window.dialogs.plan:Open(a)
-assert(window.dialogs.plan.title:GetText() == "Edit Plan")
-assert(not window.dialogs.plan.buttons.Back:IsShown())
+assert(window.dialogs.plan.title:GetText() == labels.editPlan)
+assert(not window.dialogs.plan.buttons[labels.back]:IsShown())
 window.dialogs.plan:Submit()
 Plans.RenameGroup(scope, a, 1, " ")
 Plans.RenameTeam(scope, a, 1, "")
 Plans.SwapTeams(scope, a, 1, 2)
 local saved = Plans.SaveHistory(database, scope, a, time())
-library:Open("history")
+library:Open(Kind.history)
 assert(showRow(1) == "Today, 12:05 AM  ·  2 × 10")
 assert(tip[1] == "2 × 10" and tip[2] == "Saved Jan 01, 2027 at 12:05 AM")
 -- Wheel movement starts from the selected tab, even when hovering a different button.
-local first, last = tabs["My Plans"], tabs["Recently Deleted"]
+local first, last = tabs[planTabs[Kind.personal]], tabs[planTabs[Kind.deleted]]
 first:OnMouseWheel(-1)
-assert(library.view == "deleted" and last.selected)
+assert(library.view == Kind.deleted and last.selected)
 first:OnMouseWheel(-1)
-assert(library.view == "deleted")
+assert(library.view == Kind.deleted)
 last:OnMouseWheel(1)
-assert(library.view == "history" and tabs.History.selected)
+assert(library.view == Kind.history and tabs[planTabs[Kind.history]].selected)
 first.click()
 first:OnMouseWheel(1)
-assert(library.view == "plans" and first.selected)
+assert(library.view == Kind.personal and first.selected)
 expect(c, b, a)
 assert(not a.updatedAt and not saved.updatedAt)
 window.dialogs.team:Open(a, 1)
@@ -163,7 +165,7 @@ assert(a.updatedAt == now and showRow(1) == "Today, 12:05 AM  ·  2 × 10")
 now = now + 60
 Plans.RenameGroup(scope, a, 1, "First group")
 assert(a.updatedAt == now, "Edits to the first row still update the timestamp")
-window:OpenLibraryPlan("plans", b)
+window:OpenLibraryPlan(Kind.personal, b)
 window.dialogs.plan:Open(b)
 window.dialogs.plan.input:SetText("Raid B2")
 window.dialogs.plan:SetTeamSize(10)
@@ -176,26 +178,26 @@ search:SetText("Raid .")
 library:Refresh()
 assert(#rows == 0, "Search treats punctuation literally")
 assert(empty:IsShown() and empty:GetText() == "No matching plans.")
-window:OpenLibraryPlan("plans", a)
+window:OpenLibraryPlan(Kind.personal, a)
 Plans.RenameTeam(scope, a, 1, " Alpha ")
 Plans.Remove(scope, a, "absent")
 local person = Plans.SavePerson(scope, { id = "guest", name = "Guest", class = "MAGE" })
 window.dialogs.player:Open(person)
-window.dialogs.player.draft.offRole = "RANGED"
+window.dialogs.player.draft.offRole = Role.ranged
 window.dialogs.player:Submit()
 expect(b, a, c)
-window:Move(person.id, "bench")
+window:Move(person.id, ns.planLocation.bench)
 expect(a, b, c)
 Plans.RenameGroup(scope, b, 1, "Tanks")
-window:Move(person.id, "bench")
-Plans.SetSpecs(scope, a, person, { offRole = "RANGED" })
+window:Move(person.id, ns.planLocation.bench)
+Plans.SetSpecs(scope, a, person, { offRole = Role.ranged })
 expect(b, a, c)
 window:ToggleOffSpec(person.id)
 expect(a, b, c)
 Plans.SwapGroups(scope, b, 1, 2)
 expect(b, a, c)
 window.dialogs.player:Open(person)
-window.dialogs.player.draft.mainRole = "RANGED"
+window.dialogs.player.draft.mainRole = Role.ranged
 window.dialogs.player:Submit()
 expect(a, b, c)
 Plans.SwapGroups(scope, b, 1, 2)
@@ -206,12 +208,12 @@ now = os.time({ year = 2027, month = 1, day = 2, hour = 12, min = 15 })
 window:SetPlanLocked(c, true)
 expect(a, b, c)
 assert(c.locked and c.updatedAt == created and showRow(3) == "Dec 31, 2026  ·  20 players")
-assert(tip[2] == "Last updated Dec 31, 2026 at 8:42 PM" and tip[3]:find("Locked"))
+assert(tip[2] == "Last updated Dec 31, 2026 at 8:42 PM" and tip[3]:find(labels.locked, 1, true))
 window:RemoveFromPlan(person.id)
 expect(a, b, c)
 assert(a.updatedAt == now and showRow(1) == "Today, 12:15 PM  ·  2 × 10")
 Plans.Edit(scope, c, "Locked", 10)
-window:OpenLibraryPlan("plans", c)
+window:OpenLibraryPlan(Kind.personal, c)
 expect(a, b, c)
 window:SetPlanLocked(c, false)
 expect(a, b, c)
@@ -225,10 +227,10 @@ expect(copy, a, b, c)
 assert(copy.updatedAt == now and b.updatedAt ~= now)
 now = now + 60
 assert(Plans.Delete(scope, b) and Plans.RestoreDeleted(scope, b))
-window.scope = ns.Database.GetScope(ns.Database.Initialize(database), "personal")
+window.scope = ns.Database.GetScope(ns.Database.Initialize(database), ns.personalScope)
 expect(b, copy, a, c)
 assert(b.updatedAt == now and showRow(1) == "Today, 12:16 PM  ·  10 players")
-library:Open("history")
+library:Open(Kind.history)
 assert(showRow(1) == "Yesterday, 12:05 AM  ·  2 × 10")
 assert(tip[2] == "Saved Jan 01, 2027 at 12:05 AM")
 local function searchFor(query, expected)
@@ -242,12 +244,12 @@ searchFor("00:05", saved)
 searchFor("Today", nil)
 assert(empty:IsShown() and empty:GetText() == "No matching history entries.")
 assert(Plans.DeleteHistory(scope, saved))
-library:Open("deleted")
+library:Open(Kind.deleted)
 assert(showRow(1) == "History  ·  Today, 12:16 PM  ·  2 × 10")
 assert(tip[1] == "History  ·  2 × 10" and tip[2] == "Saved Jan 01, 2027 at 12:05 AM")
 assert(tip[3] == "Deleted Jan 02, 2027 at 12:16 PM")
 assert(tip[4] == "Removed permanently on Feb 01, 2027 at 12:16 PM")
-searchFor("history", saved)
+searchFor(planTabs[Kind.history]:lower(), saved)
 searchFor("today", saved)
 searchFor("Jan 02", saved)
 searchFor("Yesterday", nil)
@@ -267,16 +269,16 @@ guild.Start(noop)
 window.guildName = "Guild"
 guild.SetRoster("club:1", scope, { { guid = "leader", fullName = "Leader-Realm", rankIndex = 0 } })
 local draft = assert(guild.SaveDraft(database, scope, a))
-library:Open("drafts")
+library:Open(Kind.drafts)
 searchFor("raid", draft.plan)
 local overlay, planDialog = window.dialogs.overlay, window.dialogs.plan
 local planCount, active = #scope.order, window.plan
-library.buttons["New Plan"].click()
-assert(planDialog.title:GetText() == "New Plan")
-assert(overlay.active == planDialog and planDialog.buttons.Back:IsShown())
+library.buttons[labels.newPlan].click()
+assert(planDialog.title:GetText() == labels.newPlan)
+assert(overlay.active == planDialog and planDialog.buttons[labels.back]:IsShown())
 planDialog.input:SetText("Unsaved plan")
-planDialog.buttons.Back.click()
-assert(overlay.active == library and library.view == "drafts")
+planDialog.buttons[labels.back].click()
+assert(overlay.active == library and library.view == Kind.drafts)
 assert(search:GetText() == "raid" and rows[1] == draft.plan and listReset == false)
 assert(#scope.order == planCount and window.plan == active)
 assert(showRow(1) == "Today, 12:16 PM  ·  2 × 10")
@@ -285,27 +287,27 @@ now = now + 60
 local published = assert(guild.Publish(draft.id))
 now = os.time({ year = 2027, month = 1, day = 3, hour = 9, min = 30 })
 assert(guild.SaveDraft(database, scope, a, published))
-library:Open("published")
+library:Open(Kind.published)
 assert(showRow(1) == "Yesterday, 12:17 PM  ·  2 × 10")
 assert(tip[2] == "Last updated Jan 02, 2027 at 12:17 PM" and tip[3]:find("Opens read%-only"))
-library:Open("drafts")
+library:Open(Kind.drafts)
 assert(showRow(1) == "Today, 9:30 AM  ·  2 × 10")
 assert(tip[2] == "Last updated Jan 03, 2027 at 9:30 AM")
 now = now + 60
 assert(guild.DeleteDraft(draft.id, rows[1]))
-library:Open("deleted")
+library:Open(Kind.deleted)
 assert(showRow(1) == "Drafts  ·  Today, 9:31 AM  ·  2 × 10")
 assert(tip[2] == "Deleted Jan 03, 2027 at 9:31 AM" and not table.concat(tip):find("Last updated"))
 assert(showRow(2) == "History  ·  Yesterday, 12:16 PM  ·  2 × 10")
 searchFor("yesterday", saved)
 now = os.time({ year = 2027, month = 1, day = 4, hour = 9, min = 30 })
-library:Open("deleted")
+library:Open(Kind.deleted)
 assert(showRow(2) == "History  ·  Jan 02, 2027  ·  2 × 10")
 assert(Plans.RestoreDeleted(scope, saved))
-library:Open("history")
+library:Open(Kind.history)
 assert(showRow(1) == "Jan 01, 2027  ·  2 × 10" and tip[2] == "Saved Jan 01, 2027 at 12:05 AM")
 print("Passed History and Recently Deleted dates, search, expiry and restoration")
-library:Open("published")
+library:Open(Kind.published)
 assert(showRow(1) == "Jan 02, 2027  ·  2 × 10" and tip[2] == "Last updated Jan 02, 2027 at 12:17 PM")
 print("Passed separate draft and publication dates, shared tooltips and deleted draft labels")
 
@@ -313,16 +315,17 @@ print("Passed separate draft and publication dates, shared tooltips and deleted 
 local coverage = database.coverage
 window.guildList.filters = widget()
 window:SelectPlan(copy.id)
-assert(not ns.Coverage.SaveView(coverage, nil, "Private checklist", { [6673] = true }))
+local checklist = "Private checklist"
+assert(not ns.Coverage.SaveView(coverage, nil, checklist, { [6673] = true }))
 window:ApplyCoverage()
 local function verifyPrivate(value)
     if type(value) == "table" then
         for key, item in pairs(value) do
-            assert(key ~= "coverage" and key ~= "planModes" and key ~= "Private checklist")
+            assert(key ~= "coverage" and key ~= "planModes" and key ~= checklist)
             verifyPrivate(item)
         end
     else
-        assert(value ~= "Private checklist")
+        assert(value ~= checklist)
     end
 end
 local sent = 0
@@ -330,28 +333,28 @@ C_EncodingUtil.SerializeCBOR = function(payload)
     verifyPrivate(payload)
     sent = sent + 1
 end
-window:MovePersonalPlan("drafts")
+window:MovePersonalPlan(Kind.drafts)
 local shared = window.sharedId
-assert(shared and coverage.mode == "Private checklist" and coverage.planModes[shared] == coverage.mode)
+assert(shared and coverage.mode == checklist and coverage.planModes[shared] == coverage.mode)
 window:EditGuildDraft(shared)
-assert(window.guildDraft and coverage.mode == "Private checklist")
+assert(window.guildDraft and coverage.mode == checklist)
 window:PublishGuildPlan()
-assert(window.sharedKind == "published" and window.sharedId == shared and sent == 2)
+assert(window.sharedKind == Kind.published and window.sharedId == shared and sent == 2)
 local duplicate = assert(guild.DuplicateDraft(database, scope, window.plan))
-window:ViewGuildPlan("drafts", duplicate.id)
-assert(coverage.mode == "Private checklist")
-coverage.mode = "all"
+window:ViewGuildPlan(Kind.drafts, duplicate.id)
+assert(coverage.mode == checklist)
+coverage.mode = ns.coveragePreset.all
 window:ApplyCoverage()
 assert(sent == 3)
 ns.Coverage.Initialize(coverage, database.scopes)
-window:ViewGuildPlan("published", shared)
-assert(coverage.mode == "Private checklist")
+window:ViewGuildPlan(Kind.published, shared)
+assert(coverage.mode == checklist)
 local removed = window.plan
 assert(guild.DeletePublished(shared, removed))
 local restored = assert(guild.RestoreDeleted(database, scope, removed))
-assert(restored.id ~= shared and coverage.planModes[restored.id] == "Private checklist")
-window:ViewGuildPlan("drafts", duplicate.id)
-assert(coverage.mode == "all")
+assert(restored.id ~= shared and coverage.planModes[restored.id] == checklist)
+window:ViewGuildPlan(Kind.drafts, duplicate.id)
+assert(coverage.mode == ns.coveragePreset.all)
 print("Passed private coverage choices across guild moves, edits, publication, duplication and restoration")
 
 -- Exercise the real spec editor callbacks, including reuse of hidden rows.
@@ -359,7 +362,7 @@ do
     local plan = Plans.New(database, scope, "Talents", 10)
     window:SelectPlan(plan.id)
     local druid = Plans.SavePerson(scope, { id = "druid", name = "Bear", class = "DRUID", level = 60 })
-    window:Move(druid.id, "slots", 1)
+    window:Move(druid.id, ns.planLocation.slots, 1)
     local editor = window.dialogs.player
     editor:Open(druid)
     local function chooseBuildOption(label, index)
@@ -378,14 +381,14 @@ do
     end
     local main, off = chooseBuildOption("Feral Combat", 1), chooseBuildOption("Feral Combat", 2)
     local pack, other = talent(main, 17007), talent(off, 17007)
-    assert(pack.Assumed.checked and other.Assumed.checked and talent(main, 1238122))
-    pack.Taken:click()
-    other["Not Taken"]:click()
-    assert(pack.Taken.checked and not pack.Assumed.checked and other["Not Taken"].checked)
+    assert(pack[ns.coverageStatus.assumed].checked and other[ns.coverageStatus.assumed].checked and talent(main, 1238122))
+    pack[labels.taken]:click()
+    other[labels.notTaken]:click()
+    assert(pack[labels.taken].checked and not pack[ns.coverageStatus.assumed].checked and other[labels.notTaken].checked)
     chooseBuildOption("Restoration", 2)
-    assert(not talent(off, 17007) and talent(main, 17007).Taken.checked)
+    assert(not talent(off, 17007) and talent(main, 17007)[labels.taken].checked)
     chooseBuildOption("Feral Combat", 2)
-    assert(talent(off, 17007)["Not Taken"].checked)
+    assert(talent(off, 17007)[labels.notTaken].checked)
     editor:Submit()
     assert(druid.mainTalents[17007] and druid.offTalents[17007] == false)
     window:ToggleOffSpec(druid.id)
@@ -400,15 +403,15 @@ do
     assert(not clean.offTalents and not clean.mainTalents[17007] and not clean.mainTalents[24907])
     assert(clean.mainTalents[1238122] == false)
     editor:Open(druid)
-    pack.Assumed:click()
-    editor.buttons.Cancel.click()
+    pack[ns.coverageStatus.assumed]:click()
+    editor.buttons[labels.cancel].click()
     editor:Open(druid)
-    assert(pack.Taken.checked and druid.mainTalents[17007])
+    assert(pack[labels.taken].checked and druid.mainTalents[17007])
     now = now + 60
     editor:Submit()
     assert(plan.updatedAt < now, "An unchanged edit must not reorder the plan")
     editor:Open(druid)
-    pack.Assumed:click()
+    pack[ns.coverageStatus.assumed]:click()
     editor:Submit()
     assert(plan.updatedAt == now and not druid.mainTalents and saved.mainTalents[17007])
     assert(Plans.SetLocked(scope, plan, true))
@@ -416,10 +419,10 @@ do
     assert(plan.lockedPeople.druid.offTalents[17007] == false and saved.offTalents[17007] == false)
     Plans.SetLocked(scope, plan, false)
     editor:Open(druid)
-    chooseBuildOption("No Role", 1)
-    chooseBuildOption("No Spec", 2)
+    chooseBuildOption(ns.roles[Role.none].name, 1)
+    chooseBuildOption(labels.noSpec, 2)
     editor:Submit()
-    assert(druid.mainRole == "UNKNOWN" and ns.SpecText(druid, "main") == "Feral Combat / No Role")
+    assert(druid.mainRole == Role.none and ns.SpecText(druid, ns.specChoice.main) == "Feral Combat / No Role")
     assert(not druid.offSpec and not druid.offTalents)
 end
 print("Passed talent controls, cancellation, spec changes, history, snapshot validation and locks")
@@ -447,7 +450,7 @@ do
     editor:Open(guest)
     assert(level:IsShown() and level:GetText() == "39" and not editor.input:IsShown())
     level:SetText("40")
-    editor.buttons.Cancel.click()
+    editor.buttons[labels.cancel].click()
     assert(guest.level == 39)
     now = now + 30
     editor:Open(guest)
@@ -489,12 +492,12 @@ do
     local plan = Plans.New(database, scope, "Split", 40, 20)
     window:SelectPlan(plan.id)
     local function headings(team)
-        local labels = {}
+        local names = {}
         local heading = team and "##" or "###"
         for label in Plans.Export(scope, plan, team):gmatch("\n" .. heading .. " ([^\n]+)") do
-            labels[#labels + 1] = label
+            names[#names + 1] = label
         end
-        return table.concat(labels, "|")
+        return table.concat(names, "|")
     end
     local defaults = "Group 1|Group 2|Group 3|Group 4"
     local export = Plans.Export(scope, plan)
@@ -525,7 +528,7 @@ print("Passed per-team group numbering, rename dialog, snapshots and roster expo
 -- The editor, snapshots and roster must agree on every offered layout.
 do
     local db = ns.Database.Initialize()
-    local roster = ns.Database.GetScope(db, "personal")
+    local roster = ns.Database.GetScope(db, ns.personalScope)
     for _, option in ipairs(Plans.teamSizeOptions) do
         for count = 1, option.maxCount do
             local size, teamSize = count * option.size, count > 1 and option.size or nil
@@ -577,8 +580,8 @@ do
     function window.ghost:GetEffectiveScale() return 1 end
     function window.dialogs.overlay:IsShown() return false end
     function window.board:FindDropTarget(drag)
-        if drag.group then return nil, "groups", 4 end
-        if drag.team then return nil, "teams", 4 end
+        if drag.group then return nil, ns.dropTarget.groups, 4 end
+        if drag.team then return nil, ns.dropTarget.teams, 4 end
     end
     window:BeginGroupDrag(1, owner)
     assert(window.drag.group == 1 and not window:CanClick(owner))
@@ -587,33 +590,40 @@ do
     window:BeginTeamDrag(2, owner)
     window:EndDrag()
     assert(window.focusGroup == 8 and window.team == 4 and plan.groupNames[8] == "Melee")
-    local menu, destinations, actions = widget(), widget(), {}
-    function destinations:CreateButton(label, action)
-        assertTitleCase(label)
-        actions[label] = action
-        return self
-    end
+    local menu, actions = widget(), {}
     function menu:CreateButton(label, action)
         -- Check the final caption, including any words supplied by the destination.
         assertTitleCase(label)
-        actions[label] = action or self
-        return action and self or destinations
+        if action then
+            actions[label] = action
+            return self
+        end
+        local submenu = widget()
+        submenu.actions = {}
+        function submenu:CreateButton(childLabel, childAction)
+            assertTitleCase(childLabel)
+            self.actions[childLabel] = childAction
+            return self
+        end
+        actions[label] = submenu
+        return submenu
     end
     menu.CreateRedHighlightButton = menu.CreateButton
     function W.Menu(_, build) build(menu) end
     window:OpenGroupMenu(owner, 8)
-    assert(not actions["Rename Group"], "Ignore mouse-up immediately after a drag")
+    assert(not actions[labels.renameGroup], "Ignore mouse-up immediately after a drag")
     now = now + 1
     window:OpenGroupMenu(owner, 8)
-    assert(actions["Rename Group"])
-    window:PopulatePlanMenu(menu, plan, "plans", "options")
-    assert(actions["Edit Plan"] and actions["Delete Plan"] and actions["Copy as Text"])
-    assert(actions["Save to History"] and actions["Move to Drafts"] and actions["Publish to Guild"])
-    assert(actions["Duplicate To"] and actions["My Plans"] and actions["Drafts"])
-    assert(actions["Lock Plan"])()
+    assert(actions[labels.renameGroup])
+    window:PopulatePlanMenu(menu, plan, Kind.personal, ns.planMenu.options)
+    assert(actions[labels.editPlan] and actions[labels.deletePlan] and actions[labels.copyAsText])
+    assert(actions[labels.saveToHistory] and actions[labels.moveToDrafts] and actions[labels.publishToGuild])
+    local copies = assert(actions[labels.duplicate]).actions
+    assert(copies[planTabs[Kind.personal]] and copies[planTabs[Kind.drafts]])
+    assert(actions[labels.lock])()
     assert(plan.locked and not window:CanEditPlan())
     window:SelectPlan(a.id)
-    actions["Rename Group"]()
+    actions[labels.renameGroup]()
     assert(window.dialogs.group.plan ~= plan, "An old menu cannot edit another plan")
 
     local function expectAction(source, kind, expected)
@@ -623,18 +633,18 @@ do
             assert(actions[expected], "Missing " .. menuType .. " action: " .. expected)
         end
     end
-    expectAction(plan, "plans", "Unlock Plan")
-    expectAction(duplicate.plan, "drafts", "Delete Guild Draft")
-    expectAction(restored, "published", "Delete Published Plan")
-    expectAction(saved, "history", "Delete History Entry")
-    expectAction(plan, "working", "Save Draft")
-    for source, label in pairs({
-        plans = "Restore to My Plans", history = "Restore to History",
-        drafts = "Restore to Drafts", published = "Restore to Published Plans",
-    }) do
+    expectAction(plan, Kind.personal, labels.unlock)
+    expectAction(duplicate.plan, Kind.drafts, labels.deleteGuildDraft)
+    expectAction(restored, Kind.published, labels.deletePublishedPlan)
+    expectAction(saved, Kind.history, labels.deleteHistoryEntry)
+    window:ViewHistory(saved)
+    local path = labels.options .. " > " .. labels.duplicate .. " > " .. planTabs[Kind.personal]
+    assert(window:EditHint():find(path, 1, true))
+    expectAction(plan, Kind.working, labels.saveDraft)
+    for _, source in ipairs({ Kind.personal, Kind.history, Kind.drafts, Kind.published }) do
         local deleted = {}
         Plans.KeepDeleted(scope, source, deleted)
-        expectAction(deleted, "deleted", label)
+        expectAction(deleted, Kind.deleted, labels.restoreTo[source])
         Plans.ForgetDeleted(scope, deleted)
     end
 end

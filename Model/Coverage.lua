@@ -89,7 +89,7 @@ function Coverage.CheckSpellIDs(check)
     print(("GRR build %s checked %d spell IDs and %d rank labels. Issues found: %d."):format(build, checked, labels, issues))
 end
 
-local Preset = { recommended = "recommended", all = "all" }
+local Preset = ns.coveragePreset
 Coverage.presetOrder = { Preset.recommended, Preset.all }
 Coverage.presets = { [Preset.recommended] = "Recommended", [Preset.all] = "All" }
 
@@ -159,7 +159,9 @@ function Coverage.SaveView(settings, previous, name, selection)
     name = ns.Plans.CleanName(name)
     if name == "" then return "Enter a name for the view." end
     local key = name:lower()
-    if Coverage.presets[key] then return "Choose a name other than Recommended or All." end
+    if Coverage.presets[key] then
+        return ("Choose a name other than %s or %s."):format(Coverage.presets[Preset.recommended], Coverage.presets[Preset.all])
+    end
     for existing in pairs(settings.views) do
         if existing ~= previous and existing:lower() == key then
             return "A coverage view with that name already exists."

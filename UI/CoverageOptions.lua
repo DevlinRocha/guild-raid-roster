@@ -1,5 +1,6 @@
 local _, ns = ...
-local EditorMode = { new = "new", edit = "edit", ranks = "ranks" }
+local labels = ns.labels
+local EditorMode = ns.coverageEditorMode
 local W, Coverage = ns.Widgets, ns.Coverage
 
 local function byName(a, b) return a:lower() < b:lower() end
@@ -9,7 +10,7 @@ function W.CoverageDropdown(parent, window, layout)
         local mode = window.database.coverage.mode
         return Coverage.presets[mode] or mode
     end
-    local button = W.PaneDropdown(parent, window, "Coverage", layout, selection, function(tip)
+    local button = W.PaneDropdown(parent, window, labels.coverage, layout, selection, function(tip)
         W.AddWrappedLine(tip, "Each plan remembers your choice. Only you see it.")
         W.AddWrappedLine(tip, "New views copy the current selection. Editing a view updates every plan using it.", W.colors.muted)
         W.AddWrappedLine(tip, "Spell tooltips use a reference rank. Players may know a different rank.", W.colors.muted)
@@ -31,16 +32,16 @@ function W.CoverageDropdown(parent, window, layout)
             root:CreateRadio(Coverage.presets[mode], selected, selectMode, mode)
         end
         if #names > 0 then
-            root:CreateTitle("Custom Views")
+            root:CreateTitle(labels.customViews)
             for _, name in ipairs(names) do root:CreateRadio(name, selected, selectMode, name) end
         end
         root:CreateDivider()
-        root:CreateButton("New View", function() window.dialogs.coverage:Open(EditorMode.new) end)
+        root:CreateButton(labels.newView, function() window.dialogs.coverage:Open(EditorMode.new) end)
         if settings.views[settings.mode] then
-            root:CreateButton("Edit View", function() window.dialogs.coverage:Open(EditorMode.edit) end)
-            root:CreateRedHighlightButton("Delete View", function() window.dialogs.coverage:ConfirmDelete() end)
+            root:CreateButton(labels.editView, function() window.dialogs.coverage:Open(EditorMode.edit) end)
+            root:CreateRedHighlightButton(labels.deleteView, function() window.dialogs.coverage:ConfirmDelete() end)
         else
-            root:CreateButton("Edit Ranks", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
+            root:CreateButton(labels.editRanks, function() window.dialogs.coverage:Open(EditorMode.ranks) end)
         end
     end)
     return button
@@ -88,7 +89,7 @@ end
 
 local function updateRankButton(button, effect, ranks)
     local pinned = Coverage.PinnedRank(effect, ranks)
-    button:SetText("Rank " .. (pinned or effect.tooltipRank))
+    button:SetText(labels.rank .. " " .. (pinned or effect.tooltipRank))
     W.Color(button.Text, pinned and W.colors.gold or W.colors.cream)
 end
 
@@ -107,7 +108,7 @@ local function createRankDropdown(row, panel)
         end
         local function addRank(value)
             local rank = value == 0 and effect.tooltipRank or value
-            local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
+            local label = value == 0 and ("Default (%s %d)"):format(labels.rank, rank) or labels.rank .. " " .. rank
             local item = root:CreateRadio(label, selected, choose, value)
             W.MenuTooltipOn(item, function(tip) W.AddSpellPreview(tip, effect, rank, true) end)
         end
@@ -118,11 +119,15 @@ local function createRankDropdown(row, panel)
     return button
 end
 
-local editorTitles = { new = "New Coverage View", edit = "Edit Coverage View", ranks = "Edit Tooltip Ranks" }
+local editorTitles = {
+    [EditorMode.new] = labels.newCoverageView,
+    [EditorMode.edit] = labels.editCoverageView,
+    [EditorMode.ranks] = labels.editTooltipRanks,
+}
 
 function ns.CreateCoverageOptions(overlay, window)
     local width, height = 484, 446
-    local panel = ns.Dialogs.Create(overlay, width, height, ns.labels.save)
+    local panel = ns.Dialogs.Create(overlay, width, height, labels.save)
     local label = W.Text(panel, nil, W.colors.muted)
     label:SetPoint("TOPLEFT", 16, -40)
     local input = ns.Dialogs.Input(panel, overlay, width - 104, 32)
@@ -226,18 +231,18 @@ function ns.CreateCoverageOptions(overlay, window)
         Coverage.ApplyTabAction(panel.category, action, panel.selection, panel.ranks)
         panel:Refresh(false)
     end
-    local reset = W.CompactDropdown(panel, 86, "Reset")
+    local reset = W.CompactDropdown(panel, 86, labels.reset)
     reset:SetHeight(24)
     reset:SetPoint("BOTTOMLEFT", 12, 11)
     reset:SetupMenu(function(_, root)
-        root:CreateTitle("This Tab Only")
-        root:CreateButton("Reset Selections", function() editTab(Coverage.tabAction.selections) end)
-        root:CreateButton("Reset Ranks", function() editTab(Coverage.tabAction.ranks) end)
-        root:CreateButton("Reset Everything", function() editTab(Coverage.tabAction.everything) end)
+        root:CreateTitle(labels.thisTabOnly)
+        root:CreateButton(labels.resetSelections, function() editTab(Coverage.tabAction.selections) end)
+        root:CreateButton(labels.resetRanks, function() editTab(Coverage.tabAction.ranks) end)
+        root:CreateButton(labels.resetTab, function() editTab(Coverage.tabAction.everything) end)
     end)
-    local clear = W.Button(panel, 86, 24, "Clear Tab", function() editTab(Coverage.tabAction.clear) end)
+    local clear = W.Button(panel, 86, 24, labels.clearTab, function() editTab(Coverage.tabAction.clear) end)
     clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
-    local resetRanks = W.Button(panel, 120, 24, "Reset Tab Ranks", function() editTab(Coverage.tabAction.ranks) end)
+    local resetRanks = W.Button(panel, 120, 24, labels.resetTabRanks, function() editTab(Coverage.tabAction.ranks) end)
     resetRanks:SetPoint("BOTTOMLEFT", 12, 11)
 
     function panel:Open(action)
@@ -247,7 +252,7 @@ function ns.CreateCoverageOptions(overlay, window)
         self.selection = not ranksOnly and Coverage.EditSelection(settings) or nil
         self.ranks = Coverage.EditRanks(settings)
         self.title:SetText(editorTitles[action])
-        label:SetText(ranksOnly and "Only spells with multiple ranks are shown." or "View Name")
+        label:SetText(ranksOnly and "Only spells with multiple ranks are shown." or labels.viewName)
         input:SetShown(not ranksOnly)
         input:SetText(self.previous or "")
         showHint()
@@ -271,8 +276,8 @@ function ns.CreateCoverageOptions(overlay, window)
         overlay:Hide()
     end
 
-    local confirm = ns.Dialogs.Create(overlay, 370, 148, ns.labels.delete)
-    confirm.title:SetText("Delete coverage view?")
+    local confirm = ns.Dialogs.Create(overlay, 370, 148, labels.delete)
+    confirm.title:SetText(labels.confirmDeleteView)
     local message = W.Text(confirm, W.fonts.text, W.colors.cream)
     message:SetPoint("TOPLEFT", 18, -42)
     message:SetPoint("TOPRIGHT", -18, -42)
@@ -280,8 +285,8 @@ function ns.CreateCoverageOptions(overlay, window)
 
     function panel:ConfirmDelete()
         confirm.view = window.database.coverage.mode
-        message:SetText(('Permanently delete "%s"? All plans using it will switch to Recommended.')
-            :format(confirm.view))
+        message:SetText(('Permanently delete "%s"? All plans using it will switch to %s.')
+            :format(confirm.view, Coverage.presets[ns.coveragePreset.recommended]))
         overlay:ShowPanel(confirm)
     end
 

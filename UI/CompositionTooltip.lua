@@ -105,8 +105,8 @@ function ns.CreateCompositionTooltip(parent, window)
         local label = class and ns.ClassName(class) or ns.roles[role].name
         local totals = class and window.analysis.classes or window.analysis.roles
         local total = totals[class or role] or 0
-        local filterable = role ~= ns.noRole
-        local title = role == ns.noRole and ("%d with %s"):format(total, label) or ("%s · %d"):format(label, total)
+        local filterable = role ~= ns.roleKey.none
+        local title = role == ns.roleKey.none and ("%d with %s"):format(total, label) or ("%s · %d"):format(label, total)
         local options = window.database.options
         local showNames = total > 0 and (options.expandTooltips or IsShiftKeyDown())
         local rows = (showNames or filterable) and ns.CompositionRows(window.analysis, class, role) or {}

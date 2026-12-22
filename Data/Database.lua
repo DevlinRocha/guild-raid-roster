@@ -33,8 +33,9 @@ local function validTables(record, fields)
     return true
 end
 
-local scopeFields = { "plans", "people", "order", "history", "deleted", "guildPlans" }
-local planFields = { "slots", "bench", "groupNames", "teamNames", "people", "lockedPeople" }
+local Kind, Location = ns.planKind, ns.planLocation
+local scopeFields = { Kind.personal, "people", "order", Kind.history, Kind.deleted, "guildPlans" }
+local planFields = { Location.slots, Location.bench, "groupNames", "teamNames", "people", "lockedPeople" }
 local function checkPeople(people, reserve)
     if not people then return true end
     for id, player in pairs(people) do
@@ -75,9 +76,9 @@ local function checkScope(scope, reserve)
     end
     local book = scope.guildPlans
     if not book then return true end
-    if not validTables(book, { "drafts", "published", "policy" }) then return false end
+    if not validTables(book, { Kind.drafts, Kind.published, "policy" }) then return false end
     if book.policy and type(book.policy.ranks) ~= "table" then return false end
-    for _, kind in ipairs({ ns.planKind.drafts, ns.planKind.published }) do
+    for _, kind in ipairs({ Kind.drafts, Kind.published }) do
         for id, record in pairs(book[kind] or {}) do
             if type(record) ~= "table" or type(id) ~= "string" or (record.id and record.id ~= id) then return false end
             if record.deleted and record.plan == nil then
@@ -164,7 +165,7 @@ function Database.Initialize(saved)
     local version = saved.version
     if version == nil then version = 1 end
     if type(version) ~= "number" or version < 1 or version % 1 ~= 0 then return nil, "Invalid saved data version." end
-    if version > currentVersion then return nil, "This save needs a newer version of Guild Raid Roster." end
+    if version > currentVersion then return nil, "This save needs a newer version of " .. ns.labels.title .. "." end
     if not validTables(saved, { "scopes", "window", "coverage", "options", "bindingDefaultsChecked" })
         or not validTables(saved.coverage or {}, { "views", "ranks", "planModes", "custom" }) then
         return nil, "Invalid saved settings."

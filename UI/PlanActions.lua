@@ -43,19 +43,18 @@ local function addGuest(window)
     if window:CanEditPlan() then window.dialogs.player:Open() end
 end
 
-local duplicatePath = ("Options > %s > %s"):format(labels.duplicateTo, labels.planTabs[Kind.personal])
-local editDraft = "Edit Draft"
+local duplicatePath = table.concat({ labels.options, labels.duplicate, labels.planTabs[Kind.personal] }, " > ")
 local planModes = {
     personal = {
-        state = "Editable", action = labels.addGuest, run = addGuest,
+        state = labels.editable, action = labels.addGuest, run = addGuest,
         hint = "Click the padlock beside the plan name to prevent accidental changes.",
     },
     working = {
-        state = "Editing", action = labels.addGuest, run = addGuest,
-        hint = "Use Options to save a draft or publish your changes.",
+        state = labels.editing, action = labels.addGuest, run = addGuest,
+        hint = ("Use %s to save a draft or publish your changes."):format(labels.options),
     },
     locked = {
-        state = "Locked", action = labels.addGuest,
+        state = labels.locked, action = labels.addGuest,
         hint = "Unlock this plan by clicking the padlock beside its name.",
     },
     published = {
@@ -63,8 +62,8 @@ local planModes = {
         hint = ("Click %s to start a revision. The published lineup stays unchanged until you publish again."):format(labels.editPlan),
     },
     draft = {
-        state = labels.readOnly, action = editDraft, run = editRevision,
-        hint = ("Click %s to work on the saved draft. Changes stay private until you save or publish."):format(editDraft),
+        state = labels.readOnly, action = labels.editDraft, run = editRevision,
+        hint = ("Click %s to work on the saved draft. Changes stay private until you save or publish."):format(labels.editDraft),
     },
     viewer = {
         state = labels.readOnly, action = labels.backToPlan, run = Window.BackToPlan,
@@ -77,7 +76,7 @@ local planModes = {
     },
     deleted = {
         state = labels.readOnly, action = labels.backToPlan, run = Window.BackToPlan,
-        hint = "This is a deleted plan. Use Options to restore it.",
+        hint = ("This is a deleted plan. Use %s to restore it."):format(labels.options),
     },
 }
 

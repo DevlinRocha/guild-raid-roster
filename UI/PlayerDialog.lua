@@ -1,22 +1,16 @@
 local _, ns = ...
+local Role = ns.roleKey
+local labels = ns.labels
 local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
 local Location = ns.planLocation
 
-local noChoiceIcon = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
-local roleArt = {
-    TANK = { atlas = "groupfinder-icon-role-large-tank", icon = "INV_Shield_05" },
-    HEALER = { atlas = "groupfinder-icon-role-large-heal", icon = "Spell_Holy_Heal" },
-    MELEE = { icon = "Ability_Warrior_Cleave" },
-    RANGED = { icon = "Ability_Marksmanship" },
-}
-
 local function setRoleIcon(texture, role)
-    local art = roleArt[role]
+    local art = ns.icons.roles[role]
     local atlas = art and art.atlas
     if atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) then
         texture:SetAtlas(atlas)
     else
-        texture:SetTexture(art and ns.iconPath .. art.icon or noChoiceIcon)
+        texture:SetTexture(art and art.texture or ns.icons.noChoice)
         texture:SetTexCoord(0, 1, 0, 1)
     end
 end
@@ -25,7 +19,7 @@ local choiceColumns, choiceHeight, choiceGap = 2, 28, 4
 local choicePadding, choiceIconSize, choiceIconGap = 8, 18, 6
 
 local function autoRoleLabel(role)
-    return role and "Auto · " .. ns.roles[role].name or "Auto"
+    return role and labels.auto .. " · " .. ns.roles[role].name or labels.auto
 end
 
 local function specEditorLayout(parent)
@@ -37,13 +31,13 @@ local function specEditorLayout(parent)
         widest = math.max(widest, label:GetUnboundedStringWidth())
     end
 
-    measure(ns.labels.noSpec)
+    measure(labels.noSpec)
     for _, class in pairs(ns.classes) do
         specCount = math.max(specCount, #class.specs)
         for _, spec in ipairs(class.specs) do measure(spec[2]) end
     end
 
-    local roles = { false, ns.noRole, unpack(ns.assignedRoles) }
+    local roles = { false, Role.none, unpack(ns.assignedRoles) }
     measure(autoRoleLabel())
     for _, role in ipairs(ns.roleOrder) do
         measure(ns.roles[role].name)
@@ -86,8 +80,8 @@ end
 
 local talentOptions = {
     { label = ns.coverageStatus.assumed, hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
-    { label = "Taken", value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
-    { label = "Not Taken", value = false, hint = "Exclude this talent when the player uses this spec." },
+    { label = labels.taken, value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
+    { label = labels.notTaken, value = false, hint = "Exclude this talent when the player uses this spec." },
 }
 local talentHeader, talentPitch = 24, 42
 
@@ -127,7 +121,7 @@ local function createTalentRow(panel, card, key, layout, index)
     function row:Refresh(effect, values)
         self.effect = effect
         name:SetText(effect.name)
-        level:SetText("Level " .. effect.level .. "+")
+        level:SetText(labels.level .. " " .. effect.level .. "+")
         local value = values and values[effect.id]
         for _, button in ipairs(buttons) do button:SetChecked(value == button.option.value) end
         self:Show()
@@ -140,8 +134,8 @@ local function createSpecSection(panel, key, title, layout)
     card:SetSize(layout.width, layout.height)
     local titleLabel = W.Text(card, W.fonts.heading, W.colors.gold, title)
     titleLabel:SetPoint("TOPLEFT", choicePadding, -9)
-    Dialogs.FieldLabel(card, "Role", choicePadding, layout.roleLabelTop)
-    local talentLabel = Dialogs.FieldLabel(card, "Coverage Talents", choicePadding, layout.height + 3)
+    Dialogs.FieldLabel(card, labels.role, choicePadding, layout.roleLabelTop)
+    local talentLabel = Dialogs.FieldLabel(card, labels.coverageTalents, choicePadding, layout.height + 3)
     local talentRows = {}
 
     local section = { card = card, specs = {}, roles = {} }
@@ -159,8 +153,8 @@ local function createSpecSection(panel, key, title, layout)
         placeChoice(button, index, layout.specTop, layout.choiceWidth)
         section.specs[index] = button
     end
-    local none = createIconChoice(card, layout.choiceWidth, ns.labels.noSpec, selectSpec)
-    none.icon:SetTexture(noChoiceIcon)
+    local none = createIconChoice(card, layout.choiceWidth, labels.noSpec, selectSpec)
+    none.icon:SetTexture(ns.icons.noChoice)
 
     for index, role in ipairs(layout.roles) do
         local label = role and ns.roles[role].name or autoRoleLabel()
@@ -221,17 +215,17 @@ function ns.CreatePlayerDialog(overlay, window)
     local classX = inset + layout.width + gap
     local width = 2 * (inset + layout.width) + gap
     local editHeight = top + layout.height + footer
-    local panel = Dialogs.Create(overlay, width, editHeight, ns.labels.save)
+    local panel = Dialogs.Create(overlay, width, editHeight, labels.save)
     local levelWidth = 48
     local nameX = inset + levelWidth + gap
-    local levelLabel = Dialogs.FieldLabel(panel, ns.labels.level, inset, 34)
+    local levelLabel = Dialogs.FieldLabel(panel, labels.level, inset, 34)
     local level = Dialogs.Input(panel, overlay, levelWidth - 5, 3)
     level:SetPoint("TOPLEFT", inset + 5, -49)
     level:SetNumeric(true)
     level:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     local levelHint = Dialogs.FieldLabel(panel, ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel), nameX, 54)
-    local guestLabel = Dialogs.FieldLabel(panel, "Guest Name", nameX, 34)
-    local classLabel = Dialogs.FieldLabel(panel, "Class", classX, 34)
+    local guestLabel = Dialogs.FieldLabel(panel, labels.guestName, nameX, 34)
+    local classLabel = Dialogs.FieldLabel(panel, labels.class, classX, 34)
     local input = Dialogs.Input(panel, overlay, layout.width - levelWidth - gap - 5, Plans.maxPlayerNameLength)
     input:SetPoint("TOPLEFT", nameX + 5, -49)
     input:SetScript("OnTabPressed", function() level:SetFocus() end)
@@ -244,8 +238,7 @@ function ns.CreatePlayerDialog(overlay, window)
     for _, class in ipairs(ns.classOrder) do
         classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) }
     end
-    local classPrompt = "Choose a Class"
-    local classButton = W.Dropdown(panel, layout.width, classPrompt, function(_, root)
+    local classButton = W.Dropdown(panel, layout.width, labels.selectClass, function(_, root)
         if not panel.draft then return end
         W.Choices(root, classChoices, panel.draft.class, function(class)
             if panel.draft.class == class then return end
@@ -257,8 +250,8 @@ function ns.CreatePlayerDialog(overlay, window)
     classButton:SetPoint("TOPLEFT", classX, -49)
     local guestFields = { guestLabel, classLabel, input, classButton }
 
-    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.mainSpec, layout)
-    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.offSpec, layout)
+    local main = createSpecSection(panel, ns.specChoice.main, labels.mainSpec, layout)
+    local off = createSpecSection(panel, ns.specChoice.off, labels.offSpec, layout)
     off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
 
     function panel:RefreshSelections()
@@ -274,7 +267,7 @@ function ns.CreatePlayerDialog(overlay, window)
         local class = ns.classes[classToken]
         local icons = ns.SpecIcons(classToken)
         local canEdit = self.player ~= nil or class ~= nil
-        classButton:OverrideText(classToken and ns.ClassName(classToken) or classPrompt)
+        classButton:OverrideText(classToken and ns.ClassName(classToken) or labels.selectClass)
         main:SetClass(class, icons, canEdit)
         off:SetClass(class, icons, canEdit)
         self:RefreshSelections()
@@ -287,8 +280,8 @@ function ns.CreatePlayerDialog(overlay, window)
         self.isGuest = not player or player.guest == true
         self.draft = { class = player and player.class }
         if player then Plans.CopySpecs(self.draft, player) end
-        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or ns.labels.addGuest)
-        self.action:SetText(player and ns.labels.save or ns.labels.addGuest)
+        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or labels.addGuest)
+        self.action:SetText(player and labels.save or labels.addGuest)
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
         levelLabel:SetShown(self.isGuest)
         level:SetShown(self.isGuest)
@@ -323,7 +316,7 @@ function ns.CreatePlayerDialog(overlay, window)
         if not person then
             local name = Plans.CleanName(input:GetText())
             if name == "" then errorText:SetText("Enter a guest name.") return end
-            if not self.draft.class then errorText:SetText("Choose a class.") return end
+            if not self.draft.class then errorText:SetText("Select a class.") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
             person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan, self.draft.level)

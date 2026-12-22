@@ -27,7 +27,7 @@ ns.optionDefinitions = {
     },
     {
         key = OptionKey.expandTooltips, default = false,
-        label = "Automatically Expand Tooltips",
+        label = "Expand Composition Tooltips",
         hint = "Show names in Composition without holding Shift.",
     },
     {

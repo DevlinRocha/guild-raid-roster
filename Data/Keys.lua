@@ -11,10 +11,11 @@ ns.dropTarget = { teams = "teams", groups = "groups", remove = "remove" }
 ns.planOperation = { restore = "restore", unpublish = "unpublish" }
 ns.planMenu = { context = "context", options = "options" }
 ns.filterGroup = { roles = "roles", classes = "classes" }
+ns.levelMode = { exact = "exact", minimum = "min", maximum = "max" }
 ns.guildPermission = { view = "view", edit = "edit", publish = "publish" }
 ns.specChoice = { main = "main", off = "off" }
--- This ID is shared by saved profiles, filters and guild plan snapshots.
-ns.noRole = "UNKNOWN"
+-- Saved profiles, roster filters and guild plan snapshots share these IDs.
+ns.roleKey = { tank = "TANK", healer = "HEALER", melee = "MELEE", ranged = "RANGED", none = "UNKNOWN" }
 
 -- Each preference uses the same key in SavedVariables and both settings menus.
 ns.optionKey = {
@@ -24,6 +25,10 @@ ns.optionKey = {
     defaultTeamSize = "defaultTeamSize",
     defaultTeamCount = "defaultTeamCount",
 }
+
+ns.effectCategory = { buffs = "Buffs", debuffs = "Debuffs", utility = "Utility" }
+ns.coveragePreset = { recommended = "recommended", all = "all" }
+ns.coverageEditorMode = { new = "new", edit = "edit", ranks = "ranks" }
 
 -- The estimator, roster highlights and summary use the same status values.
 ns.coverageStatus = {
