@@ -2,7 +2,8 @@ local _, ns = ...
 local labels = ns.labels
 local W, style = ns.Widgets, ns.style.summary
 local Status, statusColors = ns.coverageStatus, W.coverageColors
-local headerInset, countGap = 7, 4
+local gap = ns.style.spacing
+local headerInset, countGap = style.headerInset, style.countGap
 
 local function createFilterCell(parent, width, height)
     local cell = W.ListButton(parent, width, height)
@@ -10,27 +11,27 @@ local function createFilterCell(parent, width, height)
     cell.selectionTint = cell:CreateTexture(nil, "BACKGROUND")
     cell.selectionTint:SetPoint("TOPLEFT", 1, -1)
     cell.selectionTint:SetPoint("BOTTOMRIGHT", -1, 1)
-    cell.selectionTint:SetColorTexture(0.94, 0.75, 0.46, 0.19)
+    cell.selectionTint:SetColorTexture(unpack(W.colors.filterSelection))
     cell.selectionTint:Hide()
     return cell
 end
 
 local function createClassCell(parent, class, width)
-    local cell = createFilterCell(parent, width, 34)
+    local cell = createFilterCell(parent, width, style.classHeight)
     local icon = cell:CreateTexture(nil, "ARTWORK")
     icon:SetSize(ns.style.classIconSize, ns.style.classIconSize)
     icon:SetPoint("TOP", 0, -1)
     W.ClassIcon(icon, class)
-    local value = W.Text(cell, nil, W.colors.cream)
-    value:SetPoint("TOP", icon, "BOTTOM", 0, -3)
+    local value = W.Text(cell, nil, W.colors.text)
+    value:SetPoint("TOP", icon, "BOTTOM", 0, -style.classGap)
     cell.class = class
     cell.icon = icon
     cell.value = value
     cell.linkTint = cell:CreateTexture(nil, "OVERLAY")
     cell.linkTint:SetTexture(ns.icons.classOutline)
-    cell.linkTint:SetVertexColor(0.96, 0.77, 0.49, 0.68)
-    cell.linkTint:SetPoint("TOPLEFT", icon, "TOPLEFT", -2, 2)
-    cell.linkTint:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", 2, -2)
+    cell.linkTint:SetVertexColor(unpack(W.colors.classOutline))
+    cell.linkTint:SetPoint("TOPLEFT", icon, "TOPLEFT", -style.outlineInset, style.outlineInset)
+    cell.linkTint:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", style.outlineInset, -style.outlineInset)
     cell.linkTint:Hide()
     return cell
 end
@@ -51,13 +52,13 @@ local function groupCaption(layout, plan, team, group)
     local full = W.FullGroupLabel(plan, group)
     if not team or W.PaneCaptionFits(layout, full) then return full end
 
-    local groupSuffix = (" · G%d"):format(Plans.DisplayGroupNumber(plan, group))
+    local groupSuffix = ns.separator .. "G" .. Plans.DisplayGroupNumber(plan, group)
     local customTeam = Plans.TeamName(plan, team)
     local customGroup = Plans.GroupName(plan, group)
     if customTeam and not customGroup then return customTeam, groupSuffix end
 
     local shortTeam = ("T%d"):format(team)
-    local keepGroup = shortTeam .. " · " .. Plans.GroupLabel(plan, group)
+    local keepGroup = shortTeam .. ns.separator .. Plans.GroupLabel(plan, group)
     local keepTeam = Plans.TeamLabel(plan, team) .. groupSuffix
 
     -- Prefer the group when both names are custom or both are defaults.
@@ -126,17 +127,17 @@ local function createCompositionSelector(parent, window, layout)
 end
 
 function ns.CreateSummary(panel, window)
-    local inset = 8
+    local inset = style.inset
     local width = panel:GetWidth() - 2 * inset
     local headerWidth = panel:GetWidth() - 2 * headerInset
     local layout = W.PaneDropdownLayout(panel, style.dropdownWidth)
 
     local function headerRow(parent, y, countColor)
         local row = CreateFrame("Frame", nil, parent)
-        row:SetSize(headerWidth, ns.style.compactDropdownHeight)
+        row:SetSize(headerWidth, ns.style.control.compactDropdownHeight)
         row:SetPoint("TOP", 0, y)
         local status = CreateFrame("Frame", nil, row)
-        status:SetSize(headerWidth - layout.buttonWidth - countGap, ns.style.compactDropdownHeight)
+        status:SetSize(headerWidth - layout.buttonWidth - countGap, ns.style.control.compactDropdownHeight)
         status:SetPoint("RIGHT")
         status:EnableMouse(true)
         status.value = W.Text(status, nil, countColor)
@@ -242,13 +243,13 @@ function ns.CreateSummary(panel, window)
         local people = window.planPeople
         window.board:HighlightPlayers(hovered, function(id)
             local player = people and people[id]
-            if player and player.class == class and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if player and player.class == class and window:IsOnFocusedTeam(id) then return W.colors.text end
         end)
     end
 
     local function highlightRole(role)
         window.board:HighlightPlayers(hovered, function(id, plannedRole)
-            if (plannedRole or ns.roleKey.none) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if (plannedRole or ns.roleKey.none) == role and window:IsOnFocusedTeam(id) then return W.colors.text end
         end)
     end
 
@@ -271,13 +272,13 @@ function ns.CreateSummary(panel, window)
         end
     end
 
-    local coverageTop = 113
+    local coverageTop = style.coverageTop
     local composition = CreateFrame("Frame", nil, panel)
     composition:SetPoint("TOPLEFT")
     composition:SetSize(panel:GetWidth(), coverageTop)
-    local title = W.Text(composition, W.fonts.heading, W.colors.gold, labels.composition)
-    title:SetPoint("TOPLEFT", inset + 2, -9)
-    local compositionHeader, noRoleIndicator = headerRow(composition, -5, W.colors.gold)
+    local title = W.Text(composition, W.fonts.heading, W.colors.accent, labels.composition)
+    title:SetPoint("TOPLEFT", inset + gap.xxs, -style.titleTop)
+    local compositionHeader, noRoleIndicator = headerRow(composition, -style.compositionTop, W.colors.accent)
     title:SetPoint("TOPRIGHT", noRoleIndicator, "TOPLEFT", -countGap, 1)
     noRoleIndicator.filterRole = ns.roleKey.none
     noRoleIndicator.icon = noRoleIndicator:CreateTexture(nil, "ARTWORK")
@@ -300,28 +301,28 @@ function ns.CreateSummary(panel, window)
         window:SetTeam((current - 1 + direction) % count + 1, composition)
     end)
 
-    local roleColumns, rolePitch = 2, 18
+    local roleColumns, rolePitch = style.roleColumns, style.rolePitch
     local roleWidth = width / roleColumns
     for index, role in ipairs(ns.assignedRoles) do
         local info = ns.roles[role]
         local x = inset - 1 + ((index - 1) % roleColumns) * roleWidth
-        local y = 28 + math.floor((index - 1) / roleColumns) * rolePitch
-        local cell = createFilterCell(composition, roleWidth - 4, rolePitch - 1)
+        local y = style.roleTop + math.floor((index - 1) / roleColumns) * rolePitch
+        local cell = createFilterCell(composition, roleWidth - gap.xs, rolePitch - 1)
         cell.filterRole = role
         cell:SetPoint("TOPLEFT", x, -y)
-        local label = W.Text(cell, nil, info.color, info.name)
-        label:SetPoint("TOPLEFT", 3, -2)
-        cell.value = W.Text(cell, W.fonts.text, W.colors.cream)
-        cell.value:SetPoint("TOPLEFT", 58, -1)
+        local label = W.Text(cell, nil, ns.style.roleColors[role], info.name)
+        label:SetPoint("TOPLEFT", style.roleInset, -gap.xxs)
+        cell.value = W.Text(cell, W.fonts.text, W.colors.text)
+        cell.value:SetPoint("TOPLEFT", style.roleCountLeft, -1)
         bindCompositionCell(cell, role, highlightRole, ns.filterGroup.roles)
         roleCells[role] = cell
     end
 
-    W.Line(composition, inset, 68, width)
+    W.Line(composition, inset, style.dividerTop, width)
     local cellWidth = width / #ns.classOrder
     for index, class in ipairs(ns.classOrder) do
         local cell = createClassCell(composition, class, cellWidth)
-        cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -76)
+        cell:SetPoint("TOPLEFT", inset + (index - 1) * cellWidth, -style.classTop)
         bindCompositionCell(cell, class, highlightClass, ns.filterGroup.classes)
         classCells[class] = cell
     end
@@ -332,12 +333,13 @@ function ns.CreateSummary(panel, window)
     coverage:SetPoint("TOPLEFT", 0, -coverageTop)
     coverage:SetPoint("BOTTOMLEFT", 0, 0)
 
-    local headerTop, tabsOffset, tabHeight = 8, 22, 20
+    local headerTop, tabsOffset, tabHeight = style.headerTop, style.tabsOffset, style.tabHeight
     local headerHeight = tabsOffset + tabHeight
     local header = CreateFrame("Frame", nil, coverage)
     header:SetPoint("TOPLEFT", inset, -headerTop)
     header:SetSize(width, headerHeight)
     local refreshTabs, stepCategory = W.TabBar(header, ns.effectOrder, {
+        labels = labels.effectTabs,
         top = tabsOffset, width = width / #ns.effectOrder, height = tabHeight,
     }, function(category) window:SetCoverageCategory(category) end)
     W.StepOnWheel(coverage, stepCategory)
@@ -349,7 +351,7 @@ function ns.CreateSummary(panel, window)
     local dropdown = W.CoverageDropdown(coverageHeader, window, layout)
     dropdown:SetPoint("LEFT")
 
-    local listTop, minRowHeight, bottomInset = headerTop + headerHeight + 4, 19, 4
+    local listTop, minRowHeight, bottomInset = headerTop + headerHeight + gap.xs, style.minRowHeight, gap.xs
     local list = W.ScrollList(coverage, listTop, minRowHeight, function(parent, rowWidth, height)
         local row = W.ListButton(parent, rowWidth, height)
         row:RegisterForClicks("LeftButtonUp")
@@ -358,10 +360,10 @@ function ns.CreateSummary(panel, window)
             if report and not window.drag then filters:ToggleCoverage(report.effect) end
         end)
         row.status = W.Text(row)
-        row.status:SetPoint("RIGHT", -(W.scrollbarGutter + 4), 0)
-        row.name = W.Text(row, nil, W.colors.cream)
-        row.name:SetPoint("LEFT", inset - W.listInset + 3, 0)
-        row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+        row.status:SetPoint("RIGHT", -(W.scrollbarGutter + gap.xs), 0)
+        row.name = W.Text(row, nil, W.colors.text)
+        row.name:SetPoint("LEFT", inset - W.listInset + style.rowInset, 0)
+        row.name:SetPoint("RIGHT", row.status, "LEFT", -gap.sm, 0)
         row.linkTint = W.LinkTint(row)
         coverageRows[#coverageRows + 1] = row
         trackHover(row, function(owner)
@@ -375,12 +377,12 @@ function ns.CreateSummary(panel, window)
         row.name:SetText(report.effect.short or report.effect.name)
         local onBench = ns.Coverage.IsProvider(report.benchStatus)
         local status = report.status == Status.missing and onBench and Status.onBench or report.status
-        local label = status
+        local label = labels.coverageStatus[status]
         local color = statusColors[status]
         if report.units and #report.units > 1 then
             local unit = report.effect.party and "groups" or "teams"
             label = ("%d/%d %s"):format(report.covered, #report.units, unit)
-            color = report.checks > 0 and W.colors.orange or W.ReachColor(report.status)
+            color = report.checks > 0 and statusColors[Status.check] or W.ReachColor(report.status)
         elseif report.effect.sources then
             if report.available > 0 then
                 label = report.available .. " available"
@@ -401,8 +403,8 @@ function ns.CreateSummary(panel, window)
     end, stepCategory)
 
     local empty = W.Text(coverage, nil, W.colors.muted, labels.noPlan)
-    empty:SetPoint("TOPLEFT", inset + 2, -listTop - 9)
-    empty:SetWidth(width - 4)
+    empty:SetPoint("TOPLEFT", inset + gap.xxs, -listTop - style.emptyTop)
+    empty:SetWidth(width - gap.xs)
     empty:SetWordWrap(true)
 
     function panel:Refresh(reset)
@@ -421,7 +423,7 @@ function ns.CreateSummary(panel, window)
         for class, cell in pairs(classCells) do
             local total = result.classes[class] or 0
             cell.value:SetText(total)
-            local alpha = total > 0 and 1 or 0.45
+            local alpha = total > 0 and 1 or ns.style.opacity.disabled
             cell.icon:SetAlpha(alpha)
             cell.value:SetAlpha(alpha)
         end

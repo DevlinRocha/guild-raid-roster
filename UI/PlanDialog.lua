@@ -2,18 +2,21 @@ local _, ns = ...
 local labels = ns.labels
 local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
 local Kind = ns.planKind
+local metrics, dialog = ns.style.planDialog, ns.style.dialog
 
 function ns.CreatePlanDialog(overlay, window)
-    local width, height, inset = 400, 210, 18
-    local sizeTop, countTop, messageTop = 88, 114, 143
-    local choiceLeft, choiceHeight = 86, 22
+    local width, height, inset = metrics.width, metrics.height, dialog.inset
+    local sizeTop, countTop, messageTop = metrics.sizeTop, metrics.countTop, metrics.messageTop
+    local choiceLeft, choiceHeight = metrics.choiceLeft, ns.style.control.compactHeight
     local panel = Dialogs.Create(overlay, width, height, labels.save)
-    local back = W.Button(panel, 80, 24, labels.back, function() overlay:ReturnToLibrary() end)
-    back:SetPoint("BOTTOMLEFT", 12, 11)
+    local back = W.Button(panel, dialog.cancelWidth, ns.style.control.buttonHeight, labels.back, function()
+        overlay:ReturnToLibrary()
+    end)
+    back:SetPoint("BOTTOMLEFT", dialog.footerInset, dialog.footerBottom)
 
-    Dialogs.FieldLabel(panel, labels.planName, inset, 40)
+    Dialogs.FieldLabel(panel, labels.planName, inset, metrics.nameTop)
     local input = Dialogs.Input(panel, overlay, width - 2 * inset, Plans.maxNameLength)
-    input:SetPoint("TOPLEFT", inset, -55)
+    input:SetPoint("TOPLEFT", inset, -metrics.inputTop)
 
     local function choiceLabel(text, top)
         local label = W.Text(panel, W.fonts.smallHeading, W.colors.muted, text)
@@ -74,8 +77,8 @@ function ns.CreatePlanDialog(overlay, window)
         errorText:SetText("")
         input:SetText(plan and plan.name or "")
         local options = window.database.options
-        self.teamCount = plan and Plans.TeamCount(plan) or options.defaultTeamCount
-        self:SetTeamSize(plan and Plans.TeamSize(plan) or options.defaultTeamSize)
+        self.teamCount = plan and Plans.TeamCount(plan) or options[ns.optionKey.defaultTeamCount]
+        self:SetTeamSize(plan and Plans.TeamSize(plan) or options[ns.optionKey.defaultTeamSize])
         overlay:ShowPanel(self, input)
     end
 
@@ -103,17 +106,17 @@ end
 
 function ns.CreateDeleteDialog(overlay, window)
     local tabs = labels.planTabs
-    local panel = Dialogs.Create(overlay, 370, 128, labels.delete)
-    local message = W.Text(panel, W.fonts.text, W.colors.cream)
-    message:SetPoint("TOPLEFT", 18, -45)
-    message:SetPoint("TOPRIGHT", -18, -45)
+    local panel = Dialogs.Create(overlay, dialog.confirmWidth, metrics.deleteHeight, labels.delete)
+    local message = W.Text(panel, W.fonts.text, W.colors.text)
+    message:SetPoint("TOPLEFT", dialog.inset, -metrics.confirmTop)
+    message:SetPoint("TOPRIGHT", -dialog.inset, -metrics.confirmTop)
     message:SetWordWrap(true)
 
     function panel:Open(plan, kind, fromLibrary, operation)
         self.plan, self.scope, self.fromLibrary = plan, window.scope, fromLibrary
         self.kind = kind or (plan.savedAt and Kind.history or Kind.personal)
         self.operation, self.restoreBase = operation, nil
-        self:SetHeight(166)
+        self:SetHeight(metrics.recoveryHeight)
         self.action:SetText(labels.delete)
         if operation == ns.planOperation.restore then
             self.title:SetText(plan.deletedFrom == Kind.history and labels.confirmRestoreHistory or labels.confirmRestorePlan)
@@ -139,7 +142,7 @@ function ns.CreateDeleteDialog(overlay, window)
             message:SetText(("Permanently remove %s from %s? This cannot be undone."):format(plan.name, tabs[Kind.deleted]))
         elseif operation == ns.planOperation.unpublish then
             self.action:SetText(labels.unpublish)
-            self:SetHeight(148)
+            self:SetHeight(dialog.confirmHeight)
             self.title:SetText(labels.confirmUnpublish)
             message:SetText(("Move %s from published plans to drafts?"):format(plan.name))
         elseif self.kind == Kind.published then
@@ -150,7 +153,7 @@ function ns.CreateDeleteDialog(overlay, window)
             message:SetText(("Delete %s for the guild? Any published version will stay available."):format(plan.name))
         elseif self.kind == Kind.history then
             self.title:SetText(labels.confirmDeleteHistory)
-            message:SetText(("%s  ·  Saved %s"):format(plan.name, Plans.HistoryDate(plan)))
+            message:SetText(plan.name .. ns.wideSeparator .. labels.saved .. " " .. Plans.HistoryDate(plan))
         else
             self.title:SetText(labels.confirmDeletePlan)
             message:SetText(("Delete %s and its group assignments?"):format(plan.name))

@@ -2,45 +2,45 @@ local _, ns = ...
 local W, Guild, GuildPlans = ns.Widgets, ns.Guild, ns.GuildPlans
 local Kind, Permission = ns.planKind, ns.guildPermission
 local permissions = ns.labels.permissions
+local metrics = ns.style.permissions
 local actions = {
-    { key = Permission.view, x = 209 },
-    { key = Permission.edit, x = 295 },
-    { key = Permission.publish, x = 381 },
+    { key = Permission.view, x = metrics.firstColumn },
+    { key = Permission.edit, x = metrics.firstColumn + metrics.columnPitch },
+    { key = Permission.publish, x = metrics.firstColumn + 2 * metrics.columnPitch },
 }
 
 function ns.CreateGuildPermissions(overlay, window)
-    local panelWidth, surfaceInset, listHeight = 464, 13, 221
-    local panel = ns.Dialogs.Create(overlay, panelWidth, 382, ns.labels.save)
+    local panelWidth, surfaceInset, listHeight = metrics.width, metrics.surfaceInset, metrics.listHeight
+    local panel = ns.Dialogs.Create(overlay, panelWidth, metrics.height, ns.labels.save)
     panel.title:SetText(ns.labels.guildPermissions)
     local hint = W.Text(panel, nil, W.colors.muted, "All guild members can view published plans.")
-    hint:SetPoint("TOPLEFT", 19, -37)
+    hint:SetPoint("TOPLEFT", metrics.inset, -metrics.hintTop)
     local detail = W.Text(panel, nil, W.colors.muted, "Editing or publishing also grants draft access.")
-    detail:SetPoint("TOPLEFT", 19, -54)
+    detail:SetPoint("TOPLEFT", metrics.inset, -metrics.detailTop)
 
-    local rankLabel = W.Text(panel, W.fonts.smallHeading, W.colors.cream, ns.labels.guildRank)
-    rankLabel:SetPoint("LEFT", panel, "TOPLEFT", 24, -82)
+    local rankLabel = W.Text(panel, W.fonts.smallHeading, W.colors.text, ns.labels.guildRank)
+    rankLabel:SetPoint("LEFT", panel, "TOPLEFT", ns.style.spacing.xxl, -metrics.headingTop)
     for _, action in ipairs(actions) do
-        local label = W.Text(panel, W.fonts.smallHeading, W.colors.cream, permissions[action.key])
-        label:SetPoint("CENTER", panel, "TOPLEFT", action.x, -82)
+        local label = W.Text(panel, W.fonts.smallHeading, W.colors.text, permissions[action.key])
+        label:SetPoint("CENTER", panel, "TOPLEFT", action.x, -metrics.headingTop)
     end
 
     local surface = W.Inset(panel)
     surface:SetSize(panelWidth - 2 * surfaceInset, listHeight)
-    surface:SetPoint("TOPLEFT", surfaceInset, -94)
+    surface:SetPoint("TOPLEFT", surfaceInset, -metrics.listTop)
     local status = W.Text(panel, nil, W.colors.muted)
-    status:SetPoint("BOTTOMLEFT", 19, 47)
+    status:SetPoint("BOTTOMLEFT", metrics.inset, metrics.statusBottom)
 
-    local list = W.ScrollList(surface, W.listInset, 24, function(parent, width, height)
+    local list = W.ScrollList(surface, W.listInset, ns.style.list.minRowHeight, function(parent, width, height)
         local row = CreateFrame("Frame", nil, parent)
         row:SetSize(width, height)
-        row.name = W.Text(row, W.fonts.text, W.colors.cream)
-        row.name:SetPoint("LEFT", 8, 0)
-        row.name:SetPoint("RIGHT", row, "LEFT", 157, 0)
+        row.name = W.Text(row, W.fonts.text, W.colors.text)
+        row.name:SetPoint("LEFT", ns.style.spacing.md, 0)
+        row.name:SetPoint("RIGHT", row, "LEFT", metrics.rankWidth, 0)
         row.checks = {}
         for _, action in ipairs(actions) do
             local key = action.key
-            local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-            check:SetSize(22, 22)
+            local check = W.Checkbox(row)
             check:SetPoint("CENTER", row, "LEFT", action.x - surfaceInset - W.listInset, 0)
             check:SetScript("OnClick", function(self) row.rank[key] = self:GetChecked() == true end)
             row.checks[key] = check

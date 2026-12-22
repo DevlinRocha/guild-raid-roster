@@ -199,6 +199,7 @@ Define supported layouts in `Plans.teamSizeOptions` in `Model/PlanLayout.lua`. U
 ### Identifiers and captions
 
 - Use the shared keys in `Data/Keys.lua` for comparisons and selections. For example, `ns.planKind.personal` identifies a plan kind and `ns.labels.planTabs[ns.planKind.personal]` supplies its tab caption.
+- Resolve coverage status and category IDs through `ns.labels.coverageStatus` and `ns.labels.effectTabs` at display time. Resolve profile fields through `ns.profileFields[choice]` when switching between main and off-spec. Keep saved field names and guild message values stable.
 - Put fixed control captions and dialog titles in `Data/Labels.lua`. Use lower camel case for keys such as `ns.labels.duplicate`. Build menu paths and hints from the same captions. Keep setting names, roles, specs and spells with their existing data definitions.
 - Keep one-off instructions and errors close to their controls. Preserve WoW API tokens, saved data fields and guild message formats. Changes to saved keys or guild message codes need a compatibility review.
 - In behavior tests, look up controls with shared captions such as `actions[labels.duplicate]`. Keep independent expected strings in tests for exact wording, formatted output, older saves and protocol compatibility. Put English caption checks in `tests/labels.lua`.
@@ -225,6 +226,7 @@ Use `ns.labels` for shared captions, `ns.labels.planTabs` for destinations, and 
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
 | `Data/Keys.lua` | Shared identifiers for settings, plans, permissions, roles, filters, and coverage |
+| `Data/Limits.lua` | Input lengths for searches, view names, levels, and text fields |
 | `Data/Icons.lua` | Shared artwork, role atlases, fallback textures, and button states |
 | `Data/Labels.lua` | Control captions, dialog titles, plan tabs, permissions, and count formats |
 | `Data/Classes.lua`, `Data/Effects.lua` | Spec defaults, role labels, and the coverage catalog |
@@ -232,7 +234,9 @@ Use `ns.labels` for shared captions, `ns.labels.planTabs` for destinations, and 
 | `Model/PlanLayout.lua` | Supported team sizes and counts, group numbering, renaming, and swaps |
 | `Model/PlanSnapshots.lua`, `Model/PlanHistory.lua` | Snapshot copying and validation, locks, history, deletion, and restoration |
 | `Model/Composition.lua`, `Model/Coverage.lua` | Composition and provider estimates |
-| `UI/Style.lua` | Shared visual defaults for colors, fonts, list spacing, icon sizes, and summary headers |
+| `UI/Style/Theme.lua` | Shared style table, native templates, frame layers, window dimensions and screen fitting |
+| `UI/Style/Colors.lua`, `UI/Style/Typography.lua` | Semantic colors, opacity, role and coverage colors, and font objects |
+| `UI/Style/Spacing.lua`, `UI/Style/Dimensions.lua` | Spacing scale, common controls, component measurements, and dialog layouts |
 | `UI/Widgets.lua` | Shared controls, icons, buttons, tabs, inputs, and scrolling lists |
 | `UI/Dropdowns.lua`, `UI/Tooltips.lua`, `UI/PlayerRow.lua` | Menu controls, tooltip positioning and hover behavior, and reusable player rows |
 | `UI/Dialogs.lua` | Dialog frames, shared fields, overlay navigation, renaming, and copying text |
@@ -250,9 +254,35 @@ Load each shared module before its extensions in `GuildRaidRoster.toc`. Keep hel
 
 Define artwork once in `Data/Icons.lua` and reference it through `ns.icons`. For example, the gear and padlock share `ns.icons.buttonHighlight`. The player editor uses the same Marksmanship texture for the ranged role and the hunter spec fallback. `Data/Classes.lua` selects the fallback for each spec and prefers native icons when available.
 
-Keep sizes and spacing in `UI/Style.lua` and cropping in the widget that draws the texture. For the **No Role** indicator, change the artwork in `ns.icons.noRole` and adjust the layout in `style.summary`.
+Keep texture crops with the corresponding artwork in `ns.icons.crop`. For the **No Role** indicator, change the artwork in `ns.icons.noRole` and adjust its size and offset in `ns.style.summary`.
 
 WoW reads the addon list icon from `GuildRaidRoster.toc` before Lua runs. If you change `ns.icons.addon`, update `IconTexture` in the manifest too. `tests/icons.lua` checks that they match and verifies the fallback artwork.
+
+### Style conventions
+
+The manifest loads `UI/Style/` before the widgets. All components read the same `ns.style` defaults.
+
+- Use colors by purpose, such as `W.colors.accent`, `W.colors.text`, `style.roleColors[role]` and `W.coverageColors[status]`. Use `style.ColorEscape` for inline text. Pass the color table directly to `W.Fill`. Supply an opacity override only when the same color has multiple states.
+- Use `W.fonts` for display and measurement. Keep native class colors and spec icons supplied by the game.
+- Use `style.spacing` for common gaps. Put control measurements in `style.control` and component-specific dimensions under the component name in `Dimensions.lua`. Derive dependent sizes from the pieces they contain.
+- Name behavioral limits where they are owned. Keep input lengths independent of control widths. Keep ordinary arithmetic, array indices, zero and unit offsets, and native WoW API arguments readable at the call site.
+
+### Future appearance settings
+
+These are design notes for later work. The current release uses fixed defaults.
+
+| Candidate | Design constraint |
+| --- | --- |
+| Interface Scale | Explore 80–120% with an upper bound that keeps the window on screen. |
+| Text Size | Small, Default, and Large. Measure captions and tooltips with the selected fonts. |
+| Layout Density | Compact, Default, and Comfortable. Check bench capacity and crowded four-column plans. |
+| Accent Color and Window Opacity | Start with the current gold and native backgrounds. Keep text and controls readable. |
+| Role Colors, Coverage Colors, and High Contrast Mode | Preserve readable status labels and check highlights against all backgrounds. |
+| Restore Appearance Defaults | Reset only appearance preferences. Preserve shortcuts, roster filters, and plan defaults. |
+
+Use `ns.optionKey` and `ns.optionDefinitions` for both settings menus. Resolve user preferences against the defaults before applying styles. Recompute dependent measurements and refresh existing widgets when settings change. The current settings page has limited vertical space, so plan for scrolling or sections before adding more rows.
+
+The planner currently gives 236 UI units to the roster, 586 to the board and 216 to the summary. A future resize feature should reserve room for four board columns, enforce minimum usable widths for both sides and reflow content when the dividers move. Keep a way to restore these defaults.
 
 ## Saved data
 
@@ -270,6 +300,8 @@ Add future migrations by destination version and increase `currentVersion`. Test
 ## Tests
 
 Run each top-level `tests/*.lua` file from the add-on directory in a separate Lua 5.1 process, for example `lua tests/window.lua`. The shared loader in `tests/support/` follows the add-on manifest. Tests that need startup events supply their own WoW stubs.
+
+`tests/conventions.lua` scans the manifest modules for hardcoded artwork, captions, fonts, colors, dimensions and key patterns. It reports the file and line. `tests/style.lua` checks visual defaults, screen fit, pane widths and bench capacity across every supported layout. Keep these baseline expectations independent of the style definitions.
 
 When run as scripts, the suites check for quoted table lookups that repeat a known caption. The check reports the file and line. If a test uses a custom name that happens to match a caption, assign the fixture name to a local variable and use it for the lookup.
 

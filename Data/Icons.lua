@@ -40,6 +40,15 @@ local function pageTextures(direction)
 end
 
 ns.icons = {
+    classSheetSize = 256,
+    crop = {
+        spec = { 0.08, 0.92, 0.08, 0.92 },
+        icon = { 0.07, 0.93, 0.07, 0.93 },
+        radioRing = { 0, 0.25, 0, 1 },
+        radioDot = { 0.25, 0.5, 0, 1 },
+        lockIndicator = { 5 / 32, 27 / 32, 2 / 32, 29 / 32 },
+        lockButton = { 6 / 32, 25 / 32, 7 / 32, 25 / 32 },
+    },
     -- The addon list reads this same texture from the manifest before Lua loads.
     addon = icon .. "INV_Misc_Book_09",
     abilities = abilities,

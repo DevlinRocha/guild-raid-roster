@@ -1,65 +1,77 @@
 local _, ns = ...
 local Status = ns.coverageStatus
 local style, icons = ns.style, ns.icons
+local control, opacity = style.control, style.opacity
 local W = {
     colors = style.colors, fonts = style.fonts, coverageColors = style.coverageColors,
-    listInset = style.listInset, scrollbarGutter = style.scrollbarGutter,
+    listInset = style.list.inset, scrollbarGutter = style.list.scrollbarGutter,
 }
 ns.Widgets = W
 
 -- Group and team gaps are shown in red, while an overall missing effect stays muted.
 function W.ReachColor(status)
-    return status == Status.missing and W.colors.red or W.coverageColors[status]
+    return status == Status.missing and W.colors.missingReach or W.coverageColors[status]
 end
 
 function W.FullGroupLabel(plan, group)
     local label = ns.Plans.GroupLabel(plan, group)
     local team = ns.Plans.TeamForGroup(plan, group)
-    return team and (ns.Plans.TeamLabel(plan, team) .. " · " .. label) or label
+    return team and (ns.Plans.TeamLabel(plan, team) .. ns.separator .. label) or label
 end
 
 function W.ShowError(message)
-    UIErrorsFrame:AddMessage(message, 1, 0.35, 0.28)
+    UIErrorsFrame:AddMessage(message, unpack(W.colors.alert))
 end
 
 function W.Color(label, color)
     label:SetTextColor(unpack(color))
 end
 
-function W.Fill(frame, layer, r, g, b, alpha)
+function W.WithAlpha(color, alpha)
+    return color[1], color[2], color[3], alpha
+end
+
+function W.Fill(frame, layer, color, alpha)
     local texture = frame:CreateTexture(nil, layer)
-    texture:SetColorTexture(r, g, b, alpha or 1)
+    texture:SetColorTexture(W.WithAlpha(color, alpha or color[4] or 1))
     texture:SetAllPoints(frame)
     return texture
 end
 
 function W.LinkTint(frame)
-    local color = W.colors.cream
-    local tint = W.Fill(frame, "BORDER", color[1], color[2], color[3], 0.18)
+    local tint = W.Fill(frame, "BORDER", W.colors.linked)
     tint:Hide()
     return tint
 end
 
 function W.DropTint(widget, alpha)
-    widget.dropTint = W.Fill(widget, "OVERLAY", 0.85, 0.65, 0.26, alpha or 0.22)
+    widget.dropTint = W.Fill(widget, "OVERLAY", W.colors.drop, alpha or opacity.drop)
     widget.dropTint:Hide()
 end
 
 function W.StripeRow(row, index)
     row.back = row.back or row:CreateTexture(nil, "BACKGROUND")
     row.back:SetAllPoints(row)
-    row.back:SetColorTexture(0.18, 0.20, 0.23, index % 2 == 0 and 0.42 or 0.18)
+    local alpha = index % 2 == 0 and opacity.evenRow or opacity.oddRow
+    row.back:SetColorTexture(W.WithAlpha(W.colors.stripe, alpha))
+end
+
+function W.Checkbox(parent, size)
+    local check = CreateFrame("CheckButton", nil, parent, style.templates.checkbox)
+    size = size or control.checkboxSize
+    check:SetSize(size, size)
+    return check
 end
 
 function W.Inset(parent)
-    return CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
+    return CreateFrame("Frame", nil, parent, style.templates.inset)
 end
 
 function W.Text(parent, font, color, text)
     local label = parent:CreateFontString(nil, "OVERLAY", font or W.fonts.small)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
-    W.Color(label, color or W.colors.cream)
+    W.Color(label, color or W.colors.text)
     if text then label:SetText(text) end
     return label
 end
@@ -76,7 +88,7 @@ function W.Highlight(parent)
     local highlight = parent:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetTexture(icons.rowHighlight)
     highlight:SetBlendMode("ADD")
-    highlight:SetAlpha(0.45)
+    highlight:SetAlpha(opacity.rowHighlight)
     highlight:SetAllPoints(parent)
 end
 
@@ -88,7 +100,7 @@ function W.ListButton(parent, width, height)
 end
 
 function W.Button(parent, width, height, label, onClick)
-    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    local button = CreateFrame("Button", nil, parent, style.templates.button)
     button:SetSize(width, height)
     button:SetText(label)
     if onClick then button:SetScript("OnClick", onClick) end
@@ -97,15 +109,15 @@ end
 
 function W.ToggleButton(parent, width, height, label, onClick)
     local button = W.ListButton(parent, width, height)
-    local background = W.Fill(button, "BACKGROUND", unpack(W.colors.toggle))
-    local text = W.Text(button, W.fonts.small, W.colors.cream, label)
+    local background = W.Fill(button, "BACKGROUND", W.colors.toggle)
+    local text = W.Text(button, W.fonts.small, W.colors.text, label)
     text:SetPoint("CENTER")
     button:SetFontString(text)
     button:SetScript("OnClick", onClick)
 
     function button:SetSelected(selected)
         background:SetColorTexture(unpack(selected and W.colors.selectedToggle or W.colors.toggle))
-        W.Color(text, selected and W.colors.gold or W.colors.cream)
+        W.Color(text, selected and W.colors.accent or W.colors.text)
     end
     return button
 end
@@ -115,25 +127,25 @@ function W.TabButton(parent, width, height, caption, onClick)
     tab:SetSize(width, height)
     tab:SetScript("OnClick", onClick)
 
-    local gold = W.colors.gold
-    local glow = W.Fill(tab, "BACKGROUND", 1, 1, 1)
-    glow:SetGradient("VERTICAL", CreateColor(gold[1], gold[2], gold[3], 0.17),
-        CreateColor(gold[1], gold[2], gold[3], 0))
+    local accent = W.colors.accent
+    local glow = W.Fill(tab, "BACKGROUND", W.colors.white)
+    glow:SetGradient("VERTICAL", CreateColor(W.WithAlpha(accent, opacity.tabGlow)),
+        CreateColor(W.WithAlpha(accent, 0)))
 
     local underline = tab:CreateTexture(nil, "ARTWORK")
-    underline:SetColorTexture(gold[1], gold[2], gold[3], 0.9)
-    underline:SetPoint("BOTTOMLEFT", 7, 0)
-    underline:SetPoint("BOTTOMRIGHT", -7, 0)
-    underline:SetHeight(2)
+    underline:SetColorTexture(W.WithAlpha(accent, opacity.tabUnderline))
+    underline:SetPoint("BOTTOMLEFT", control.tabInset, 0)
+    underline:SetPoint("BOTTOMRIGHT", -control.tabInset, 0)
+    underline:SetHeight(control.tabUnderline)
 
     local label = W.Text(tab, W.fonts.small, W.colors.muted, caption)
     label:SetPoint("CENTER", 0, 1)
     tab:SetFontString(label)
 
-    local hover = W.Fill(tab, "HIGHLIGHT", 1, 1, 1)
+    local hover = W.Fill(tab, "HIGHLIGHT", W.colors.white)
     local muted = W.colors.muted
-    hover:SetGradient("VERTICAL", CreateColor(muted[1], muted[2], muted[3], 0.15),
-        CreateColor(muted[1], muted[2], muted[3], 0.03))
+    hover:SetGradient("VERTICAL", CreateColor(W.WithAlpha(muted, opacity.tabHoverBottom)),
+        CreateColor(W.WithAlpha(muted, opacity.tabHoverTop)))
 
     function tab:SetState(selected, enabled)
         self:SetEnabled(enabled)
@@ -141,7 +153,7 @@ function W.TabButton(parent, width, height, caption, onClick)
         glow:SetShown(active)
         underline:SetShown(active)
         hover:SetAlpha(enabled and 1 or 0)
-        W.Color(label, active and gold or enabled and W.colors.muted or W.colors.faint)
+        W.Color(label, active and accent or enabled and W.colors.muted or W.colors.faint)
     end
 
     return tab
@@ -154,20 +166,20 @@ function W.RadioButton(parent, width, height, label, onClick)
 
     local ring = button:CreateTexture(nil, "ARTWORK")
     ring:SetTexture(icons.radio)
-    ring:SetTexCoord(0, 0.25, 0, 1)
-    ring:SetSize(16, 16)
-    ring:SetPoint("LEFT", 4, 0)
+    ring:SetTexCoord(unpack(icons.crop.radioRing))
+    ring:SetSize(control.radioSize, control.radioSize)
+    ring:SetPoint("LEFT", style.spacing.xs, 0)
 
     button:SetCheckedTexture(icons.radio)
     local dot = button:GetCheckedTexture()
     dot:ClearAllPoints()
     dot:SetAllPoints(ring)
-    dot:SetTexCoord(0.25, 0.5, 0, 1)
+    dot:SetTexCoord(unpack(icons.crop.radioDot))
 
-    local text = W.Text(button, W.fonts.small, W.colors.cream, label)
+    local text = W.Text(button, W.fonts.small, W.colors.text, label)
     button:SetFontString(text)
     text:ClearAllPoints()
-    text:SetPoint("LEFT", ring, "RIGHT", 4, 0)
+    text:SetPoint("LEFT", ring, "RIGHT", style.spacing.xs, 0)
 
     return button
 end
@@ -176,7 +188,7 @@ function W.LockIcon(parent, width, height)
     local icon = parent:CreateTexture(nil, "ARTWORK")
     icon:SetTexture(icons.lockIndicator)
     -- Crop the transparent margins around the standalone padlock.
-    icon:SetTexCoord(5 / 32, 27 / 32, 2 / 32, 29 / 32)
+    icon:SetTexCoord(unpack(icons.crop.lockIndicator))
     icon:SetSize(width, height)
     return icon
 end
@@ -186,12 +198,12 @@ function W.LockButton(parent, size, onClick, tooltipPanel)
     button:SetSize(size, size)
     local icon = button:CreateTexture(nil, "ARTWORK")
     -- Both native button states occupy the same area of a 32x32 texture.
-    icon:SetTexCoord(6 / 32, 25 / 32, 7 / 32, 25 / 32)
-    icon:SetSize(size - 2, size - 2)
+    icon:SetTexCoord(unpack(icons.crop.lockButton))
+    icon:SetSize(size - 2 * control.lockInset, size - 2 * control.lockInset)
     icon:SetPoint("CENTER")
     button:SetMotionScriptsWhileDisabled(true)
     button:SetHighlightTexture(icons.buttonHighlight, "ADD")
-    button:GetHighlightTexture():SetAlpha(0.4)
+    button:GetHighlightTexture():SetAlpha(opacity.lockHighlight)
     button:SetScript("OnClick", function(owner, mouseButton)
         W.HideTooltip(owner)
         onClick(owner, mouseButton)
@@ -217,7 +229,7 @@ end
 function W.PageButton(parent, forward, onClick)
     local button = CreateFrame("Button", nil, parent)
     local page = forward and icons.nextPage or icons.previousPage
-    button:SetSize(18, 18)
+    button:SetSize(control.pageSize, control.pageSize)
     button:SetNormalTexture(page.normal)
     button:SetPushedTexture(page.pushed)
     button:SetDisabledTexture(page.disabled)
@@ -245,7 +257,7 @@ function W.TabBar(parent, keys, layout, selectTab)
     local x = left
     for index, key in ipairs(keys) do
         local width = layout.widths and layout.widths[key] or layout.width
-        local label = layout.labels and layout.labels[key] or key
+        local label = layout.labels[key]
         local button = W.TabButton(parent, width, layout.height, label, function() selectTab(key) end)
         button:SetPoint("TOPLEFT", x, -layout.top)
         W.StepOnWheel(button, step)
@@ -265,8 +277,8 @@ function W.TabBar(parent, keys, layout, selectTab)
 end
 
 function W.SearchBox(parent, maxLetters, onChange, overlay)
-    local search = CreateFrame("EditBox", nil, parent, "SearchBoxNineSliceTemplate")
-    search:SetHeight(24)
+    local search = CreateFrame("EditBox", nil, parent, style.templates.search)
+    search:SetHeight(control.searchHeight)
     search:SetAutoFocus(false)
     search:SetMaxLetters(maxLetters)
     search:SetScript("OnEnterPressed", search.ClearFocus)
@@ -284,8 +296,8 @@ function W.SearchBox(parent, maxLetters, onChange, overlay)
 end
 
 function W.Input(parent, width, maxLetters)
-    local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-    input:SetSize(width, 22)
+    local input = CreateFrame("EditBox", nil, parent, style.templates.input)
+    input:SetSize(width, control.inputHeight)
     input:SetAutoFocus(false)
     input:SetMaxLetters(maxLetters)
     return input
@@ -295,8 +307,8 @@ function W.ClassColor(class)
     return RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
 end
 
-W.specCrop = { 0.08, 0.92, 0.08, 0.92 }
-W.iconCrop = { 0.07, 0.93, 0.07, 0.93 }
+W.specCrop = icons.crop.spec
+W.iconCrop = icons.crop.icon
 
 -- Texture widgets and inline tooltip icons share the same artwork and crop.
 local function iconArt(class, spec)
@@ -315,13 +327,13 @@ function W.ClassIcon(texture, class, spec)
 end
 
 function W.PlayerIcon(texture, person, choice, options)
-    texture:SetSize(style.playerIconSize, style.playerIconSize)
-    W.ClassIcon(texture, person.class, options.showSpecIcons and ns.Spec(person, choice))
+    texture:SetSize(style.player.iconSize, style.player.iconSize)
+    W.ClassIcon(texture, person.class, options[ns.optionKey.showSpecIcons] and ns.Spec(person, choice))
 end
 
 function W.SpecIconText(class, spec)
     local file, coords = iconArt(class, spec)
-    local size, atlasSize = style.classIconSize, 256
+    local size, atlasSize = style.classIconSize, icons.classSheetSize
     return ("|T%s:%d:%d:0:0:%d:%d:%.0f:%.0f:%.0f:%.0f|t"):format(file, size, size, atlasSize, atlasSize,
         coords[1] * atlasSize, coords[2] * atlasSize, coords[3] * atlasSize, coords[4] * atlasSize)
 end
@@ -340,10 +352,10 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow, wheelStep
     local rows, items = {}, {}
     local offset, maxOffset, visibleRows = 0, 0, 0
     local layoutHeight
-    local bar = CreateFrame("EventFrame", nil, viewport, "MinimalScrollBar")
+    local bar = CreateFrame("EventFrame", nil, viewport, style.templates.scrollbar)
     bar:SetPoint("TOPRIGHT", -1, -1)
     bar:SetPoint("BOTTOMRIGHT", -1, 1)
-    bar:SetFrameLevel(viewport:GetFrameLevel() + 2)
+    bar:SetFrameLevel(viewport:GetFrameLevel() + style.layers.scrollbar)
 
     bar:Init(1, 1)
 
@@ -366,7 +378,7 @@ function W.ScrollList(parent, top, minRowHeight, createRow, updateRow, wheelStep
             if wheelStep then wheelStep(delta < 0 and 1 or -1) end
             return
         end
-        local target = math.min(maxOffset, math.max(0, offset - delta * 3))
+        local target = math.min(maxOffset, math.max(0, offset - delta * style.list.wheelRows))
         bar:SetScrollPercentage(target / maxOffset, true)
     end
 

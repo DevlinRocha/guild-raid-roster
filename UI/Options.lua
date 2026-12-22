@@ -3,6 +3,7 @@ local labels = ns.labels
 local W, Bindings = ns.Widgets, ns.Bindings
 local OptionKey = ns.optionKey
 local settings = {}
+local keybindEvent = "Settings.UpdateKeybinds"
 
 local function dropdownChoices(option, options)
     return function()
@@ -25,12 +26,12 @@ function ns.InitializeOptions(database, onChanged)
         settings[key] = setting
         setting:SetValueChangedCallback(function()
             if key == OptionKey.defaultTeamSize or key == OptionKey.defaultTeamCount then
-                local limit = ns.Plans.MaxTeamCount(options.defaultTeamSize)
-                if options.defaultTeamCount > limit then
-                    settings.defaultTeamCount:SetValue(limit)
+                local limit = ns.Plans.MaxTeamCount(options[OptionKey.defaultTeamSize])
+                if options[OptionKey.defaultTeamCount] > limit then
+                    settings[OptionKey.defaultTeamCount]:SetValue(limit)
                 elseif key == OptionKey.defaultTeamSize then
                     -- The saved count still fits, but WoW's dropdown may have different choices.
-                    settings.defaultTeamCount:NotifyUpdate()
+                    settings[OptionKey.defaultTeamCount]:NotifyUpdate()
                 end
             end
             onChanged(key)
@@ -46,35 +47,36 @@ function ns.InitializeOptions(database, onChanged)
     EventRegistry:RegisterCallback("Settings.CategoryDefaulted", function(owner, resetCategory)
         if resetCategory ~= owner then return end
         local _, problem = Bindings.RestoreDefault()
-        if problem then W.ShowError(labels.title .. " · " .. problem) end
+        if problem then W.ShowError(labels.title .. ns.separator .. problem) end
     end, category)
     Settings.RegisterAddOnCategory(category)
 end
 
-local width, controlWidth, rowHeight = 780, 214, 49
+local metrics, gap = ns.style.options, ns.style.spacing
+local buttonHeight, actionHeight = ns.style.control.buttonHeight, ns.style.control.actionHeight
+local width, controlWidth, rowHeight = metrics.width, metrics.controlWidth, metrics.rowHeight
 
 local function heading(panel, text, top)
-    local title = W.Text(panel, W.fonts.heading, W.colors.gold, text)
+    local title = W.Text(panel, W.fonts.heading, W.colors.accent, text)
     title:SetPoint("TOPLEFT", panel.inset, -top)
-    W.Line(panel, panel.inset + 148, top + 7, width - 148)
-    return top + 27
+    W.Line(panel, panel.inset + metrics.headingWidth, top + metrics.lineTop, width - metrics.headingWidth)
+    return top + metrics.headingHeight
 end
 
 local function rowLabel(panel, text, top)
-    local label = W.Text(panel, W.fonts.text, W.colors.cream, text)
+    local label = W.Text(panel, W.fonts.text, W.colors.text, text)
     label:SetPoint("TOPLEFT", panel.inset, -top)
     local hint = W.Text(panel, nil, W.colors.muted)
-    hint:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
-    hint:SetWidth(width - controlWidth - 20)
+    hint:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -gap.xs)
+    hint:SetWidth(width - controlWidth - metrics.hintGap)
     hint:SetWordWrap(true)
     return hint
 end
 
 local function createCheck(panel, top, key)
-    local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    check:SetSize(26, 26)
-    check:SetPoint("TOPRIGHT", -panel.inset - controlWidth + 26, -top - 2)
-    check:SetHitRectInsets(controlWidth - width, 0, -4, -4)
+    local check = W.Checkbox(panel, metrics.checkSize)
+    check:SetPoint("TOPRIGHT", -panel.inset - controlWidth + metrics.checkSize, -top - gap.xxs)
+    check:SetHitRectInsets(controlWidth - width, 0, -gap.xs, -gap.xs)
     check:SetScript("OnClick", function(self) settings[key]:SetValue(self:GetChecked() == true) end)
     return function() check:SetChecked(settings[key]:GetValue()) end
 end
@@ -86,7 +88,7 @@ local function createDropdown(panel, top, option, options)
             settings[key]:SetValue(value)
         end)
     end)
-    control:SetPoint("TOPRIGHT", -panel.inset, -top - 3)
+    control:SetPoint("TOPRIGHT", -panel.inset, -top - metrics.controlTop)
     return function()
         for _, choice in ipairs(option.choices(options)) do
             if choice.value == options[key] then control:OverrideText(choice.label) end
@@ -96,9 +98,9 @@ end
 
 local function createPreferences(panel, options)
     local refreshers = {}
-    local top = 59
+    local top = metrics.firstTop
     for _, option in ipairs(ns.optionDefinitions) do
-        if option.section then top = heading(panel, option.section, top + 8) end
+        if option.section then top = heading(panel, option.section, top + gap.md) end
         local hint = rowLabel(panel, option.label, top)
         hint:SetText(option.hint)
         refreshers[#refreshers + 1] = option.choices and createDropdown(panel, top, option, options)
@@ -108,7 +110,7 @@ local function createPreferences(panel, options)
     function panel:Refresh()
         for _, refresh in ipairs(refreshers) do refresh() end
     end
-    return heading(panel, labels.keyboardShortcut, top + 8)
+    return heading(panel, labels.keyboardShortcut, top + gap.md)
 end
 
 local function createShortcut(panel, top)
@@ -125,8 +127,8 @@ local function createShortcut(panel, top)
             button:SetEnabled(not combat)
             button:SetText(listening == slot and labels.pressKey or (key and GetBindingText(key) or labels.unbound))
         end
-        W.Color(hint, problem and W.colors.red or W.colors.muted)
-        hint:SetText(problem or combat and "Shortcuts cannot be changed in combat."
+        W.Color(hint, problem and W.colors.error or W.colors.muted)
+        hint:SetText(problem or combat and labels.shortcutCombat
             or listening and "Press a key combination or Esc to cancel."
             or "Click a shortcut to change it. Right-click to clear it.")
     end
@@ -140,9 +142,9 @@ local function createShortcut(panel, top)
         updateShortcut(nil, problem)
     end
 
-    for i = 1, 2 do
+    for i = 1, Bindings.slotCount do
         local slot = i
-        local button = W.Button(panel, 104, 23, labels.unbound, function(_, mouseButton)
+        local button = W.Button(panel, metrics.shortcutWidth, actionHeight, labels.unbound, function(_, mouseButton)
             if mouseButton == "RightButton" then
                 change(slot, nil)
             elseif listening == slot or InCombatLockdown() then
@@ -154,7 +156,8 @@ local function createShortcut(panel, top)
             end
         end)
         button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        button:SetPoint("TOPRIGHT", -panel.inset - (2 - slot) * 110, -top - 3)
+        local offset = (Bindings.slotCount - slot) * (metrics.shortcutWidth + metrics.shortcutGap)
+        button:SetPoint("TOPRIGHT", -panel.inset - offset, -top - metrics.controlTop)
         button:GetFontString():SetWordWrap(false)
         W.TooltipOn(button, function(owner)
             if owner:GetFontString():IsTruncated() then
@@ -178,14 +181,14 @@ local function createShortcut(panel, top)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         self:RegisterEvent("PLAYER_REGEN_ENABLED")
         self:RegisterEvent("GLOBAL_MOUSE_DOWN")
-        EventRegistry:RegisterCallback("Settings.UpdateKeybinds", stopListening, self)
+        EventRegistry:RegisterCallback(keybindEvent, stopListening, self)
         self:Refresh()
         self.gear:LockHighlight()
         stopListening()
     end)
     panel:SetScript("OnHide", function(self)
         self:UnregisterAllEvents()
-        EventRegistry:UnregisterCallback("Settings.UpdateKeybinds", self)
+        EventRegistry:UnregisterCallback(keybindEvent, self)
         self.gear:UnlockHighlight()
         listening = nil
         self:EnableKeyboard(false)
@@ -199,12 +202,12 @@ local function createShortcut(panel, top)
 end
 
 local function createDefaults(panel, updateShortcut)
-    local defaults = W.Button(panel, 132, 24, labels.defaults)
-    defaults:SetPoint("TOPRIGHT", -panel.inset, -17)
-    local restore = W.Button(panel, 84, 24, labels.reset)
-    restore:SetPoint("RIGHT", defaults, "LEFT", -6, 0)
+    local defaults = W.Button(panel, metrics.defaultsWidth, buttonHeight, labels.defaults)
+    defaults:SetPoint("TOPRIGHT", -panel.inset, -metrics.defaultsTop)
+    local restore = W.Button(panel, metrics.resetWidth, buttonHeight, labels.reset)
+    restore:SetPoint("RIGHT", defaults, "LEFT", -gap.sm, 0)
     local prompt = W.Text(panel, nil, W.colors.hint, "Reset settings, shortcuts and saved filters for all guilds?")
-    prompt:SetPoint("RIGHT", restore, "LEFT", -12, 0)
+    prompt:SetPoint("RIGHT", restore, "LEFT", -gap.lg, 0)
 
     -- Keep Cancel under the pointer so a double-click cannot erase saved filters.
     local function confirm(active)
@@ -229,12 +232,12 @@ end
 function ns.CreateOptions(window, close, pageWidth)
     local frame = window.frame
     local gear = CreateFrame("Button", nil, frame)
-    gear:SetSize(20, 20)
-    gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
-    gear:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
+    gear:SetSize(ns.style.window.gearSize, ns.style.window.gearSize)
+    gear:SetPoint("RIGHT", close, "LEFT", -gap.xs, 0)
+    gear:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + ns.style.layers.titleControls)
     gear:SetHighlightTexture(ns.icons.buttonHighlight, "ADD")
     local icon = gear:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(16, 16)
+    icon:SetSize(ns.style.window.gearIconSize, ns.style.window.gearIconSize)
     icon:SetPoint("CENTER")
     icon:SetTexture(ns.icons.settings)
 
@@ -243,8 +246,8 @@ function ns.CreateOptions(window, close, pageWidth)
     panel.gear = gear
     panel.inset = (pageWidth - width) / 2
     panel:SetAllPoints(window.planner)
-    local title = W.Text(panel, "GameFontNormalLarge", W.colors.gold, labels.settings)
-    title:SetPoint("TOPLEFT", panel.inset, -21)
+    local title = W.Text(panel, W.fonts.title, W.colors.accent, labels.settings)
+    title:SetPoint("TOPLEFT", panel.inset, -metrics.titleTop)
     local shortcutTop = createPreferences(panel, window.database.options)
     local updateShortcut = createShortcut(panel, shortcutTop)
     createDefaults(panel, updateShortcut)

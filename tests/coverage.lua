@@ -113,7 +113,7 @@ assert(report(first, trueshot).status == Status.assumed and report(second, trues
 assert(report(first, kings).status == Status.missing and report(first, kings).benchStatus == Status.available)
 assert(report(second, kings).status == Status.available and #report(second, kings).providers == 1)
 -- The selection and its order are independent of the current lineup.
-local defaults = { Buffs = 17, Debuffs = 11, Utility = 11 }
+local defaults = { [Category.buffs] = 17, [Category.debuffs] = 11, [Category.utility] = 11 }
 local order, seen = {}, {}
 for index, class in ipairs(ns.classOrder) do order[class] = index end
 for _, category in ipairs(ns.effectOrder) do
@@ -214,7 +214,7 @@ do
             local player = { class = token, mainSpec = spec[1], offSpec = spec[1], level = 60 }
             for _, choice in ipairs({ ns.specChoice.main, ns.specChoice.off }) do
                 local other = choice == ns.specChoice.main and ns.specChoice.off or ns.specChoice.main
-                local field = choice .. "Talents"
+                local field = ns.profileFields[choice].talents
                 for _, spell in ipairs(ns.Coverage.Talents(player, choice)) do
                     assert(spell.class == token and spell.spec == spec[1])
                     tracked[spell] = (tracked[spell] or 0) + 1

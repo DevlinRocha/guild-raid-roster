@@ -1,5 +1,5 @@
 local _, ns = ...
-local W, style = ns.Widgets, ns.style
+local W, style = ns.Widgets, ns.style.control
 
 function W.Menu(owner, populate)
     W.HideTooltip(owner)
@@ -12,8 +12,8 @@ function W.DisableMenuItem(item, reason)
 end
 
 function W.Dropdown(parent, width, label, populate)
-    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-    button:SetSize(width, 23)
+    local button = CreateFrame("DropdownButton", nil, parent, ns.style.templates.dropdown)
+    button:SetSize(width, style.dropdownHeight)
     button.Text:SetFontObject(W.fonts.small)
     button:OverrideText(label)
     button:SetupMenu(populate)
@@ -21,12 +21,12 @@ function W.Dropdown(parent, width, label, populate)
 end
 
 function W.CompactDropdown(parent, width, label, textOffset)
-    local button = CreateFrame("DropdownButton", nil, parent, "WowStyle1FilterDropdownTemplate")
+    local button = CreateFrame("DropdownButton", nil, parent, ns.style.templates.compactDropdown)
     button.resizeToText = false
     button.baseFontObject = _G[W.fonts.smallHeading]
     button.Text:SetFontObject(button.baseFontObject)
     button.Text:ClearAllPoints()
-    button.Text:SetPoint("CENTER", textOffset or -4, 0)
+    button.Text:SetPoint("CENTER", textOffset or style.dropdownTextOffset, 0)
     button:SetSize(width, style.compactDropdownHeight)
     button:SetText(label)
     button:EnableMouseWheel(false)
@@ -34,7 +34,7 @@ function W.CompactDropdown(parent, width, label, textOffset)
 end
 
 -- Keep the arrow clear while using a smaller left inset on the pane buttons.
-local paneLeft, paneRight = 4, 16
+local paneLeft, paneRight = style.paneTextLeft, style.paneTextRight
 
 function W.PaneDropdownLayout(parent, width)
     local measure = W.Text(parent, W.fonts.smallHeading)
@@ -56,7 +56,7 @@ local function fitPaneCaption(layout, text, suffix)
     local ending = "…" .. (suffix or "")
     local fitted = "…"
     -- Only cut at the beginning of a UTF-8 character.
-    for offset in text:gmatch("()[^\128-\191]") do
+    for offset in text:gmatch(ns.utf8Start) do
         local candidate = text:sub(1, offset - 1) .. ending
         if not W.PaneCaptionFits(layout, candidate) then break end
         fitted = candidate
@@ -73,7 +73,7 @@ function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
 
     local function showTooltip(owner)
         if window.drag or owner:IsMenuOpen() then return end
-        local tip = W.Tooltip(owner, title .. " · " .. selection(true))
+        local tip = W.Tooltip(owner, title .. ns.separator .. selection(true))
         addDetails(tip)
         W.ShowTooltip(tip, window.frame)
     end
@@ -97,7 +97,7 @@ function W.PaneDropdown(parent, window, title, layout, selection, addDetails)
 end
 
 function W.Choices(root, items, current, change)
-    if #items > 12 then root:SetScrollMode(style.menuScrollHeight) end
+    if #items > style.choiceScrollThreshold then root:SetScrollMode(style.menuScrollHeight) end
     for _, item in ipairs(items) do
         root:CreateRadio(item.label, function(value) return value == current end, change, item.value)
     end

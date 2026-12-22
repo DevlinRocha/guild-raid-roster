@@ -3,6 +3,7 @@ local Role = ns.roleKey
 local labels = ns.labels
 local W, Plans, Dialogs = ns.Widgets, ns.Plans, ns.Dialogs
 local Location = ns.planLocation
+local metrics = ns.style.playerDialog
 
 local function setRoleIcon(texture, role)
     local art = ns.icons.roles[role]
@@ -15,11 +16,11 @@ local function setRoleIcon(texture, role)
     end
 end
 
-local choiceColumns, choiceHeight, choiceGap = 2, 28, 4
-local choicePadding, choiceIconSize, choiceIconGap = 8, 18, 6
+local choiceColumns, choiceHeight, choiceGap = metrics.columns, metrics.choiceHeight, metrics.choiceGap
+local choicePadding, choiceIconSize, choiceIconGap = metrics.choicePadding, metrics.iconSize, metrics.iconGap
 
 local function autoRoleLabel(role)
-    return role and labels.auto .. " · " .. ns.roles[role].name or labels.auto
+    return role and labels.auto .. ns.separator .. ns.roles[role].name or labels.auto
 end
 
 local function specEditorLayout(parent)
@@ -44,11 +45,12 @@ local function specEditorLayout(parent)
         measure(autoRoleLabel(role))
     end
 
-    local choiceWidth = math.max(130, math.ceil(widest) + 2 * choicePadding + choiceIconSize + choiceIconGap + 4)
+    local contentWidth = math.ceil(widest) + choiceIconSize + choiceIconGap
+    local choiceWidth = math.max(metrics.minChoiceWidth, contentWidth + 2 * choicePadding + choiceGap)
     local rowPitch = choiceHeight + choiceGap
-    local specTop = 28
-    local roleLabelTop = specTop + math.ceil((specCount + 1) / choiceColumns) * rowPitch + 3
-    local roleTop = roleLabelTop + 15
+    local specTop = metrics.specTop
+    local roleLabelTop = specTop + math.ceil((specCount + 1) / choiceColumns) * rowPitch + metrics.roleLabelGap
+    local roleTop = roleLabelTop + metrics.roleTopGap
     return {
         choiceWidth = choiceWidth, specCount = specCount, roles = roles,
         specTop = specTop, roleLabelTop = roleLabelTop, roleTop = roleTop,
@@ -79,11 +81,14 @@ local function createIconChoice(parent, width, label, onClick)
 end
 
 local talentOptions = {
-    { label = ns.coverageStatus.assumed, hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
+    {
+        label = labels.coverageStatus[ns.coverageStatus.assumed],
+        hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player.",
+    },
     { label = labels.taken, value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
     { label = labels.notTaken, value = false, hint = "Exclude this talent when the player uses this spec." },
 }
-local talentHeader, talentPitch = 24, 42
+local talentHeader, talentPitch = metrics.talentHeader, metrics.talentPitch
 
 local function createTalentRow(panel, card, key, layout, index)
     local row = CreateFrame("Frame", nil, card)
@@ -94,10 +99,10 @@ local function createTalentRow(panel, card, key, layout, index)
     level:SetPoint("TOPRIGHT")
     local name = W.Text(row)
     name:SetPoint("TOPLEFT")
-    name:SetPoint("RIGHT", level, "LEFT", -4, 0)
+    name:SetPoint("RIGHT", level, "LEFT", -choiceGap, 0)
 
     local buttons = {}
-    local field = key .. "Talents"
+    local field = ns.profileFields[key].talents
     local function selectTalent(button)
         local draft = panel.draft
         draft[field] = draft[field] or {}
@@ -105,15 +110,15 @@ local function createTalentRow(panel, card, key, layout, index)
         row:Refresh(row.effect, draft[field])
     end
     local function showOption(button)
-        local tip = W.Tooltip(button, row.effect.name .. " · " .. button.option.label)
+        local tip = W.Tooltip(button, row.effect.name .. ns.separator .. button.option.label)
         W.AddWrappedLine(tip, button.option.hint)
         W.ShowTooltip(tip, panel)
     end
     local buttonWidth = width / #talentOptions
     for i, option in ipairs(talentOptions) do
-        local button = W.RadioButton(row, buttonWidth, 22, option.label, selectTalent)
+        local button = W.RadioButton(row, buttonWidth, ns.style.control.compactHeight, option.label, selectTalent)
         button.option = option
-        button:SetPoint("TOPLEFT", (i - 1) * buttonWidth, -13)
+        button:SetPoint("TOPLEFT", (i - 1) * buttonWidth, -metrics.talentButtonTop)
         W.TooltipOn(button, showOption)
         buttons[i] = button
     end
@@ -132,19 +137,20 @@ end
 local function createSpecSection(panel, key, title, layout)
     local card = W.Inset(panel)
     card:SetSize(layout.width, layout.height)
-    local titleLabel = W.Text(card, W.fonts.heading, W.colors.gold, title)
-    titleLabel:SetPoint("TOPLEFT", choicePadding, -9)
+    local titleLabel = W.Text(card, W.fonts.heading, W.colors.accent, title)
+    titleLabel:SetPoint("TOPLEFT", choicePadding, -metrics.titleTop)
     Dialogs.FieldLabel(card, labels.role, choicePadding, layout.roleLabelTop)
-    local talentLabel = Dialogs.FieldLabel(card, labels.coverageTalents, choicePadding, layout.height + 3)
+    local talentLabel = Dialogs.FieldLabel(card, labels.coverageTalents, choicePadding,
+        layout.height + metrics.roleLabelGap)
     local talentRows = {}
 
     local section = { card = card, specs = {}, roles = {} }
     local function selectSpec(button)
-        panel.draft[key .. "Spec"] = button.value or nil
+        panel.draft[ns.profileFields[key].spec] = button.value or nil
         panel:RefreshSelections()
     end
     local function selectRole(button)
-        panel.draft[key .. "Role"] = button.value or nil
+        panel.draft[ns.profileFields[key].role] = button.value or nil
         panel:RefreshSelections()
     end
 
@@ -178,16 +184,16 @@ local function createSpecSection(panel, key, title, layout)
         end
         placeChoice(none, (class and #class.specs or 0) + 1, layout.specTop, layout.choiceWidth)
         none:SetEnabled(canEdit)
-        none:SetAlpha(canEdit and 1 or 0.45)
+        none:SetAlpha(canEdit and 1 or ns.style.opacity.disabled)
         for _, button in pairs(self.roles) do
             button:SetEnabled(canEdit)
-            button:SetAlpha(canEdit and 1 or 0.45)
+            button:SetAlpha(canEdit and 1 or ns.style.opacity.disabled)
         end
     end
 
     function section:Refresh(draft)
         local spec = ns.Spec(draft, key)
-        local role = draft[key .. "Role"]
+        local role = draft[ns.profileFields[key].role]
         for _, button in ipairs(self.specs) do button:SetSelected(spec ~= nil and spec[1] == button.value) end
         none:SetSelected(spec == nil)
         for value, button in pairs(self.roles) do button:SetSelected(value == (ns.roles[role] and role or false)) end
@@ -200,7 +206,7 @@ local function createSpecSection(panel, key, title, layout)
         talentLabel:SetShown(#effects > 0)
         for i, effect in ipairs(effects) do
             talentRows[i] = talentRows[i] or createTalentRow(panel, card, key, layout, i)
-            talentRows[i]:Refresh(effect, draft[key .. "Talents"])
+            talentRows[i]:Refresh(effect, draft[ns.profileFields[key].talents])
         end
         for i = #effects + 1, #talentRows do talentRows[i]:Hide() end
         return #effects
@@ -211,23 +217,26 @@ end
 
 function ns.CreatePlayerDialog(overlay, window)
     local layout = specEditorLayout(overlay)
-    local inset, gap, top, guestSpace, footer = 18, 10, 32, 46, 54
+    local inset, gap = ns.style.dialog.inset, metrics.cardGap
+    local top, guestSpace, footer = metrics.top, metrics.guestSpace, metrics.footer
     local classX = inset + layout.width + gap
     local width = 2 * (inset + layout.width) + gap
     local editHeight = top + layout.height + footer
     local panel = Dialogs.Create(overlay, width, editHeight, labels.save)
-    local levelWidth = 48
+    local levelWidth = metrics.levelWidth
     local nameX = inset + levelWidth + gap
-    local levelLabel = Dialogs.FieldLabel(panel, labels.level, inset, 34)
-    local level = Dialogs.Input(panel, overlay, levelWidth - 5, 3)
-    level:SetPoint("TOPLEFT", inset + 5, -49)
+    local levelLabel = Dialogs.FieldLabel(panel, labels.level, inset, metrics.labelTop)
+    local level = Dialogs.Input(panel, overlay, levelWidth - metrics.fieldInset, ns.limits.levelDigits)
+    level:SetPoint("TOPLEFT", inset + metrics.fieldInset, -metrics.fieldTop)
     level:SetNumeric(true)
     level:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-    local levelHint = Dialogs.FieldLabel(panel, ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel), nameX, 54)
-    local guestLabel = Dialogs.FieldLabel(panel, labels.guestName, nameX, 34)
-    local classLabel = Dialogs.FieldLabel(panel, labels.class, classX, 34)
-    local input = Dialogs.Input(panel, overlay, layout.width - levelWidth - gap - 5, Plans.maxPlayerNameLength)
-    input:SetPoint("TOPLEFT", nameX + 5, -49)
+    local hint = ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel)
+    local levelHint = Dialogs.FieldLabel(panel, hint, nameX, metrics.hintTop)
+    local guestLabel = Dialogs.FieldLabel(panel, labels.guestName, nameX, metrics.labelTop)
+    local classLabel = Dialogs.FieldLabel(panel, labels.class, classX, metrics.labelTop)
+    local nameWidth = layout.width - levelWidth - gap - metrics.fieldInset
+    local input = Dialogs.Input(panel, overlay, nameWidth, Plans.maxPlayerNameLength)
+    input:SetPoint("TOPLEFT", nameX + metrics.fieldInset, -metrics.fieldTop)
     input:SetScript("OnTabPressed", function() level:SetFocus() end)
     level:SetScript("OnTabPressed", function()
         if panel.player then level:ClearFocus() else input:SetFocus() end
@@ -247,7 +256,7 @@ function ns.CreatePlayerDialog(overlay, window)
             panel:RefreshFields()
         end)
     end)
-    classButton:SetPoint("TOPLEFT", classX, -49)
+    classButton:SetPoint("TOPLEFT", classX, -metrics.fieldTop)
     local guestFields = { guestLabel, classLabel, input, classButton }
 
     local main = createSpecSection(panel, ns.specChoice.main, labels.mainSpec, layout)
@@ -280,7 +289,7 @@ function ns.CreatePlayerDialog(overlay, window)
         self.isGuest = not player or player.guest == true
         self.draft = { class = player and player.class }
         if player then Plans.CopySpecs(self.draft, player) end
-        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or labels.addGuest)
+        self.title:SetText(player and (player.name .. ns.separator .. ns.ClassName(player.class)) or labels.addGuest)
         self.action:SetText(player and labels.save or labels.addGuest)
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
         levelLabel:SetShown(self.isGuest)

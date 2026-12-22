@@ -11,7 +11,7 @@ end
 
 local function teamCounts(options)
     local choices = {}
-    for count = 1, ns.Plans.MaxTeamCount(options.defaultTeamSize) do
+    for count = 1, ns.Plans.MaxTeamCount(options[OptionKey.defaultTeamSize]) do
         choices[count] = { value = count, label = ns.TeamCountLabel(count) }
     end
     return choices
@@ -55,7 +55,7 @@ function ns.InitializeOptionValues(values)
             value = option.default
         elseif option.key == OptionKey.defaultTeamCount then
             if not ns.Plans.ValidIndex(value, ns.Plans.maxTeams) then value = option.default end
-            value = math.min(value, ns.Plans.MaxTeamCount(values.defaultTeamSize))
+            value = math.min(value, ns.Plans.MaxTeamCount(values[OptionKey.defaultTeamSize]))
         end
         values[option.key] = value
     end

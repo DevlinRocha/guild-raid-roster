@@ -27,7 +27,7 @@ function W.ShowTooltip(tip, panel, board, row)
     tip:SetPoint("TOPLEFT", row, "RIGHT")
     tip:Show()
 
-    local margin = 4 -- Screen edge only. Tooltips sit flush against the panel or row.
+    local margin = ns.style.tooltip.screenMargin -- Screen edge only. Tooltips sit flush against the panel or row.
     local scale, rowScale = tip:GetEffectiveScale(), row:GetEffectiveScale()
     local screenWidth = UIParent:GetWidth() * UIParent:GetEffectiveScale()
     local screenHeight = UIParent:GetHeight() * UIParent:GetEffectiveScale()
@@ -55,7 +55,7 @@ function W.ShowTooltip(tip, panel, board, row)
     if point then
         local title = tip.GetLeftLine and tip:GetLeftLine(1) or GameTooltipTextLeft1
         local titleY = title and select(2, title:GetCenter())
-        local inset = titleY and (tip:GetTop() - titleY) or 18
+        local inset = titleY and (tip:GetTop() - titleY) or ns.style.tooltip.titleInset
         top = rowY * rowScale + inset * scale
     else
         -- Anchor to the full highlight, including when a child control owns the tooltip.
@@ -115,18 +115,19 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     local detail = ns.ClassName(person.class)
     local level = ns.Plans.PlayerLevel(person)
     if level then detail = labels.level .. " " .. level .. " " .. detail end
-    if member and member.rank then detail = detail .. " · " .. member.rank end
+    if member and member.rank then detail = detail .. ns.separator .. member.rank end
     W.AddWrappedLine(tip, detail)
     if member then
         tip:AddLine(member.online and labels.online or labels.offline, unpack(W.colors.tooltipNote))
     elseif person.guest then
-        tip:AddLine(person.level and "Guest" or "Guest · Default Level", unpack(W.colors.tooltipNote))
+        tip:AddLine(person.level and labels.guest or labels.defaultGuest, unpack(W.colors.tooltipNote))
     end
     if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)
     tip:AddLine(" ")
-    local main = labels.mainSpec .. (choice == ns.specChoice.main and " (Planned)" or "")
-    local off = labels.offSpec .. (choice == ns.specChoice.off and " (Planned)" or "")
+    local planned = " (" .. labels.planned .. ")"
+    local main = labels.mainSpec .. (choice == ns.specChoice.main and planned or "")
+    local off = labels.offSpec .. (choice == ns.specChoice.off and planned or "")
     tip:AddDoubleLine(main, ns.SpecText(person, ns.specChoice.main))
     tip:AddDoubleLine(off, ns.SpecText(person, ns.specChoice.off))
     W.AddWrappedLine(tip, instruction or "Click for options.", W.colors.tooltipNote)

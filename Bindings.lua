@@ -1,6 +1,6 @@
 local _, ns = ...
 local action = "GUILDRAIDROSTER_TOGGLE"
-local Bindings = { label = "Toggle " .. ns.labels.title, defaultKey = "CTRL-J" }
+local Bindings = { label = "Toggle " .. ns.labels.title, slotCount = 2, defaultKey = "CTRL-J" }
 ns.Bindings = Bindings
 
 BINDING_HEADER_GUILDRAIDROSTER = ns.labels.title
@@ -43,7 +43,7 @@ local function saveKeys(slot, keys, desired)
 end
 
 function Bindings.SetKey(slot, key)
-    if InCombatLockdown() then return false, "Shortcuts cannot be changed in combat." end
+    if InCombatLockdown() then return false, ns.labels.shortcutCombat end
     local keys = { Bindings.GetKeys() }
     if keys[slot] == key then return true end
     if key and occupied(key) then return false, "That shortcut is already in use." end

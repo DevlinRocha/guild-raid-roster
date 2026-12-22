@@ -13,12 +13,14 @@ function Plans.IsGuildKind(kind)
     return kind == Kind.drafts or kind == Kind.published
 end
 
+local invalidNameCharacters = "[%c|]"
+
 function Plans.CleanName(text)
-    return (text:gsub("[%c|]", ""):match("^%s*(.-)%s*$"))
+    return (text:gsub(invalidNameCharacters, ""):match("^%s*(.-)%s*$"))
 end
 
 function Plans.ValidText(value, length)
-    return type(value) == "string" and #value > 0 and #value <= length and not value:find("[%c|]")
+    return type(value) == "string" and #value > 0 and #value <= length and not value:find(invalidNameCharacters)
 end
 
 function Plans.ValidIndex(value, limit)
@@ -90,7 +92,7 @@ end
 local function namePrefix(name, limit)
     if #name <= limit then return name end
     -- Count UTF-8 characters so a copy suffix fits in the name field.
-    for offset in name:gmatch("()[^\128-\191]") do
+    for offset in name:gmatch(ns.utf8Start) do
         if limit == 0 then return name:sub(1, offset - 1) end
         limit = limit - 1
     end
@@ -116,7 +118,7 @@ end
 -- Only store explicit answers for the selected build. Missing keys mean assumed.
 -- Copy by spell ID so drafts, locked plans and guild snapshots never share edits.
 local function talentsForSpec(target, source, choice)
-    local field = choice .. "Talents"
+    local field = ns.profileFields[choice].talents
     local values = source[field]
     if type(values) ~= "table" then return end
     local copy = {}
@@ -199,7 +201,8 @@ function Plans.Find(plan, id)
 end
 
 local function sameSpec(person, draft, choice)
-    local spec, role, talents = choice .. "Spec", choice .. "Role", choice .. "Talents"
+    local fields = ns.profileFields[choice]
+    local spec, role, talents = fields.spec, fields.role, fields.talents
     if person[spec] ~= draft[spec] or person[role] ~= draft[role] then return false end
     local saved, edited = person[talents] or {}, draft[talents] or {}
     for _, effect in ipairs(ns.Coverage.Talents(person, choice)) do
@@ -300,7 +303,7 @@ end
 
 function Plans.Export(scope, plan, team)
     local first, last = Plans.TeamBounds(plan, team)
-    local title = first and (plan.name .. " · " .. Plans.TeamLabel(plan, team)) or plan.name
+    local title = first and (plan.name .. ns.separator .. Plans.TeamLabel(plan, team)) or plan.name
     local size = first and ns.PlayerCountLabel(plan.teamSize) or ("%d-player plan"):format(plan.size)
     local lines = { ("# %s (%s)"):format(markdownText(title), size) }
     if plan.savedAt then

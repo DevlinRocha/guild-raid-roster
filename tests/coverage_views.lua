@@ -8,7 +8,8 @@ ns.CreateBoard = widget
 local W, labels = ns.Widgets, ns.labels
 local Role, Status, Category = ns.roleKey, ns.coverageStatus, ns.effectCategory
 local Preset = ns.coveragePreset
-local recommended, allEffects = ns.Coverage.presets[Preset.recommended], ns.Coverage.presets[Preset.all]
+local statusLabels, statusColors = labels.coverageStatus, W.coverageColors
+local recommended, allEffects = labels.coveragePresets[Preset.recommended], labels.coveragePresets[Preset.all]
 local placeTooltip = W.ShowTooltip
 W.LockButton, W.ShowTooltip = widget, noop
 local cells, tooltipOn = {}, W.TooltipOn
@@ -97,6 +98,7 @@ end
 -- Updating native menu text must not widen either column or restore a long caption.
 local headerStyle = ns.style.summary
 local fixedWidth = headerStyle.dropdownWidth
+local textPadding = ns.style.control.paneTextLeft + ns.style.control.paneTextRight
 local noRoleIndicator, available = cells[Role.none], cells[dropdown.parent]
 assert(fixedWidth == 160 and dropdown.caption == recommended)
 assert(not noRoleIndicator.shown)
@@ -111,22 +113,22 @@ assert(noRoleIndicator.value.point[2] == noRoleIndicator.icon and noRoleIndicato
 local function countWidth(status)
     return status.value:GetUnboundedStringWidth() + (status.icon and status.icon.width - status.value.point[4] or 0)
 end
-assert(window.summary.width == 216 and window.frame.scale == 1)
-assert(teams.parent.point[3] == -5 and dropdown.parent.point[3] == 0)
+assert(window.summary.width == ns.style.window.summaryWidth and window.frame.scale == 1)
+assert(teams.parent.point[3] == -headerStyle.compositionTop and dropdown.parent.point[3] == 0)
 local function checkHeaders()
     for _, button in ipairs({ teams, dropdown }) do
         button:UpdateText()
         assert(button:GetWidth() == fixedWidth, "Header widths diverged: " .. teams.width .. " vs " .. dropdown.width)
         assert(button.caption ~= "" and button.Text:GetText() == button.caption)
-        assert(button.Text.wrap == false and button.Text.width == fixedWidth - 20)
+        assert(button.Text.wrap == false and button.Text.width == fixedWidth - textPadding)
         assert(button.Text.point[2] == -6, "Keep 4 units before the text and 16 for the arrow")
         assert(button.Text:GetUnboundedStringWidth() <= button.Text.width, "Caption overflow: " .. button.caption)
         local row = button.parent
         local status = button == teams and noRoleIndicator or available
         assert(button.point[1] == "LEFT" and status.point[1] == "RIGHT")
-        assert(not row.scale and not button.scale and row.width == 202)
+        assert(not row.scale and not button.scale and row.width == window.summary.width - 2 * headerStyle.headerInset)
         assert(row.point[1] == "TOP" and row.point[2] == 0)
-        assert(fixedWidth + status.width + 4 <= row.width)
+        assert(fixedWidth + status.width + headerStyle.countGap <= row.width)
         assert(countWidth(status) <= status.width, "Header overlap: " .. status.value:GetText())
     end
 end
@@ -146,13 +148,13 @@ do
     expectCount(Category.utility, { 1, 2 }, 1, "1 of 2 Utility Effects Available")
 end
 do
-    assert(fixedWidth + textWidth("40/40") + 4 <= dropdown.parent.width)
+    assert(fixedWidth + textWidth("40/40") + headerStyle.countGap <= dropdown.parent.width)
     window.analysis.roles[Role.none] = 40
     for _, report in ipairs(window.analysis.effects) do report.status = Status.available end
     window.summary:Refresh()
     assert(noRoleIndicator.shown and noRoleIndicator.value:GetText() == "40" and available.value:GetText() == "17/17")
     for i = 1, 3 do
-        assert(noRoleIndicator.value.color[i] == W.colors.gold[i])
+        assert(noRoleIndicator.value.color[i] == W.colors.accent[i])
         assert(available.value.color[i] == W.colors.muted[i])
     end
     available:OnEnter()
@@ -300,7 +302,7 @@ do
     window:Refresh()
 
     -- Recycling a player row must clear the previous player's tooltip and presence.
-    local seat = W.PlayerRow(widget(), 130, ns.style.seatHeight, window)
+    local seat = W.PlayerRow(widget(), ns.style.board.initialSeatWidth, ns.style.board.seatHeight, window)
     seat.isPlanSeat = true
     W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, ns.specChoice.off, nil, true)
     assert(seat.icon.texture == 12345 and seat.presence:IsShown() and not seat.empty:IsShown())
@@ -495,11 +497,12 @@ do
     GameTooltip:SetScale(1.01)
     window.summary:Refresh()
     assert(#lines == 23 and GameTooltip:GetHeight() * GameTooltip:GetEffectiveScale() < availableHeight)
+    local locationColor = ns.style.ColorEscape(W.colors.muted)
     local function expectColumn(index, column, number)
         local text = lines[index][column]
-        local name, label = text:match("^%s*(Shot%d+)%s+|cffa6b0bd(.+)|r$")
+        local name, label = text:match("^%s*(Shot%d+)%s+" .. locationColor .. "(.+)|r$")
         assert(name == ("Shot%02d"):format(number) and label == shotLocation(number), text)
-        return textWidth((text:gsub("|cffa6b0bd", ""):gsub("|r", "")))
+        return textWidth((text:gsub(locationColor, ""):gsub("|r", "")))
     end
     local widths = {}
     for i = 1, 20 do
@@ -794,7 +797,7 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
     other:SelectPlan(second.id)
     local button, team = panes[labels.coverage], panes[labels.composition]
     local buttonWidth = button.width
-    assert(other.frame.width == 1058 and other.summary.width == 216)
+    assert(other.frame.width == ns.style.WindowSize() and other.summary.width == ns.style.window.summaryWidth)
     assert(team.width == buttonWidth and team.parent.width == button.parent.width)
     assert(not team.parent.scale and not button.parent.scale and other.frame.scale == 1)
     button:UpdateText()
@@ -834,7 +837,7 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
         or glyphWidth == 12 and "Team 2 · G2" or "T2 · G2"
     assert(team.caption == expected, team.caption)
     assert(team.Text:GetUnboundedStringWidth() <= team.Text.width)
-    assert(other.frame.width == 1058 and other.summary.width == 216)
+    assert(other.frame.width == ns.style.WindowSize() and other.summary.width == ns.style.window.summaryWidth)
 end
 local screenWidth = UIParent.GetWidth
 UIParent.GetWidth = function() return 1024 end
@@ -867,35 +870,35 @@ do
         assert(status:GetText() == label, status:GetText())
         for i = 1, 3 do assert(status.color[i] == color[i]) end
     end
-    expect(Status.assumed, W.colors.orange)
+    expect(statusLabels[Status.assumed], statusColors[Status.assumed])
     choices.actions[12]() -- Team 4, Group 1
     assert(window.team == 4 and window.focusGroup == 7 and window.analysis.total == 1)
     assert(window.analysis.members[1].id == "bear4" and menu(teams).activeIndex == 12)
-    expect(Status.assumed, W.colors.orange)
+    expect(statusLabels[Status.assumed], statusColors[Status.assumed])
     menu(teams)[labels.allTeams]()
-    expect("4/4 teams", W.colors.orange)
+    expect("4/4 teams", statusColors[Status.check])
     local before = tonumber(available.value:GetText():match("^%d+"))
     for team = 1, 4 do
         scope.people["bear" .. team].mainTalents = { [17007] = true }
         window:Refresh()
-        if team < 4 then expect("4/4 teams", W.colors.orange) end
+        if team < 4 then expect("4/4 teams", statusColors[Status.check]) end
     end
-    expect("4/4 teams", W.colors.green)
+    expect("4/4 teams", statusColors[Status.available])
     assert(tonumber(available.value:GetText():match("^%d+")) == before + 1)
     window:ToggleOffSpec("bear1")
-    expect("3/4 teams", W.colors.gold)
+    expect("3/4 teams", statusColors[Status.partial])
     scope.people.bear2.mainTalents = nil
     window:Refresh()
-    expect("3/4 teams", W.colors.orange)
+    expect("3/4 teams", statusColors[Status.check])
     scope.people.bear2.level = nil
     window:Refresh()
-    expect("2/4 teams", W.colors.orange)
+    expect("2/4 teams", statusColors[Status.check])
     for team = 2, 4 do window:ToggleOffSpec("bear" .. team) end
-    expect("0/4 teams", W.colors.red)
+    expect("0/4 teams", W.colors.missingReach)
     window:SetTeam(1)
-    expect(Status.missing, W.colors.faint)
+    expect(statusLabels[Status.missing], statusColors[Status.missing])
     window:ToggleOffSpec("bear1")
-    expect(Status.available, W.colors.green)
+    expect(statusLabels[Status.available], statusColors[Status.available])
 end
 print("Passed Coverage row labels, orange uncertainty, confirmed totals and planned spec toggles")
 
@@ -918,8 +921,8 @@ do
         row:OnLeave()
         return table.concat(lines, "\n")
     end
-    assert(not hover(1126, Status.available, W.colors.green):find(labels.whatToVerify))
-    assert(not hover(24907, Status.assumed, W.colors.orange):find("Level unknown"))
+    assert(not hover(1126, statusLabels[Status.available], statusColors[Status.available]):find(labels.whatToVerify))
+    assert(not hover(24907, statusLabels[Status.assumed], statusColors[Status.assumed]):find("Level unknown"))
     lines = {}
     W.PlayerTooltip({}, guest)
     assert(lines[1] == "Level 60 Druid" and lines[2]:find("Default Level"))
@@ -928,17 +931,17 @@ do
     assert(ns.Plans.PlayerLevel(snapshot.people[guest.id]) == 60 and not snapshot.people[guest.id].level)
     guest.level = 39
     window:Refresh()
-    hover(24907, Status.missing, W.colors.faint)
+    hover(24907, statusLabels[Status.missing], statusColors[Status.missing])
     guest.level, guest.guest = nil, nil
     window:Refresh()
-    assert(not hover(1126, Status.available, W.colors.green):find(labels.whatToVerify))
-    local reason = hover(24907, Status.check, W.colors.orange)
+    assert(not hover(1126, statusLabels[Status.available], statusColors[Status.available]):find(labels.whatToVerify))
+    local reason = hover(24907, statusLabels[Status.check], statusColors[Status.check])
     assert(reason:find(labels.whatToVerify))
     assert(reason:find("Level unknown for Grove") and reason:find("requires level 40 or higher"))
     local mark = coverageRows[1126].report.effect
     mark.unverified = true
     window:Refresh()
-    local unverified = hover(1126, Status.check, W.colors.orange)
+    local unverified = hover(1126, statusLabels[Status.check], statusColors[Status.check])
     assert(unverified:find("spell ID 1126") and not unverified:find("Level unknown"))
     mark.unverified = nil
     guest.guest = true
@@ -947,21 +950,21 @@ do
     plan.slots[2] = { id = lock.id }
     guest.mainSpec = "feral"
     window:SetCoverageCategory(Category.utility)
-    assert(hover("interrupt", "1 assumed", W.colors.orange):find("Assumed talents"))
+    assert(hover("interrupt", "1 assumed", statusColors[Status.check]):find("Assumed talents"))
     guest.mainTalents = { [1238122] = false }
     window:Refresh()
-    local text = hover("interrupt", "1 to check", W.colors.orange)
+    local text = hover("interrupt", "1 to check", statusColors[Status.check])
     assert(text:find("Felhunter with Spell Lock") and not text:find("Level unknown"))
     settings.mode = Preset.all
     local hunter = ns.Plans.NewGuest(db, scope, "Scout", "HUNTER", plan)
     plan.bench[1] = { id = hunter.id }
     window:Refresh()
-    assert(hover(19801, Status.onBench, W.colors.muted):find("hunter has learned it"))
-    local spell = hover(19244, Status.check, W.colors.orange)
+    assert(hover(19801, statusLabels[Status.onBench], statusColors[Status.onBench]):find("hunter has learned it"))
+    local spell = hover(19244, statusLabels[Status.check], statusColors[Status.check])
     local _, repeats = spell:gsub("Requires an active Felhunter", "")
     assert(repeats == 1)
     window:SetCoverageCategory(Category.buffs)
-    assert(hover(6307, "0/2 groups", W.colors.orange):find("active Imp with Blood Pact"))
+    assert(hover(6307, "0/2 groups", statusColors[Status.check]):find("active Imp with Blood Pact"))
 end
 print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")
 

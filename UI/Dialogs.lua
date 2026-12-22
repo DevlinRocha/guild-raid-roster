@@ -1,6 +1,7 @@
 local _, ns = ...
 local labels = ns.labels
 local W, Plans = ns.Widgets, ns.Plans
+local metrics, control = ns.style.dialog, ns.style.control
 local Dialogs = {}
 ns.Dialogs = Dialogs
 
@@ -11,18 +12,21 @@ function Dialogs.FieldLabel(parent, text, x, y)
 end
 
 function Dialogs.Create(overlay, width, height, actionLabel)
-    local panel = CreateFrame("Frame", nil, overlay, "DefaultPanelTemplate")
+    local panel = CreateFrame("Frame", nil, overlay, ns.style.templates.window)
     panel:SetPoint("CENTER")
     panel:SetSize(width, height)
     panel.title = panel.TitleContainer.TitleText
 
-    local cancel = W.Button(panel, 80, 24, actionLabel and labels.cancel or labels.done, function()
+    local cancelLabel = actionLabel and labels.cancel or labels.done
+    local cancel = W.Button(panel, metrics.cancelWidth, control.buttonHeight, cancelLabel, function()
         if panel.Cancel then panel:Cancel() else overlay:Hide() end
     end)
-    cancel:SetPoint("BOTTOMRIGHT", -12, 11)
+    cancel:SetPoint("BOTTOMRIGHT", -metrics.footerInset, metrics.footerBottom)
     if actionLabel then
-        panel.action = W.Button(panel, 83, 23, actionLabel, function() panel:Submit() end)
-        panel.action:SetPoint("RIGHT", cancel, "LEFT", -7, 0)
+        panel.action = W.Button(panel, metrics.submitWidth, control.actionHeight, actionLabel, function()
+            panel:Submit()
+        end)
+        panel.action:SetPoint("RIGHT", cancel, "LEFT", -metrics.buttonGap, 0)
     end
     panel:Hide()
     return panel, cancel
@@ -36,22 +40,22 @@ function Dialogs.Input(panel, overlay, width, maxLetters)
 end
 
 function Dialogs.ErrorLabel(panel)
-    local label = W.Text(panel, nil, W.colors.red)
-    label:SetPoint("BOTTOMLEFT", 18, 40)
+    local label = W.Text(panel, nil, W.colors.error)
+    label:SetPoint("BOTTOMLEFT", metrics.inset, metrics.errorBottom)
     return label
 end
 
 local function createAssignmentNameDialog(overlay, window, kind, getName, rename, defaultLabel)
-    local panel = Dialogs.Create(overlay, 364, 145, labels.save)
-    Dialogs.FieldLabel(panel, kind .. " Name", 18, 39)
-    local input = Dialogs.Input(panel, overlay, 328, Plans.maxAssignmentNameLength)
-    input:SetPoint("TOPLEFT", 18, -54)
-    local hint = Dialogs.FieldLabel(panel, nil, 18, 86)
+    local panel = Dialogs.Create(overlay, metrics.renameWidth, metrics.renameHeight, labels.save)
+    Dialogs.FieldLabel(panel, labels.assignmentName:format(kind), metrics.inset, metrics.renameLabel)
+    local input = Dialogs.Input(panel, overlay, metrics.renameWidth - 2 * metrics.inset, Plans.maxAssignmentNameLength)
+    input:SetPoint("TOPLEFT", metrics.inset, -metrics.renameInput)
+    local hint = Dialogs.FieldLabel(panel, nil, metrics.inset, metrics.renameHint)
 
     function panel:Open(plan, number)
         self.plan, self.number = plan, number
         local defaultName = defaultLabel and defaultLabel(plan, number) or ("%s %d"):format(kind, number)
-        self.title:SetText("Rename " .. defaultName)
+        self.title:SetText(labels.renameAssignment:format(defaultName))
         hint:SetText(("Leave blank to use %s."):format(defaultName))
         input:SetText(getName(plan, number) or "")
         overlay:ShowPanel(self, input)
@@ -68,20 +72,20 @@ local function createAssignmentNameDialog(overlay, window, kind, getName, rename
 end
 
 local function createCopyDialog(overlay, title, width, multiline)
-    local panel = Dialogs.Create(overlay, width, multiline and 318 or 120)
+    local panel = Dialogs.Create(overlay, width, multiline and metrics.exportHeight or metrics.copyHeight)
     panel.title:SetText(title)
-    Dialogs.FieldLabel(panel, "Press Ctrl+C to copy.", 14, 34)
+    Dialogs.FieldLabel(panel, labels.copyHint, metrics.copyLabelLeft, metrics.copyLabelTop)
 
     local edit, scroll
     if multiline then
         local surface = W.Inset(panel)
-        surface:SetPoint("TOPLEFT", 12, -53)
-        surface:SetPoint("BOTTOMRIGHT", -12, 42)
-        scroll = CreateFrame("ScrollFrame", nil, surface, "UIPanelScrollFrameTemplate")
-        scroll:SetPoint("TOPLEFT", 8, -5)
-        scroll:SetPoint("BOTTOMRIGHT", -26, 5)
+        surface:SetPoint("TOPLEFT", metrics.footerInset, -metrics.exportTop)
+        surface:SetPoint("BOTTOMRIGHT", -metrics.footerInset, metrics.exportBottom)
+        scroll = CreateFrame("ScrollFrame", nil, surface, ns.style.templates.scrollFrame)
+        scroll:SetPoint("TOPLEFT", ns.style.spacing.md, -metrics.scrollInset)
+        scroll:SetPoint("BOTTOMRIGHT", -metrics.scrollRight, metrics.scrollInset)
         edit = CreateFrame("EditBox", nil, scroll)
-        edit:SetSize(width - 62, 212)
+        edit:SetSize(width - metrics.exportTextInset, metrics.exportTextHeight)
         edit:SetMultiLine(true)
         edit:SetAutoFocus(false)
         edit:SetFontObject(W.fonts.small)
@@ -93,8 +97,8 @@ local function createCopyDialog(overlay, title, width, multiline)
         end)
         scroll:SetScrollChild(edit)
     else
-        edit = W.Input(panel, width - 36, 512)
-        edit:SetPoint("TOPLEFT", 18, -52)
+        edit = W.Input(panel, width - 2 * metrics.inset, ns.limits.copyText)
+        edit:SetPoint("TOPLEFT", metrics.inset, -metrics.copyInputTop)
     end
     edit:SetScript("OnEscapePressed", function() overlay:Hide() end)
 
@@ -112,9 +116,9 @@ end
 function ns.CreateDialogs(window)
     local overlay = CreateFrame("Frame", nil, window.frame)
     overlay:SetAllPoints()
-    overlay:SetFrameStrata("DIALOG")
+    overlay:SetFrameStrata(ns.style.layers.dialog)
     overlay:EnableMouse(true)
-    W.Fill(overlay, "BACKGROUND", 0, 0, 0, 0.68)
+    W.Fill(overlay, "BACKGROUND", W.colors.dialogShade)
     overlay:SetScript("OnHide", function(self)
         if self.active then self.active:Hide() end
         self.active = nil
@@ -145,9 +149,9 @@ function ns.CreateDialogs(window)
             Plans.GroupName, Plans.RenameGroup, Plans.DefaultGroupLabel),
         team = createAssignmentNameDialog(overlay, window, labels.team, Plans.TeamName, Plans.RenameTeam),
         delete = ns.CreateDeleteDialog(overlay, window),
-        export = createCopyDialog(overlay, labels.copyRoster, 492, true),
-        copyName = createCopyDialog(overlay, labels.copyName, 332),
-        copyArmory = createCopyDialog(overlay, labels.copyArmory, 548),
+        export = createCopyDialog(overlay, labels.copyRoster, metrics.exportWidth, true),
+        copyName = createCopyDialog(overlay, labels.copyName, metrics.copyNameWidth),
+        copyArmory = createCopyDialog(overlay, labels.copyArmory, metrics.copyLinkWidth),
         permissions = ns.CreateGuildPermissions(overlay, window),
         library = ns.CreatePlanLibrary(overlay, window),
         coverage = ns.CreateCoverageOptions(overlay, window),

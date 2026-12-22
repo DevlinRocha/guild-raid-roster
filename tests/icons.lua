@@ -3,20 +3,8 @@ local ui = dofile("tests/support/ui.lua")
 local ns = dofile("tests/support/load_addon.lua")
 local icons, W = ns.icons, ns.Widgets
 
-local manifestIcon
-for line in io.lines("GuildRaidRoster.toc") do
-    manifestIcon = line:match("^## IconTexture:%s*(%S+)") or manifestIcon
-    local module = line:match("^%s*([^#%s]+%.lua)%s*$")
-    if module then
-        local path = module:gsub("\\", "/")
-        if path ~= "Data/Icons.lua" then
-            for source in io.lines(path) do
-                assert(not source:find("Interface\\\\", 1, true), "Move the artwork path in " .. path .. " to Data/Icons.lua")
-            end
-        end
-    end
-end
-assert(manifestIcon == icons.addon, "Addon icon differs from the manifest")
+local manifest = dofile("tests/support/manifest.lua")
+assert(manifest.icon == icons.addon, "Addon icon differs from the manifest")
 
 -- Without Blizzard specialization data, every spec still needs a usable texture.
 local texture = ui.widget()

@@ -17,8 +17,8 @@ local migrations = {
     end,
     [3] = function(db)
         local options = db.options
-        if ns.Plans.MaxTeamCount(options.defaultTeamSize) == 0 then
-            options.defaultTeamSize = options.defaultRaidSize
+        if ns.Plans.MaxTeamCount(options[ns.optionKey.defaultTeamSize]) == 0 then
+            options[ns.optionKey.defaultTeamSize] = options.defaultRaidSize
         end
         options.defaultRaidSize = nil
     end,
@@ -190,7 +190,7 @@ function Database.Initialize(saved)
     saved.nextId = nextId
     for _, scope in pairs(saved.scopes) do
         prepareScope(scope)
-        if not saved.options.rememberFilters then scope.rosterFilters = nil end
+        if not saved.options[ns.optionKey.rememberFilters] then scope.rosterFilters = nil end
         if scope.deleted then ns.Plans.RecentlyDeleted(scope) end
     end
     saved.coverage = ns.Coverage.Initialize(saved.coverage, saved.scopes)

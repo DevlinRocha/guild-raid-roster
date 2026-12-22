@@ -6,12 +6,14 @@ local GuildPlans = {
 ns.GuildPlans = GuildPlans
 
 -- These codes and fields are shared with previously installed clients.
+local Channel = { guild = "GUILD", whisper = "WHISPER" }
 local Message = { request = "Q", policy = "L", draft = "D", publication = "P" }
 local packetKinds = Message.policy .. Message.draft .. Message.publication
 local packetPattern = "^([" .. packetKinds .. "]):(%d+):(%d+):(%d+):([%w%+/=]+)$"
 local prefix, chunkSize, maxChunks = "GuildRaidRoster1", 220, 160
 local syncCooldown, transferTimeout = 2, 20
 local maxSendAttempts, sendInterval, retryInterval = 5, 0.15, 1
+local maxRankIndex, maxTransferDigits = 20, 10
 local maxRevision, maxTimestamp = 1e9, 4294967295
 local lockedMessage = "Unlock the plan first."
 local permissionDenied = "Your rank lacks permission for this guild plan action."
@@ -54,10 +56,10 @@ end
 local function sameSnapshot(left, right)
     if type(left) ~= "table" or type(right) ~= "table" then return left == right end
     for key, value in pairs(left) do
-        if key ~= "savedAt" and not sameSnapshot(value, right[key]) then return false end
+        if key ~= ns.planTimestamp.saved and not sameSnapshot(value, right[key]) then return false end
     end
     for key in pairs(right) do
-        if key ~= "savedAt" and left[key] == nil then return false end
+        if key ~= ns.planTimestamp.saved and left[key] == nil then return false end
     end
     return true
 end
@@ -107,14 +109,15 @@ end
 
 local function allowedToSend(kind, channel, target, privateDraft)
     if not GuildPlans.IsReady() then return false end
-    if channel == "WHISPER" and not memberFor(target) then return false end
+    if channel == Channel.whisper and not memberFor(target) then return false end
     if kind == Message.policy then return GuildPlans.CanManage() end
     if kind == Message.publication then
         return permits(context.self, Permission.publish)
-            and (not privateDraft or (channel == "WHISPER" and permits(memberFor(target), Permission.view)))
+            and (not privateDraft or (channel == Channel.whisper and permits(memberFor(target), Permission.view)))
     end
     if kind == Message.draft then
-        return channel == "WHISPER" and permits(context.self, Permission.edit) and permits(memberFor(target), Permission.view)
+        return channel == Channel.whisper and permits(context.self, Permission.edit)
+            and permits(memberFor(target), Permission.view)
     end
     return kind == Message.request
 end
@@ -153,7 +156,7 @@ end
 local function sendToDraftViewers(kind, parts, privateDraft)
     for _, member in pairs(context.members) do
         if member ~= context.self and member.online and permits(member, Permission.view) then
-            enqueue(kind, parts, "WHISPER", member.fullName, privateDraft)
+            enqueue(kind, parts, Channel.whisper, member.fullName, privateDraft)
         end
     end
 end
@@ -182,7 +185,7 @@ function GuildPlans.RequestSync()
     if not GuildPlans.IsReady() then return end
     if context.requestAt and GetTime() - context.requestAt < syncCooldown then return end
     context.requestAt = GetTime()
-    enqueue(Message.request, { Message.request }, "GUILD")
+    enqueue(Message.request, { Message.request }, Channel.guild)
 end
 
 function GuildPlans.SetRoster(key, scope, members)
@@ -267,7 +270,7 @@ local function applyPolicy(value, sender)
     if previous and previous.leader == sender and previous.version >= value.version then return end
     local ranks = {}
     for index, rank in pairs(value.ranks) do
-        if not integer(index, 1, 20) or type(rank) ~= "table" or not validIdentifier(rank.name) then return end
+        if not integer(index, 1, maxRankIndex) or type(rank) ~= "table" or not validIdentifier(rank.name) then return end
         ranks[index] = { name = rank.name, view = rank.view == true, edit = rank.edit == true, publish = rank.publish == true }
     end
     context.book.policy = { leader = sender, version = value.version, ranks = ranks }
@@ -286,7 +289,7 @@ function GuildPlans.SetPolicy(ranks)
     local parts = encode(Message.policy, value)
     if not parts then return false, "The permission settings could not be shared." end
     applyPolicy(value, context.leader)
-    enqueue(Message.policy, parts, "GUILD")
+    enqueue(Message.policy, parts, Channel.guild)
     return true
 end
 
@@ -356,7 +359,7 @@ local function storePlan(kind, id, plan, base, personalPlan)
     if isDraft then
         sendToDraftViewers(message, parts)
     else
-        enqueue(message, parts, "GUILD")
+        enqueue(message, parts, Channel.guild)
     end
     storeRecord(kind, record, personalPlan)
     return record
@@ -459,7 +462,7 @@ local function withdrawPublished(id, plan, unpublish)
         if not draftParts then return nil, "The restored guild draft could not be shared." end
     end
 
-    enqueue(Message.publication, publicParts, "GUILD")
+    enqueue(Message.publication, publicParts, Channel.guild)
     if draftParts then
         sendToDraftViewers(Message.publication, draftParts, true)
     end
@@ -514,17 +517,18 @@ local function respond(member)
     context.requests[name] = GetTime()
     local policy = context.book.policy
     if context.self.rankIndex == 0 and policy and policy.leader == context.leader then
-        send(Message.policy, policy, "WHISPER", member.fullName)
+        send(Message.policy, policy, Channel.whisper, member.fullName)
     end
     if GuildPlans.Can(Permission.publish) then
         for id, record in pairs(context.book.published) do
             local draft = permits(member, Permission.view) and cachedDraft(id)
-            send(Message.publication, record, "WHISPER", member.fullName, matchesWithdrawal(draft, record) and draft or nil)
+            send(Message.publication, record, Channel.whisper, member.fullName,
+                matchesWithdrawal(draft, record) and draft or nil)
         end
     end
     if GuildPlans.Can(Permission.edit) and permits(member, Permission.view) then
         for id, record in pairs(context.book.drafts) do
-            if cachedDraft(id) then send(Message.draft, record, "WHISPER", member.fullName) end
+            if cachedDraft(id) then send(Message.draft, record, Channel.whisper, member.fullName) end
         end
     end
 end
@@ -532,17 +536,18 @@ end
 local function receive(text, channel, sender)
     if not GuildPlans.IsReady() then return end
     if issecretvalue and (issecretvalue(text) or issecretvalue(channel) or issecretvalue(sender)) then return end
-    if channel ~= "GUILD" and channel ~= "WHISPER" then return end
+    if channel ~= Channel.guild and channel ~= Channel.whisper then return end
     local member = memberFor(sender)
     if not member or member == context.self then return end
-    if text == Message.request and channel == "GUILD" then respond(member) return end
+    if text == Message.request and channel == Channel.guild then respond(member) return end
 
     local kind, transfer, part, count, data = text:match(packetPattern)
     part, count = tonumber(part), tonumber(count)
-    if not kind or #transfer > 10 or not integer(count, 1, maxChunks) or not integer(part, 1, count)
+    if not kind or #transfer > maxTransferDigits or not integer(count, 1, maxChunks) or not integer(part, 1, count)
         or #data > chunkSize then return end
     if kind == Message.policy and member.rankIndex ~= 0 then return end
-    if kind == Message.draft and (channel ~= "WHISPER" or not permits(member, Permission.edit) or not GuildPlans.Can(Permission.view)) then return end
+    if kind == Message.draft and (channel ~= Channel.whisper or not permits(member, Permission.edit)
+        or not GuildPlans.Can(Permission.view)) then return end
     if kind == Message.publication and not permits(member, Permission.publish) then return end
 
     local name = normalizeName(member.fullName)
@@ -575,7 +580,7 @@ local function receive(text, channel, sender)
             if newer(record, book.drafts[id], true) then storeRecord(Kind.drafts, record) end
         else
             local previous, draft = book.published[id]
-            if record.unpublished and channel == "WHISPER" and GuildPlans.Can(Permission.view) then
+            if record.unpublished and channel == Channel.whisper and GuildPlans.Can(Permission.view) then
                 draft = validRecord(payload.draft, true)
                 if not matchesWithdrawal(draft, record) or draft.id ~= id or draft.deleted or retiredDraft(draft, record) then
                     draft = nil

@@ -1,4 +1,7 @@
 local _, ns = ...
+local metrics = ns.style.tooltip
+local indent = string.rep(" ", metrics.indent)
+local locationColor = ns.style.ColorEscape(ns.style.colors.muted)
 local W = ns.Widgets
 
 local function addSpecLine(tip, row, role, options)
@@ -6,13 +9,13 @@ local function addSpecLine(tip, row, role, options)
     local label = spec or ns.labels.noSpec
     if role then
         local name = ns.ClassName(row.class)
-        label = spec and (spec .. " " .. name) or (name .. " · " .. ns.labels.noSpec)
+        label = spec and (spec .. " " .. name) or (name .. ns.separator .. ns.labels.noSpec)
     end
     local color = role and W.ClassColor(row.class)
-    local text = W.SpecIconText(row.class, options.showSpecIcons and row.spec) .. " " .. label
+    local text = W.SpecIconText(row.class, options[ns.optionKey.showSpecIcons] and row.spec) .. " " .. label
     local fallback = W.colors.tooltipText
     tip:AddDoubleLine(text, tostring(#row.players), color and color.r or fallback[1],
-        color and color.g or fallback[2], color and color.b or fallback[3], unpack(W.colors.cream))
+        color and color.g or fallback[2], color and color.b or fallback[3], unpack(W.colors.text))
 end
 
 local function setPlayerLocations(rows, window)
@@ -62,7 +65,8 @@ local function playerColumns(rows, measure)
         measure:SetText(text)
         return measure:GetUnboundedStringWidth()
     end
-    local space = math.max(1, (width("A        A") - width("AA")) / 8)
+    local sample = "A" .. string.rep(" ", metrics.spaceSample) .. "A"
+    local space = math.max(1, (width(sample) - width("AA")) / metrics.spaceSample)
     local widest = { 0, 0 }
     for _, row in ipairs(rows) do
         for i, player in ipairs(row.players) do
@@ -73,20 +77,20 @@ local function playerColumns(rows, measure)
     end
     return function(player, column)
         if not player.location then return player.name end
-        local padding = 3 + math.floor((widest[column] - player.width) / space + 0.5)
-        return player.name .. string.rep(" ", padding) .. "|cffa6b0bd" .. player.location .. "|r"
+        local padding = metrics.columnGap + math.floor((widest[column] - player.width) / space + 0.5)
+        return player.name .. string.rep(" ", padding) .. locationColor .. player.location .. "|r"
     end
 end
 
 local function addNameLines(tip, row, columnText)
     local players = row.players
     local leftCount = row.split or #players
-    local r, g, b = 0.78, 0.81, 0.86
+    local r, g, b = unpack(W.colors.playerName)
     for i = 1, math.max(leftCount, #players - leftCount) do
         local left = i <= leftCount and players[i]
         local right = players[i + leftCount]
         local name = " "
-        if left then name = "     " .. (columnText and columnText(left, 1) or left.name) end
+        if left then name = indent .. (columnText and columnText(left, 1) or left.name) end
         if right then
             tip:AddDoubleLine(name, columnText(right, 2), r, g, b, r, g, b)
         elseif left.location and not columnText then
@@ -98,7 +102,7 @@ local function addNameLines(tip, row, columnText)
 end
 
 function ns.CreateCompositionTooltip(parent, window)
-    local measure = W.Text(parent, "GameTooltipText")
+    local measure = W.Text(parent, W.fonts.tooltip)
     measure:Hide()
     return function(owner)
         local class, role = owner.class, owner.filterRole
@@ -106,9 +110,9 @@ function ns.CreateCompositionTooltip(parent, window)
         local totals = class and window.analysis.classes or window.analysis.roles
         local total = totals[class or role] or 0
         local filterable = role ~= ns.roleKey.none
-        local title = role == ns.roleKey.none and ("%d with %s"):format(total, label) or ("%s · %d"):format(label, total)
+        local title = role == ns.roleKey.none and ("%d with %s"):format(total, label) or label .. ns.separator .. total
         local options = window.database.options
-        local showNames = total > 0 and (options.expandTooltips or IsShiftKeyDown())
+        local showNames = total > 0 and (options[ns.optionKey.expandTooltips] or IsShiftKeyDown())
         local rows = (showNames or filterable) and ns.CompositionRows(window.analysis, class, role) or {}
         if showNames then setPlayerLocations(rows, window) end
 

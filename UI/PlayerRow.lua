@@ -1,5 +1,5 @@
 local _, ns = ...
-local W, style = ns.Widgets, ns.style
+local W, style = ns.Widgets, ns.style.player
 
 local function applyCircleMask(row, texture)
     local mask = row:CreateMaskTexture(nil, "OVERLAY")
@@ -12,30 +12,30 @@ function W.PlayerRow(parent, width, height, window)
     local row = W.ListButton(parent, width, height)
     row.options = window.database.options
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row.back = W.Fill(row, "BACKGROUND", 0.13, 0.15, 0.18, 0.58)
+    row.back = W.Fill(row, "BACKGROUND", W.colors.playerRow)
     row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetPoint("CENTER", row, "LEFT", style.playerTextInset / 2, 0)
+    row.icon:SetPoint("CENTER", row, "LEFT", style.textLeft / 2, 0)
     row.presenceBorder = row:CreateTexture(nil, "OVERLAY")
-    row.presenceBorder:SetSize(7, 7)
-    row.presenceBorder:SetPoint("CENTER", row.icon, "CENTER", 7, -7)
-    row.presenceBorder:SetColorTexture(0.07, 0.08, 0.10, 1)
+    row.presenceBorder:SetSize(style.presenceBorder, style.presenceBorder)
+    row.presenceBorder:SetPoint("CENTER", row.icon, "CENTER", style.presenceOffset, -style.presenceOffset)
+    row.presenceBorder:SetColorTexture(unpack(W.colors.presenceBorder))
     applyCircleMask(row, row.presenceBorder)
     row.presenceBorder:Hide()
 
     row.presence = row:CreateTexture(nil, "OVERLAY", nil, 1)
-    row.presence:SetSize(5, 5)
+    row.presence:SetSize(style.presenceSize, style.presenceSize)
     row.presence:SetPoint("CENTER", row.presenceBorder, "CENTER")
-    row.presence:SetColorTexture(1, 1, 1, 1)
+    row.presence:SetColorTexture(W.WithAlpha(W.colors.white, 1))
     applyCircleMask(row, row.presence)
     row.presence:Hide()
-    row.name = W.Text(row, W.fonts.text, W.colors.cream)
-    row.name:SetPoint("TOPLEFT", style.playerTextInset, -2)
-    row.name:SetPoint("TOPRIGHT", -7, -2)
+    row.name = W.Text(row, W.fonts.text, W.colors.text)
+    row.name:SetPoint("TOPLEFT", style.textLeft, -style.textInset)
+    row.name:SetPoint("TOPRIGHT", -style.rightInset, -style.textInset)
     row.detail = W.Text(row, nil, W.colors.muted)
-    row.detail:SetPoint("BOTTOMLEFT", style.playerTextInset, 2)
-    row.detail:SetPoint("BOTTOMRIGHT", -7, 2)
+    row.detail:SetPoint("BOTTOMLEFT", style.textLeft, style.textInset)
+    row.detail:SetPoint("BOTTOMRIGHT", -style.rightInset, style.textInset)
     row.empty = W.Text(row, nil, W.colors.faint)
-    row.empty:SetPoint("LEFT", 8, 0)
+    row.empty:SetPoint("LEFT", ns.style.spacing.md, 0)
 
     W.RosterDrag(row, window, function(self)
         if self.playerId then window:BeginDrag(self.playerId, self) end
@@ -72,13 +72,13 @@ function W.UpdatePlayerRow(row, id, person, choice, empty, online)
     row.presenceBorder:SetShown(showPresence)
     row.presence:SetShown(showPresence)
     if showPresence then
-        local color = online and W.colors.green or W.colors.faint
-        row.presence:SetVertexColor(color[1], color[2], color[3], 1)
+        local color = online and W.colors.online or W.colors.offline
+        row.presence:SetVertexColor(W.WithAlpha(color, 1))
     end
     if person then
         W.PlayerIcon(row.icon, person, choice, row.options)
         local color = W.ClassColor(person.class)
-        if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.cream) end
+        if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.text) end
         row.name:SetText(person.name)
     end
 end

@@ -2,13 +2,15 @@ local _, ns = ...
 local labels = ns.labels
 local EditorMode = ns.coverageEditorMode
 local W, Coverage = ns.Widgets, ns.Coverage
+local metrics, control = ns.style.coverageDialog, ns.style.control
+local dialog, gap = ns.style.dialog, ns.style.spacing
 
 local function byName(a, b) return a:lower() < b:lower() end
 
 function W.CoverageDropdown(parent, window, layout)
     local function selection()
         local mode = window.database.coverage.mode
-        return Coverage.presets[mode] or mode
+        return labels.coveragePresets[mode] or mode
     end
     local button = W.PaneDropdown(parent, window, labels.coverage, layout, selection, function(tip)
         W.AddWrappedLine(tip, "Each plan remembers your choice. Only you see it.")
@@ -27,9 +29,9 @@ function W.CoverageDropdown(parent, window, layout)
         local names = {}
         for name in pairs(settings.views) do names[#names + 1] = name end
         table.sort(names, byName)
-        if #names > 6 then root:SetScrollMode(ns.style.menuScrollHeight) end
+        if #names > control.viewScrollThreshold then root:SetScrollMode(control.menuScrollHeight) end
         for _, mode in ipairs(Coverage.presetOrder) do
-            root:CreateRadio(Coverage.presets[mode], selected, selectMode, mode)
+            root:CreateRadio(labels.coveragePresets[mode], selected, selectMode, mode)
         end
         if #names > 0 then
             root:CreateTitle(labels.customViews)
@@ -50,7 +52,7 @@ end
 local function matchesSearch(effect, contains)
     if contains(effect.name) or contains(effect.short) then return true end
     if not effect.sources then return contains(ns.ClassName(effect.class)) end
-    if contains("Shared Utility") then return true end
+    if contains(labels.sharedUtility) then return true end
     for _, source in ipairs(effect.sources) do
         if matchesSearch(source, contains) then return true end
     end
@@ -68,7 +70,7 @@ local function updateProviderClasses(row, effect)
                 if not icon then
                     icon = row:CreateTexture(nil, "ARTWORK")
                     icon:SetSize(ns.style.classIconSize, ns.style.classIconSize)
-                    icon:SetPoint("LEFT", row.class, "LEFT", (count - 1) * (ns.style.classIconSize + 3), 0)
+                    icon:SetPoint("LEFT", row.class, "LEFT", (count - 1) * (ns.style.classIconSize + metrics.iconGap), 0)
                     icons[count] = icon
                 end
                 W.ClassIcon(icon, class)
@@ -90,12 +92,12 @@ end
 local function updateRankButton(button, effect, ranks)
     local pinned = Coverage.PinnedRank(effect, ranks)
     button:SetText(labels.rank .. " " .. (pinned or effect.tooltipRank))
-    W.Color(button.Text, pinned and W.colors.gold or W.colors.cream)
+    W.Color(button.Text, pinned and W.colors.accent or W.colors.text)
 end
 
 local function createRankDropdown(row, panel)
-    local button = W.CompactDropdown(row, 76, "")
-    button:SetPoint("RIGHT", -W.scrollbarGutter - 6, 0)
+    local button = W.CompactDropdown(row, metrics.rankWidth, "")
+    button:SetPoint("RIGHT", -W.scrollbarGutter - gap.sm, 0)
     button:Hide()
     button:SetupMenu(function(_, root)
         -- Scrolling and filtering reuse the same button for different abilities.
@@ -126,35 +128,37 @@ local editorTitles = {
 }
 
 function ns.CreateCoverageOptions(overlay, window)
-    local width, height = 484, 446
+    local width, height = metrics.width, metrics.height
     local panel = ns.Dialogs.Create(overlay, width, height, labels.save)
     local label = W.Text(panel, nil, W.colors.muted)
-    label:SetPoint("TOPLEFT", 16, -40)
-    local input = ns.Dialogs.Input(panel, overlay, width - 104, 32)
-    input:SetPoint("TOPRIGHT", -16, -34)
+    label:SetPoint("TOPLEFT", gap.xl, -metrics.labelTop)
+    local input = ns.Dialogs.Input(panel, overlay, width - metrics.inputInset, ns.limits.viewName)
+    input:SetPoint("TOPRIGHT", -gap.xl, -metrics.inputTop)
     local hint = W.Text(panel, nil, W.colors.muted)
-    hint:SetPoint("TOPLEFT", 16, -64)
+    hint:SetPoint("TOPLEFT", gap.xl, -metrics.hintTop)
     local function showHint(problem)
         local editing = panel.previous and "Edits apply to all plans using this view. Tooltip ranks are account-wide."
         hint:SetText(problem or editing or "Gold ranks are pinned. Tooltip ranks apply to all views and plans.")
-        W.Color(hint, problem and W.colors.red or W.colors.muted)
+        W.Color(hint, problem and W.colors.error or W.colors.muted)
     end
     input:SetScript("OnTextChanged", function() showHint() end)
     local count = W.Text(panel, nil, W.colors.muted)
-    count:SetPoint("TOPRIGHT", -16, -90)
+    count:SetPoint("TOPRIGHT", -gap.xl, -metrics.countTop)
     local refreshTabs = W.TabBar(panel, ns.effectOrder, {
-        left = 14, top = 85, width = 90, height = 22, lineWidth = width - 28,
+        labels = labels.effectTabs,
+        left = metrics.tabInset, top = metrics.tabTop, width = metrics.tabWidth, height = metrics.tabHeight,
+        lineWidth = width - 2 * metrics.tabInset,
     }, function(category) panel:SetCategory(category) end)
 
-    local search = W.SearchBox(panel, 72, function()
+    local search = W.SearchBox(panel, ns.limits.dialogSearch, function()
         if panel.ranks then panel:Refresh(true) end
     end, overlay)
-    search:SetWidth(width - 30)
-    search:SetPoint("TOPLEFT", 15, -114)
+    search:SetWidth(width - 2 * metrics.searchInset)
+    search:SetPoint("TOPLEFT", metrics.searchInset, -metrics.searchTop)
 
     local surface = W.Inset(panel)
-    surface:SetSize(width - 24, height - 189)
-    surface:SetPoint("TOPLEFT", 12, -144)
+    surface:SetSize(width - 2 * dialog.footerInset, height - metrics.listTop - metrics.listBottom)
+    surface:SetPoint("TOPLEFT", dialog.footerInset, -metrics.listTop)
     local empty = W.Text(surface, nil, W.colors.muted, "No matching effects.")
     empty:SetPoint("CENTER")
 
@@ -172,20 +176,19 @@ function ns.CreateCoverageOptions(overlay, window)
         W.ShowTooltip(tip, panel)
     end
 
-    local list = W.ScrollList(surface, W.listInset, 24, function(parent, rowWidth, rowHeight)
+    local list = W.ScrollList(surface, W.listInset, ns.style.list.minRowHeight, function(parent, rowWidth, rowHeight)
         local row = W.ListButton(parent, rowWidth, rowHeight)
-        row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-        row.check:SetSize(22, 22)
-        row.check:SetPoint("LEFT", 3, 0)
+        row.check = W.Checkbox(row)
+        row.check:SetPoint("LEFT", metrics.checkInset, 0)
         row.check:EnableMouse(false)
         row.rankButton = createRankDropdown(row, panel)
         row.classIcons = {}
         row.class = W.Text(row, nil, W.colors.muted)
-        row.class:SetWidth(80)
-        row.class:SetPoint("RIGHT", row.rankButton, "LEFT", -10, 0)
-        row.name = W.Text(row, W.fonts.text, W.colors.cream)
-        row.name:SetPoint("LEFT", row.check, "RIGHT", 4, 0)
-        row.name:SetPoint("RIGHT", row.class, "LEFT", -10, 0)
+        row.class:SetWidth(metrics.classWidth)
+        row.class:SetPoint("RIGHT", row.rankButton, "LEFT", -metrics.classGap, 0)
+        row.name = W.Text(row, W.fonts.text, W.colors.text)
+        row.name:SetPoint("LEFT", row.check, "RIGHT", gap.xs, 0)
+        row.name:SetPoint("RIGHT", row.class, "LEFT", -metrics.classGap, 0)
         row:SetScript("OnClick", function(self)
             if not panel.selection then return end
             local id = self.effect.id
@@ -231,19 +234,23 @@ function ns.CreateCoverageOptions(overlay, window)
         Coverage.ApplyTabAction(panel.category, action, panel.selection, panel.ranks)
         panel:Refresh(false)
     end
-    local reset = W.CompactDropdown(panel, 86, labels.reset)
-    reset:SetHeight(24)
-    reset:SetPoint("BOTTOMLEFT", 12, 11)
+    local reset = W.CompactDropdown(panel, metrics.resetWidth, labels.reset)
+    reset:SetHeight(control.buttonHeight)
+    reset:SetPoint("BOTTOMLEFT", dialog.footerInset, dialog.footerBottom)
     reset:SetupMenu(function(_, root)
         root:CreateTitle(labels.thisTabOnly)
         root:CreateButton(labels.resetSelections, function() editTab(Coverage.tabAction.selections) end)
         root:CreateButton(labels.resetRanks, function() editTab(Coverage.tabAction.ranks) end)
         root:CreateButton(labels.resetTab, function() editTab(Coverage.tabAction.everything) end)
     end)
-    local clear = W.Button(panel, 86, 24, labels.clearTab, function() editTab(Coverage.tabAction.clear) end)
-    clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
-    local resetRanks = W.Button(panel, 120, 24, labels.resetTabRanks, function() editTab(Coverage.tabAction.ranks) end)
-    resetRanks:SetPoint("BOTTOMLEFT", 12, 11)
+    local clear = W.Button(panel, metrics.resetWidth, control.buttonHeight, labels.clearTab, function()
+        editTab(Coverage.tabAction.clear)
+    end)
+    clear:SetPoint("LEFT", reset, "RIGHT", gap.sm, 0)
+    local resetRanks = W.Button(panel, metrics.resetRanksWidth, control.buttonHeight, labels.resetTabRanks, function()
+        editTab(Coverage.tabAction.ranks)
+    end)
+    resetRanks:SetPoint("BOTTOMLEFT", dialog.footerInset, dialog.footerBottom)
 
     function panel:Open(action)
         local settings = window.database.coverage
@@ -276,17 +283,17 @@ function ns.CreateCoverageOptions(overlay, window)
         overlay:Hide()
     end
 
-    local confirm = ns.Dialogs.Create(overlay, 370, 148, labels.delete)
+    local confirm = ns.Dialogs.Create(overlay, dialog.confirmWidth, dialog.confirmHeight, labels.delete)
     confirm.title:SetText(labels.confirmDeleteView)
-    local message = W.Text(confirm, W.fonts.text, W.colors.cream)
-    message:SetPoint("TOPLEFT", 18, -42)
-    message:SetPoint("TOPRIGHT", -18, -42)
+    local message = W.Text(confirm, W.fonts.text, W.colors.text)
+    message:SetPoint("TOPLEFT", dialog.inset, -metrics.confirmTop)
+    message:SetPoint("TOPRIGHT", -dialog.inset, -metrics.confirmTop)
     message:SetWordWrap(true)
 
     function panel:ConfirmDelete()
         confirm.view = window.database.coverage.mode
         message:SetText(('Permanently delete "%s"? All plans using it will switch to %s.')
-            :format(confirm.view, Coverage.presets[ns.coveragePreset.recommended]))
+            :format(confirm.view, labels.coveragePresets[ns.coveragePreset.recommended]))
         overlay:ShowPanel(confirm)
     end
 

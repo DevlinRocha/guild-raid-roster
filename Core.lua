@@ -1,6 +1,7 @@
 local addonName, ns = ...
 local OptionKey = ns.optionKey
 local database, window
+local rosterRequestInterval = 2 -- seconds
 local requestTime
 local lastKey, lastFallback
 local waitingForRoster, currentScope
@@ -30,7 +31,7 @@ local function refreshGuild(event, canRequestRoster)
     if window then window:SetRoster(key, name, scope, members, byId, onlineCount) end
 
     local now = GetTime()
-    if request and (rosterUpdate or changedGuild or not requestTime or now - requestTime >= 2) then
+    if request and (rosterUpdate or changedGuild or not requestTime or now - requestTime >= rosterRequestInterval) then
         requestTime = now
         ns.Guild.Request()
     end
@@ -89,7 +90,7 @@ events:SetScript("OnEvent", function(self, event, arg)
         SlashCmdList.GUILDRAIDROSTER = handleSlashCommand
         ns.InitializeOptions(database, function(key)
             if key == OptionKey.rememberFilters then
-                if not database.options.rememberFilters then
+                if not database.options[OptionKey.rememberFilters] then
                     for _, scope in pairs(database.scopes) do scope.rosterFilters = nil end
                 elseif window then
                     window.guildList.filters:Remember(window.scope)

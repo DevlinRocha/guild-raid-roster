@@ -2,10 +2,11 @@ local _, ns = ...
 local W = ns.Widgets
 
 function ns.CreateGuildList(panel, window)
-    local inset = 8
+local metrics, gap = ns.style.roster, ns.style.spacing
+local inset = metrics.inset
     local rows = {}
     local hovered, coverageOwner, coverageEffect
-    W.DropTint(panel, 0.12)
+    W.DropTint(panel, ns.style.opacity.rosterDrop)
 
     local function updateCoverageTint(row)
         local id = row.playerId
@@ -29,9 +30,9 @@ function ns.CreateGuildList(panel, window)
             window.board:ClearPlayerHighlights(row)
             return
         end
-        local benchColors = position.list == ns.planLocation.bench and { [id] = W.colors.cream } or nil
+        local benchColors = position.list == ns.planLocation.bench and { [id] = W.colors.text } or nil
         window.board:HighlightPlayers(row, function(playerId)
-            if playerId == id then return W.colors.cream end
+            if playerId == id then return W.colors.text end
         end, benchColors)
     end
 
@@ -47,8 +48,8 @@ function ns.CreateGuildList(panel, window)
         clearHover(hovered)
     end
 
-    local filterWidth, filterArtOutset, controlGap, toolbarY = 82, 4, 3, -18
-    local filters = ns.CreateGuildFilters(panel, filterWidth, function() return window.members end, function()
+    local filterArtOutset, toolbarY = metrics.filterArtOutset, metrics.toolbarY
+    local filters = ns.CreateGuildFilters(panel, metrics.filterWidth, function() return window.members end, function()
         panel:Refresh(true)
         window.board:RefreshFilterMatches()
         window.summary:RefreshFilterSelection()
@@ -56,29 +57,29 @@ function ns.CreateGuildList(panel, window)
     panel.filters = filters
     filters:SetPoint("RIGHT", panel, "TOPRIGHT", -(inset + filterArtOutset), toolbarY)
 
-    local search = W.SearchBox(panel, 70, function() panel:Refresh(true) end)
+    local search = W.SearchBox(panel, ns.limits.rosterSearch, function() panel:Refresh(true) end)
     search:SetPoint("LEFT", panel, "TOPLEFT", inset, toolbarY)
-    search:SetPoint("RIGHT", filters, "LEFT", -(filterArtOutset + controlGap), 0)
+    search:SetPoint("RIGHT", filters, "LEFT", -(filterArtOutset + metrics.controlGap), 0)
 
-    local listTop, minRowHeight, footerHeight = 36, 24, 20
-    local textInset = W.scrollbarGutter + 4
-    local levelWidth, assignmentWidth, textGap = 32, 64, 6
+    local listTop, minRowHeight, footerHeight = metrics.listTop, ns.style.list.minRowHeight, metrics.footerHeight
+    local textInset = W.scrollbarGutter + gap.xs
+    local levelWidth, assignmentWidth, textGap = metrics.levelWidth, metrics.assignmentWidth, metrics.textGap
     local list = W.ScrollList(panel, listTop, minRowHeight, function(parent, rowWidth, rowHeight)
         local row = W.PlayerRow(parent, rowWidth, rowHeight, window)
         row.coverageTint = W.LinkTint(row)
         rows[#rows + 1] = row
         row.name:SetFontObject(W.fonts.small)
-        row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -2)
+        row.name:SetPoint("TOPRIGHT", -(textInset + levelWidth + textGap), -ns.style.player.textInset)
 
-        row.level = W.Text(row, nil, W.colors.cream)
+        row.level = W.Text(row, nil, W.colors.text)
         row.level:SetWidth(levelWidth)
         row.level:SetJustifyH("RIGHT")
-        row.level:SetPoint("TOPRIGHT", -textInset, -2)
+        row.level:SetPoint("TOPRIGHT", -textInset, -ns.style.player.textInset)
 
         row.assignment = W.Text(row, nil, W.colors.muted)
         row.assignment:SetWidth(assignmentWidth)
         row.assignment:SetJustifyH("RIGHT")
-        row.assignment:SetPoint("BOTTOMRIGHT", -textInset, 2)
+        row.assignment:SetPoint("BOTTOMRIGHT", -textInset, ns.style.player.textInset)
 
         row:HookScript("OnEnter", function(owner)
             if window.drag then return end
@@ -92,10 +93,10 @@ function ns.CreateGuildList(panel, window)
         local position = window.positions[member.id]
         local choice = position and ns.Plans.SpecChoice(person, position.entry) or ns.specChoice.main
         W.UpdatePlayerRow(row, member.id, person, choice, nil, member.online)
-        row.level:SetText(member.level and ("Lv " .. member.level) or "")
+        row.level:SetText(member.level and (ns.labels.shortLevel .. " " .. member.level) or "")
         row.assignment:SetText(position and position.label or "")
         local detailInset = textInset + (position and (assignmentWidth + textGap) or 0)
-        row.detail:SetPoint("BOTTOMRIGHT", -detailInset, 2)
+        row.detail:SetPoint("BOTTOMRIGHT", -detailInset, ns.style.player.textInset)
 
         row.icon:SetDesaturated(not member.online)
         updateCoverageTint(row)
@@ -103,11 +104,11 @@ function ns.CreateGuildList(panel, window)
     end)
 
     local empty = W.Text(panel, nil, W.colors.muted)
-    empty:SetPoint("TOPLEFT", inset + 3, -listTop - 10)
-    empty:SetPoint("TOPRIGHT", -inset - 3, -listTop - 10)
+    empty:SetPoint("TOPLEFT", inset + metrics.emptyInset, -listTop - metrics.emptyTop)
+    empty:SetPoint("TOPRIGHT", -inset - metrics.emptyInset, -listTop - metrics.emptyTop)
     empty:SetWordWrap(true)
     local count = W.Text(panel, nil, W.colors.muted)
-    count:SetPoint("BOTTOMLEFT", inset + 2, 6)
+    count:SetPoint("BOTTOMLEFT", inset + gap.xxs, gap.sm)
 
     function panel:Refresh(reset)
         if reset then self:ClearHover() end
@@ -131,7 +132,7 @@ function ns.CreateGuildList(panel, window)
         else
             empty:SetText("Waiting for guild roster data.")
         end
-        count:SetText(#members > 0 and ("%d shown  ·  %d online"):format(#matches, window.onlineCount) or "")
+        count:SetText(#members > 0 and (#matches .. " shown" .. ns.wideSeparator .. window.onlineCount .. " online") or "")
     end
 
     return panel

@@ -1,14 +1,24 @@
 local _, ns = ...
 local Kind, Permission = ns.planKind, ns.guildPermission
+local Status, Category, Preset = ns.coverageStatus, ns.effectCategory, ns.coveragePreset
 local planTabs = {
     [Kind.personal] = "My Plans", [Kind.drafts] = "Drafts", [Kind.published] = "Published",
     [Kind.history] = "History", [Kind.deleted] = "Recently Deleted",
 }
 
+-- Match each UTF-8 code point's leading byte when truncating names and captions.
+ns.utf8Start = "()[^\128-\191]"
+ns.separator, ns.wideSeparator = " · ", "  ·  "
+
 -- Fixed captions live here. Settings, roles and specs keep their own data definitions.
 -- Use keys for decisions, even when a caption is also the current name of a key.
 ns.labels = {
     title = "Guild Raid Roster",
+    guest = "Guest", defaultGuest = "Guest" .. ns.separator .. "Default Level",
+    planned = "Planned", sharedUtility = "Shared Utility", shortLevel = "Lv",
+    raidWide = "Raid-Wide", partyOnly = "Party Only",
+    shortcutCombat = "Shortcuts cannot be changed in combat.",
+    copyHint = "Press Ctrl+C to copy.",
     save = "Save", delete = "Delete", cancel = "Cancel", done = "Done", back = "Back",
     create = "Create", restore = "Restore", reset = "Reset", defaults = "Defaults",
     settings = "Settings", backToRoster = "Back to Roster", keyboardShortcut = "Keyboard Shortcut",
@@ -51,6 +61,7 @@ ns.labels = {
 
     -- Board and player menus
     group = "Group", team = "Team", bench = "Bench", sharedBench = "Shared Bench",
+    assignmentName = "%s Name", renameAssignment = "Rename %s",
     openSlot = "Open Slot", noReserves = "No Reserves", renameGroup = "Rename Group", renameTeam = "Rename Team",
     copyRoster = "Copy Roster", copyTeamAsText = "Copy Team as Text",
     teamOptions = "Right-click for team options.",
@@ -69,6 +80,19 @@ ns.labels = {
     atLeast = "At Least", atMost = "At Most", clearFilters = "Clear Filters",
 
     -- Composition and coverage
+    ok = "OK",
+    coverageStatus = {
+        [Status.available] = "Available", [Status.assumed] = "Assumed", [Status.check] = "Check",
+        [Status.setSpec] = "Set Spec", [Status.missing] = "Missing", [Status.partial] = "Partial",
+        [Status.onBench] = "On Bench",
+    },
+    coveragePresets = { [Preset.recommended] = "Recommended", [Preset.all] = "All" },
+    effectTabs = { [Category.buffs] = "Buffs", [Category.debuffs] = "Debuffs", [Category.utility] = "Utility" },
+    effectNouns = {
+        [Category.buffs] = { singular = "Buff", plural = "Buffs" },
+        [Category.debuffs] = { singular = "Debuff", plural = "Debuffs" },
+        [Category.utility] = { singular = "Utility Effect", plural = "Utility Effects" },
+    },
     composition = "Composition", allTeams = "All Teams", entireTeam = "Entire Team",
     coverage = "Coverage", customViews = "Custom Views", newView = "New View",
     editView = "Edit View", deleteView = "Delete View", editRanks = "Edit Ranks",
@@ -80,6 +104,10 @@ ns.labels = {
     providersByTeam = "Providers by Team", activeGroupProviders = "Active Group Providers",
     benchCandidates = "Bench Candidates",
 }
+
+function ns.ProgressLabel(current, total)
+    return ("%d / %d"):format(current, total)
+end
 
 -- Callers supply the exact casing for controls, headings or inline counts.
 -- Omit the plural for words like "melee".

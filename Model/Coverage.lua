@@ -49,7 +49,7 @@ end
 -- Include all tracked talents, even when a view hides the individual spell.
 function Coverage.Talents(player, choice)
     local class = talents[player.class]
-    return class and class[player[choice .. "Spec"]] or noTalents
+    return class and class[player[ns.profileFields[choice].spec]] or noTalents
 end
 
 -- Developer opt-in only. Check the complete catalog, including ranks above a preview cap.
@@ -91,7 +91,7 @@ end
 
 local Preset = ns.coveragePreset
 Coverage.presetOrder = { Preset.recommended, Preset.all }
-Coverage.presets = { [Preset.recommended] = "Recommended", [Preset.all] = "All" }
+local presets = ns.labels.coveragePresets
 
 -- A plan stores an override only for All or a custom view that still exists.
 local function planOverride(settings, mode)
@@ -125,7 +125,7 @@ end
 function Coverage.Initialize(settings, scopes)
     settings = settings or {}
     settings.views = settings.views or {}
-    if not Coverage.presets[settings.mode] and not settings.views[settings.mode] then
+    if not presets[settings.mode] and not settings.views[settings.mode] then
         settings.mode = Preset.recommended
     end
     settings.planModes = scopes and collectPlanModes(settings, scopes) or settings.planModes or {}
@@ -159,8 +159,8 @@ function Coverage.SaveView(settings, previous, name, selection)
     name = ns.Plans.CleanName(name)
     if name == "" then return "Enter a name for the view." end
     local key = name:lower()
-    if Coverage.presets[key] then
-        return ("Choose a name other than %s or %s."):format(Coverage.presets[Preset.recommended], Coverage.presets[Preset.all])
+    if presets[key] then
+        return ("Choose a name other than %s or %s."):format(presets[Preset.recommended], presets[Preset.all])
     end
     for existing in pairs(settings.views) do
         if existing ~= previous and existing:lower() == key then
@@ -255,7 +255,7 @@ local function estimateSpell(effect, player, choice, provider)
         local spec = ns.Spec(player, choice)
         if not spec then return Status.setSpec end
         if spec[1] ~= effect.spec then return end
-        local choices = player[choice .. "Talents"]
+        local choices = player[ns.profileFields[choice].talents]
         if choices then taken = choices[effect.id] end
         if taken == false then return end
     end

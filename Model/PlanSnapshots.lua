@@ -67,6 +67,8 @@ local planNameBytes = Plans.maxNameLength * maxBytesPerCharacter
 local assignmentNameBytes = Plans.maxAssignmentNameLength * maxBytesPerCharacter
 local playerFieldBytes = Plans.maxPlayerNameLength * maxBytesPerCharacter
 local maxSnapshotLevel = 200
+local main, off = ns.profileFields[ns.specChoice.main], ns.profileFields[ns.specChoice.off]
+local playerTextFields = { "fullName", "guid", "class", main.spec, main.role, off.spec, off.role }
 
 function Plans.ValidateSnapshot(source)
     if type(source) ~= "table" or not Plans.ValidText(source.name, planNameBytes)
@@ -84,7 +86,7 @@ function Plans.ValidateSnapshot(source)
         if type(player) ~= "table" or not Plans.ValidText(player.name, playerFieldBytes) then return end
         seen[id] = true
         local person = { id = id, name = player.name, guest = player.guest == true or nil }
-        for _, key in ipairs({ "fullName", "guid", "class", "mainSpec", "mainRole", "offSpec", "offRole" }) do
+        for _, key in ipairs(playerTextFields) do
             if Plans.ValidText(player[key], playerFieldBytes) then person[key] = player[key] end
         end
         if Plans.ValidIndex(player.level, maxSnapshotLevel) then person.level = player.level end

@@ -29,6 +29,7 @@ time = function(fields) return fields and os.time(fields) or now end
 date = os.date
 local ns = dofile("tests/support/load_addon.lua")
 local labels, planTabs = ns.labels, ns.labels.planTabs
+local assumedLabel = labels.coverageStatus[ns.coverageStatus.assumed]
 local Kind, Role = ns.planKind, ns.roleKey
 local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 ns.AnalyzePlan = noop
@@ -49,7 +50,7 @@ function W.ToggleButton(parent, _, _, label, click)
 end
 function W.RadioButton(row, _, _, label, click)
     local button = widget()
-    if label == ns.coverageStatus.assumed then
+    if label == assumedLabel then
         talentRows[#talentRows + 1] = row
         row.options = {}
         function row:Show() self.shown = true end
@@ -381,10 +382,10 @@ do
     end
     local main, off = chooseBuildOption("Feral Combat", 1), chooseBuildOption("Feral Combat", 2)
     local pack, other = talent(main, 17007), talent(off, 17007)
-    assert(pack[ns.coverageStatus.assumed].checked and other[ns.coverageStatus.assumed].checked and talent(main, 1238122))
+    assert(pack[assumedLabel].checked and other[assumedLabel].checked and talent(main, 1238122))
     pack[labels.taken]:click()
     other[labels.notTaken]:click()
-    assert(pack[labels.taken].checked and not pack[ns.coverageStatus.assumed].checked and other[labels.notTaken].checked)
+    assert(pack[labels.taken].checked and not pack[assumedLabel].checked and other[labels.notTaken].checked)
     chooseBuildOption("Restoration", 2)
     assert(not talent(off, 17007) and talent(main, 17007)[labels.taken].checked)
     chooseBuildOption("Feral Combat", 2)
@@ -403,7 +404,7 @@ do
     assert(not clean.offTalents and not clean.mainTalents[17007] and not clean.mainTalents[24907])
     assert(clean.mainTalents[1238122] == false)
     editor:Open(druid)
-    pack[ns.coverageStatus.assumed]:click()
+    pack[assumedLabel]:click()
     editor.buttons[labels.cancel].click()
     editor:Open(druid)
     assert(pack[labels.taken].checked and druid.mainTalents[17007])
@@ -411,7 +412,7 @@ do
     editor:Submit()
     assert(plan.updatedAt < now, "An unchanged edit must not reorder the plan")
     editor:Open(druid)
-    pack[ns.coverageStatus.assumed]:click()
+    pack[assumedLabel]:click()
     editor:Submit()
     assert(plan.updatedAt == now and not druid.mainTalents and saved.mainTalents[17007])
     assert(Plans.SetLocked(scope, plan, true))

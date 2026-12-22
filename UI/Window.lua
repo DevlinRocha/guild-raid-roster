@@ -7,10 +7,11 @@ local Window = {}
 Window.__index = Window
 ns.Window = Window
 
-local rosterWidth, boardWidth, summaryWidth = 236, 586, 216
-local padding, paneGap, toolbarGap, sidePaneTop, boardTop = 8, 2, 4, 25, 54
-local width = rosterWidth + boardWidth + summaryWidth + 2 * (padding + paneGap)
-local height = 533
+local metrics = ns.style.window
+local rosterWidth, boardWidth, summaryWidth = metrics.rosterWidth, metrics.boardWidth, metrics.summaryWidth
+local padding, paneGap, toolbarGap = metrics.padding, metrics.paneGap, metrics.toolbarGap
+local sidePaneTop, boardTop = metrics.sidePaneTop, metrics.boardTop
+local width, height = ns.style.WindowSize()
 
 function Window:GetPerson(id)
     if self.history and self.positions[id] then return self.planPeople[id] end
@@ -76,13 +77,15 @@ local function refreshToolbar(self, assignedCount)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or labels.planLibrary
     if self.sharedKind then
-        label = (self.sharedKind == Kind.drafts and labels.guildDraft or labels.planTabs[Kind.published]) .. " · " .. label
+        local kind = self.sharedKind == Kind.drafts and labels.guildDraft or labels.planTabs[Kind.published]
+        label = kind .. ns.separator .. label
     elseif self.guildDraft then
-        label = labels.guildRevision .. " · " .. label
+        label = labels.guildRevision .. ns.separator .. label
     elseif history and history.deletedAt then
-        label = ("%s · %s · %s"):format(labels.deleted, Plans.DeletedDate(history, true), label)
+        label = labels.deleted .. ns.separator .. Plans.DeletedDate(history, true) .. ns.separator .. label
     elseif history then
-        label = ("%s · %s · %s"):format(labels.planTabs[Kind.history], Plans.HistoryDate(history, true), label)
+        local saved = Plans.HistoryDate(history, true)
+        label = labels.planTabs[Kind.history] .. ns.separator .. saved .. ns.separator .. label
     end
     self.selector:SetText(label)
     self.selector:SetEnabled(self.scope ~= nil)
@@ -93,7 +96,7 @@ local function refreshToolbar(self, assignedCount)
     self.planAction:SetText(mode and mode.action or "")
     self.planAction:SetEnabled(mode ~= nil and mode.run ~= nil)
     self.planAction:SetShown(plan ~= nil)
-    self.planCount:SetText(plan and ("%d / %d players"):format(assignedCount, plan.size) or "")
+    self.planCount:SetText(plan and ns.ProgressLabel(assignedCount, plan.size) .. " players" or "")
 end
 
 function Window:Refresh(reset)
@@ -210,11 +213,11 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
         self.dialogs.overlay:Hide()
         self:CancelDrag()
         self.members, self.byId, self.onlineCount = {}, {}, 0
-        self.filtersRestored = self.database.options.rememberFilters
+        self.filtersRestored = self.database.options[ns.optionKey.rememberFilters]
         self.guildList.filters:SetScope(scope, self.filtersRestored)
     end
     if self.guildName ~= name then
-        self.frame.TitleContainer.TitleText:SetText(name and (labels.title .. "  ·  " .. name) or labels.title)
+        self.frame.TitleContainer.TitleText:SetText(name and (labels.title .. ns.wideSeparator .. name) or labels.title)
     end
     self.scopeKey, self.guildName, self.scope = key, name, scope
     if members then self.members, self.byId, self.onlineCount = members, byId, onlineCount end
@@ -222,7 +225,7 @@ function Window:SetRoster(key, name, scope, members, byId, onlineCount)
 end
 
 function Window:Fit()
-    local scale = math.min(1, (UIParent:GetWidth() - 22) / width, (UIParent:GetHeight() - 22) / self.frame:GetHeight())
+    local scale = ns.style.FitScale(UIParent:GetWidth(), UIParent:GetHeight(), width, self.frame:GetHeight())
     if scale <= 0 then return end
     local saved = self.database.window
     self.frame:SetScale(scale)
@@ -232,10 +235,10 @@ end
 
 local function createToolbar(frame, window)
     local dragBar = CreateFrame("Frame", nil, frame)
-    dragBar:SetPoint("LEFT", frame, "TOPLEFT", 6, -10)
-    dragBar:SetPoint("RIGHT", window.options.gear, "LEFT", -2, 0)
-    dragBar:SetHeight(23)
-    dragBar:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + 1)
+    dragBar:SetPoint("LEFT", frame, "TOPLEFT", ns.style.spacing.sm, -metrics.dragTop)
+    dragBar:SetPoint("RIGHT", window.options.gear, "LEFT", -ns.style.spacing.xxs, 0)
+    dragBar:SetHeight(metrics.dragHeight)
+    dragBar:SetFrameLevel(frame.TitleContainer:GetFrameLevel() + ns.style.layers.titleControls)
     dragBar:EnableMouse(true)
     dragBar:RegisterForDrag("LeftButton")
     dragBar:SetScript("OnDragStart", function() frame:StartMoving() end)
@@ -249,7 +252,8 @@ local function createToolbar(frame, window)
         end
     end)
 
-    local selectorWidth, optionWidth, actionWidth, controlHeight, gap = 260, 82, 96, 22, 8
+local selectorWidth, optionWidth, actionWidth = metrics.selectorWidth, metrics.optionWidth, metrics.actionWidth
+local controlHeight, gap = ns.style.control.compactHeight, metrics.controlGap
     local toolbar = CreateFrame("Frame", nil, window.planner)
     toolbar:SetSize(boardWidth, controlHeight)
     toolbar:SetPoint("BOTTOMLEFT", window.board, "TOPLEFT", 0, toolbarGap)
@@ -261,7 +265,7 @@ local function createToolbar(frame, window)
     local selectorText = window.selector:GetFontString()
     selectorText:ClearAllPoints()
     selectorText:SetPoint("CENTER", window.selector, "CENTER")
-    selectorText:SetWidth(selectorWidth - 20)
+    selectorText:SetWidth(selectorWidth - metrics.selectorPadding)
     selectorText:SetWordWrap(false)
     W.TooltipOn(window.selector, function(owner)
         local plan = window.plan
@@ -290,7 +294,7 @@ local function createToolbar(frame, window)
     window.manage = W.CompactDropdown(toolbar, optionWidth, labels.options)
     window.manage:SetupMenu(function(_, root)
         local kind = window.sharedKind or (window.guildDraft and Kind.working) or window:PlanLibraryView()
-        root:SetMinimumWidth(156)
+        root:SetMinimumWidth(metrics.menuWidth)
         window:PopulatePlanMenu(root, window.plan, kind, ns.planMenu.options)
     end)
     window.manage:SetHeight(controlHeight)
@@ -315,7 +319,7 @@ local function createToolbar(frame, window)
     actionText:SetPoint("CENTER", window.planAction, "CENTER")
 
     window.planCount = W.Text(toolbar, nil, W.colors.muted)
-    window.planCount:SetPoint("RIGHT", window.planAction, "LEFT", -10, 0)
+    window.planCount:SetPoint("RIGHT", window.planAction, "LEFT", -metrics.countGap, 0)
 
     for _, label in ipairs({ selectorText, window.manage.Text, window.planCount, actionText }) do
         label:SetHeight(controlHeight)
@@ -324,15 +328,15 @@ local function createToolbar(frame, window)
 end
 
 function ns.CreateWindow(database)
-    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, "DefaultPanelTemplate")
+    local frame = CreateFrame("Frame", "GuildRaidRosterFrame", UIParent, ns.style.templates.window)
     frame:SetSize(width, height)
     frame.TitleContainer.TitleText:SetText(labels.title)
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonDefaultAnchors")
+    local close = CreateFrame("Button", nil, frame, ns.style.templates.close)
     close:SetScript("OnClick", function() frame:Hide() end)
     frame:SetMovable(true)
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
-    frame:SetFrameStrata("HIGH")
+    frame:SetFrameStrata(ns.style.layers.window)
     frame:Hide()
     UISpecialFrames[#UISpecialFrames + 1] = frame:GetName()
 

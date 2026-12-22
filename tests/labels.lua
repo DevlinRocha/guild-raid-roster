@@ -8,6 +8,20 @@ assert(labels.selectClass == "Select Class" and labels.resetTab == "Reset Tab")
 assert(labels.mainSpec == "Main Spec" and labels.offSpec == "Off-Spec")
 assert(labels.confirmDeletePlan == "Delete plan?" and labels.confirmDeleteView == "Delete coverage view?")
 
+local Status, Category = ns.coverageStatus, ns.effectCategory
+local statusCaptions = {
+    [Status.available] = "Available", [Status.assumed] = "Assumed", [Status.check] = "Check",
+    [Status.setSpec] = "Set Spec", [Status.missing] = "Missing", [Status.partial] = "Partial",
+    [Status.onBench] = "On Bench",
+}
+for _, key in pairs(Status) do
+    assert(statusCaptions[key] and labels.coverageStatus[key] == statusCaptions[key] and key ~= statusCaptions[key])
+end
+local tabs = { [Category.buffs] = "Buffs", [Category.debuffs] = "Debuffs", [Category.utility] = "Utility" }
+for _, key in ipairs(ns.effectOrder) do
+    assert(tabs[key] and labels.effectTabs[key] == tabs[key] and key ~= tabs[key] and labels.effectNouns[key])
+end
+
 local Key = ns.optionKey
 local settingNames = {
     [Key.showSpecIcons] = "Show Spec Icons",
@@ -30,7 +44,5 @@ local function checkCaptions(values)
     end
 end
 checkCaptions(labels)
-checkCaptions(ns.Coverage.presets)
-checkCaptions(ns.coverageStatus)
 for _, role in pairs(ns.roles) do assertTitleCase(role.name) end
 print("Passed shared captions, action wording and title case")

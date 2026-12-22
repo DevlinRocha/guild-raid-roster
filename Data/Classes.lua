@@ -7,11 +7,11 @@ ns.assignedRoles = { Role.tank, Role.healer, Role.melee, Role.ranged }
 ns.roleOrder = { unpack(ns.assignedRoles) }
 ns.roleOrder[#ns.roleOrder + 1] = Role.none
 ns.roles = {
-    [Role.tank] = { name = "Tank", singular = "tank", plural = "tanks", color = { 0.54, 0.76, 0.95 } },
-    [Role.healer] = { name = "Healer", singular = "healer", plural = "healers", color = { 0.54, 0.84, 0.61 } },
-    [Role.melee] = { name = "Melee", singular = "melee", color = { 0.95, 0.70, 0.48 } },
-    [Role.ranged] = { name = "Ranged", singular = "ranged", color = { 0.81, 0.68, 0.95 } },
-    [Role.none] = { name = "No Role", singular = "with no role", color = { 0.64, 0.61, 0.55 } },
+    [Role.tank] = { name = "Tank", singular = "tank", plural = "tanks" },
+    [Role.healer] = { name = "Healer", singular = "healer", plural = "healers" },
+    [Role.melee] = { name = "Melee", singular = "melee" },
+    [Role.ranged] = { name = "Ranged", singular = "ranged" },
+    [Role.none] = { name = "No Role", singular = "with no role" },
 }
 
 -- Match the class row on the Forever character creation screen.
@@ -98,7 +98,7 @@ end
 
 function ns.Spec(player, choice)
     local class = ns.classes[player.class]
-    local key = player[choice .. "Spec"]
+    local key = player[ns.profileFields[choice].spec]
     if class and key then
         for _, spec in ipairs(class.specs) do
             if spec[1] == key then return spec end
@@ -107,7 +107,7 @@ function ns.Spec(player, choice)
 end
 
 function ns.Role(player, choice)
-    local override = player[choice .. "Role"]
+    local override = player[ns.profileFields[choice].role]
     if ns.roles[override] then return override end
     local spec = ns.Spec(player, choice)
     return spec and spec[3] or Role.none

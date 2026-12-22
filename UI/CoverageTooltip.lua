@@ -2,7 +2,7 @@ local _, ns = ...
 local labels = ns.labels
 local W, Coverage = ns.Widgets, ns.Coverage
 local Status, statusColors = ns.coverageStatus, W.coverageColors
-local style = ns.style.summary
+local style = ns.style.tooltip
 
 local function addSources(tip, effect)
     for _, class in ipairs(ns.classOrder) do
@@ -11,7 +11,8 @@ local function addSources(tip, effect)
             for _, source in ipairs(effect.sources) do
                 if source.class == class then names[#names + 1] = source.name end
             end
-            W.AddWrappedLine(tip, ns.ClassName(class) .. "  ·  " .. table.concat(names, ", "), W.colors.requirement)
+            local spells = ns.ClassName(class) .. ns.wideSeparator .. table.concat(names, ", ")
+            W.AddWrappedLine(tip, spells, W.colors.requirement)
         end
     end
     W.AddWrappedLine(tip, "Each player counts once. Check talents, pets and training where indicated.", W.colors.muted)
@@ -30,7 +31,7 @@ function W.AddSpellPreview(tip, effect, preferred, exact)
         if not exact then tip:AddLine(" ") end
     else
         description = description or (C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spellID))
-        if description and description ~= "" then W.AddWrappedLine(tip, description, W.colors.gold) end
+        if description and description ~= "" then W.AddWrappedLine(tip, description, W.colors.accent) end
     end
     if rank < preferred then
         W.AddWrappedLine(tip, ("Rank %d unavailable. Showing rank %d."):format(preferred, rank), W.colors.muted)
@@ -47,7 +48,7 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
     -- Native spell tooltips include rank, current wording and deferred data loading.
     if effect.unverified then
         if not hasCheckDetails then
-            W.AddWrappedLine(tip, "The client could not verify this spell. Check its availability.", W.colors.gold)
+            W.AddWrappedLine(tip, "The client could not verify this spell. Check its availability.", W.colors.accent)
         end
     elseif C_Spell then
         W.AddSpellPreview(tip, effect, Coverage.PinnedRank(effect, ranks) or effect.tooltipRank)
@@ -58,11 +59,12 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
             if spec[1] == effect.spec then requirement = spec[2] .. " " .. requirement .. " Talent" end
         end
     end
-    local scope = effect.raidWide and "  ·  Raid-Wide" or effect.party and "  ·  Party Only" or ""
+    local scope = effect.raidWide and labels.raidWide or effect.party and labels.partyOnly
     local level = #effect.rankIDs > 1 and ("Coverage from Level " .. effect.level) or (labels.level .. " " .. effect.level .. "+")
-    W.AddWrappedLine(tip, requirement .. "  ·  " .. level .. scope, W.colors.requirement)
+    if scope then level = level .. ns.wideSeparator .. scope end
+    W.AddWrappedLine(tip, requirement .. ns.wideSeparator .. level, W.colors.requirement)
     if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
-        tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
+        W.AddWrappedLine(tip, effect.note, W.colors.effectNote)
     end
     return tip
 end
@@ -98,7 +100,7 @@ local function checkDetails(report)
         end
         if names and (spell.pet or spell.trained) then
             local note = spell.note or (spell.pet and "Check the active pet." or "Check spell training.")
-            lines[#lines + 1] = report.effect.sources and spell.name .. " · " .. note or note
+            lines[#lines + 1] = report.effect.sources and spell.name .. ns.separator .. note or note
         end
     end
     return lines
@@ -106,7 +108,7 @@ end
 
 local function addStatusLine(tip, label, status, color)
     local text = W.colors.tooltipText
-    tip:AddDoubleLine(label, status, text[1], text[2], text[3], unpack(color))
+    tip:AddDoubleLine(label, labels.coverageStatus[status], text[1], text[2], text[3], unpack(color))
 end
 
 local function addProviderLines(tip, title, providers, plan)
@@ -117,7 +119,7 @@ local function addProviderLines(tip, title, providers, plan)
         local name = provider.name
         if provider.group then name = name .. " (" .. W.FullGroupLabel(plan, provider.group) .. ")" end
         if provider.spells and #provider.spells > 0 then
-            name = name .. "  ·  " .. table.concat(provider.spells, ", ")
+            name = name .. ns.wideSeparator .. table.concat(provider.spells, ", ")
         end
         addStatusLine(tip, name, provider.estimate, statusColors[provider.estimate])
     end
@@ -156,7 +158,8 @@ function W.ShowCoverageReport(row, window)
         addProviderLines(tip, labels.benchCandidates, report.benchProviders, row.plan)
     end
     if report.assumed > 0 then
-        tip:AddLine("Assumed talents count toward coverage. Confirm the talent with the player.", 1, 0.72, 0.4, true)
+        W.AddWrappedLine(tip, "Assumed talents count toward coverage. Confirm the talent with the player.",
+            W.colors.talentReminder)
     end
     W.AddWrappedLine(tip, "Click to filter the roster by eligible providers.", W.colors.muted)
     if effect.spec then
@@ -165,15 +168,9 @@ function W.ShowCoverageReport(row, window)
     W.ShowTooltip(tip, window.frame)
 end
 
-local effectNouns = {
-    [ns.effectCategory.buffs] = { singular = "Buff", plural = "Buffs" },
-    [ns.effectCategory.debuffs] = { singular = "Debuff", plural = "Debuffs" },
-    [ns.effectCategory.utility] = { singular = "Utility Effect", plural = "Utility Effects" },
-}
-
 function W.ShowCoverageCount(owner, window)
     if window.drag or not window.plan then return end
-    local noun = effectNouns[window.category]
+    local noun = labels.effectNouns[window.category]
     local total = ns.CountLabel(#window.analysis.effects, noun.singular, noun.plural)
     local label = owner.available .. " of " .. total .. " Available"
     W.ShowTooltip(W.Tooltip(owner, label), window.frame)

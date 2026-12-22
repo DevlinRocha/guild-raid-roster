@@ -1,10 +1,12 @@
 local _, ns = ...
 local W, Plans, GuildPlans = ns.Widgets, ns.Plans, ns.GuildPlans
 local Kind, Permission = ns.planKind, ns.guildPermission
+local metrics, dialog, control = ns.style.library, ns.style.dialog, ns.style.control
 local tabs = { Kind.personal, Kind.drafts, Kind.published, Kind.history, Kind.deleted }
+local timestampKey = ns.planTimestamp
 local dateFields = {
-    [Kind.personal] = "updatedAt", [Kind.drafts] = "savedAt", [Kind.published] = "savedAt",
-    [Kind.history] = "savedAt", [Kind.deleted] = "deletedAt",
+    [Kind.personal] = timestampKey.updated, [Kind.drafts] = timestampKey.saved, [Kind.published] = timestampKey.saved,
+    [Kind.history] = timestampKey.saved, [Kind.deleted] = timestampKey.deleted,
 }
 local labels, planTabs = ns.labels, ns.labels.planTabs
 local dateLabels = { [Kind.history] = labels.saved, [Kind.deleted] = labels.deleted }
@@ -14,63 +16,70 @@ local function planDetail(plan, view, includeDate)
     local detail = count > 1 and ("%d × %d"):format(count, size) or ns.PlayerCountLabel(size)
     if includeDate then
         local timestamp = Plans.LibraryDate(plan[dateFields[view]], true)
-        if timestamp then detail = timestamp .. "  ·  " .. detail end
+        if timestamp then detail = timestamp .. ns.wideSeparator .. detail end
     end
-    if view == Kind.deleted then detail = planTabs[plan.deletedFrom] .. "  ·  " .. detail end
+    if view == Kind.deleted then detail = planTabs[plan.deletedFrom] .. ns.wideSeparator .. detail end
     return detail
 end
 
 function ns.CreatePlanLibrary(overlay, window)
-    local width, height = 556, 329
+    local width, height = metrics.width, metrics.height
     local panel, done = ns.Dialogs.Create(overlay, width, height)
     panel.title:SetText(labels.planLibrary)
 
-    local tabTop, tabHeight = 33, 22
+    local tabTop, tabHeight = metrics.tabTop, metrics.tabHeight
     local refreshTabs = W.TabBar(panel, tabs, {
-        left = 13, top = tabTop, height = tabHeight, width = 80, widths = { [Kind.deleted] = 122 }, labels = planTabs,
+        left = metrics.tabInset, top = tabTop, height = tabHeight, width = metrics.tabWidth,
+        widths = { [Kind.deleted] = metrics.deletedWidth }, labels = planTabs,
     }, function(key) panel:SetView(key) end)
 
     local count = W.Text(panel, nil, W.colors.muted)
-    count:SetPoint("RIGHT", panel, "TOPRIGHT", -14, -(tabTop + tabHeight / 2))
+    count:SetPoint("RIGHT", panel, "TOPRIGHT", -metrics.countInset, -(tabTop + tabHeight / 2))
 
-    local create = W.Button(panel, 96, 22, labels.newPlan, function() window.dialogs.plan:Open() end)
-    create:SetPoint("RIGHT", done, "LEFT", -7, 0)
+    local create = W.Button(panel, metrics.actionWidth, control.compactHeight, labels.newPlan, function()
+        window.dialogs.plan:Open()
+    end)
+    create:SetPoint("RIGHT", done, "LEFT", -dialog.buttonGap, 0)
     W.TooltipOn(create, function(owner)
         local tip = W.Tooltip(owner, labels.newPlan)
         tip:AddLine(("New plans save automatically in %s."):format(planTabs[Kind.personal]), unpack(W.colors.tooltipText))
         tip:AddLine(("Use %s to share a plan with your guild."):format(labels.options), unpack(W.colors.tooltipText))
         W.ShowTooltip(tip, panel)
     end)
-    local permissions = W.Button(panel, 96, 22, labels.managePermissions, function() window.dialogs.permissions:Open() end)
-    permissions:SetPoint("BOTTOMLEFT", 12, 12)
-    local sync = W.Button(panel, 80, 23, labels.sync, function() GuildPlans.RequestSync() end)
+    local permissions = W.Button(panel, metrics.actionWidth, control.compactHeight, labels.managePermissions, function()
+        window.dialogs.permissions:Open()
+    end)
+    permissions:SetPoint("BOTTOMLEFT", dialog.footerInset, dialog.footerInset)
+    local sync = W.Button(panel, metrics.syncWidth, control.actionHeight, labels.sync, function()
+        GuildPlans.RequestSync()
+    end)
 
     local recoveryHint = W.Text(panel, W.fonts.small, W.colors.muted,
         ("Kept for %d days. Right-click to restore."):format(Plans.deletedDays))
-    recoveryHint:SetPoint("RIGHT", done, "LEFT", -12, 0)
+    recoveryHint:SetPoint("RIGHT", done, "LEFT", -dialog.footerInset, 0)
 
-    local search = W.SearchBox(panel, 72, function() panel:Refresh() end, overlay)
-    search:SetWidth(width - 26)
-    search:SetPoint("TOPLEFT", 13, -62)
+    local search = W.SearchBox(panel, ns.limits.dialogSearch, function() panel:Refresh() end, overlay)
+    search:SetWidth(width - 2 * metrics.tabInset)
+    search:SetPoint("TOPLEFT", metrics.tabInset, -metrics.searchTop)
 
-    local listTop, listBottom = 91, 41
+    local listTop, listBottom = metrics.listTop, metrics.listBottom
     local listHeight = height - listTop - listBottom
     local surface = W.Inset(panel)
-    surface:SetSize(width - 24, listHeight)
-    surface:SetPoint("TOPLEFT", 12, -listTop)
+    surface:SetSize(width - 2 * dialog.footerInset, listHeight)
+    surface:SetPoint("TOPLEFT", dialog.footerInset, -listTop)
     local empty = W.Text(surface, nil, W.colors.muted)
     empty:SetPoint("CENTER")
 
-    local list = W.ScrollList(surface, W.listInset, 27, function(parent, rowWidth, rowHeight)
+    local list = W.ScrollList(surface, W.listInset, metrics.rowHeight, function(parent, rowWidth, rowHeight)
         local row = W.ListButton(parent, rowWidth, rowHeight)
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        row.selected = W.Fill(row, "BORDER", 0.45, 0.34, 0.18, 0.35)
+        row.selected = W.Fill(row, "BORDER", W.colors.selectedPlan)
         row.detail = W.Text(row, nil, W.colors.muted)
-        row.detail:SetPoint("RIGHT", -W.scrollbarGutter - 5, 0)
-        row.name = W.Text(row, W.fonts.text, W.colors.cream)
-        row.name:SetPoint("LEFT", 10, 0)
-        row.lock = W.LockIcon(row, 15, 18)
-        row.lock:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
+        row.detail:SetPoint("RIGHT", -W.scrollbarGutter - metrics.detailInset, 0)
+        row.name = W.Text(row, W.fonts.text, W.colors.text)
+        row.name:SetPoint("LEFT", metrics.nameInset, 0)
+        row.lock = W.LockIcon(row, metrics.lockWidth, metrics.lockHeight)
+        row.lock:SetPoint("RIGHT", row.detail, "LEFT", -ns.style.spacing.sm, 0)
         W.TooltipOn(row, function(self)
             local plan, view = self.plan, panel.view
             if not plan then return end
@@ -115,7 +124,7 @@ function ns.CreatePlanLibrary(overlay, window)
         row.selected:SetShown(window.plan == plan)
         local locked = panel.view == Kind.personal and plan.locked == true
         row.lock:SetShown(locked)
-        row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -12, 0)
+        row.name:SetPoint("RIGHT", locked and row.lock or row.detail, "LEFT", -dialog.footerInset, 0)
         row.name:SetText(plan.name)
         row.detail:SetText(planDetail(plan, panel.view, true))
     end)
@@ -130,7 +139,7 @@ function ns.CreatePlanLibrary(overlay, window)
         permissions:SetShown(canManage)
         sync:ClearAllPoints()
         if canManage then
-            sync:SetPoint("LEFT", permissions, "RIGHT", 7, 0)
+            sync:SetPoint("LEFT", permissions, "RIGHT", dialog.buttonGap, 0)
         else
             sync:SetPoint("LEFT", permissions, "LEFT", 0, 0)
         end
