@@ -32,13 +32,13 @@ function ns.AnalyzePlan(scope, plan, category, team, settings, focusGroup)
                 end
                 if not focusGroup or group == focusGroup then
                     if focusGroup and member then members[#members + 1] = member end
-                    local role = member and member.role or ns.unassignedRole
+                    local role = member and member.role or ns.noRole
                     result.total = result.total + 1
                     result.roles[role] = (result.roles[role] or 0) + 1
                     if player and player.class then
                         result.classes[player.class] = (result.classes[player.class] or 0) + 1
                     elseif not player then
-                        -- Occupied slots without profiles still contribute to the unassigned count.
+                        -- Occupied slots without profiles still count as players with no role.
                         result.missingProfiles = result.missingProfiles or {}
                         result.missingProfiles[#result.missingProfiles + 1] = group
                     end
@@ -77,7 +77,7 @@ function ns.CompositionRows(analysis, class, role)
         end
     end
 
-    if role == ns.unassignedRole and analysis.missingProfiles then
+    if role == ns.noRole and analysis.missingProfiles then
         local players = groups[unknownClass] or {}
         for _, group in ipairs(analysis.missingProfiles) do
             players[#players + 1] = { name = ns.labels.unknownCharacter, group = group }

@@ -44,7 +44,7 @@ local function addGuest(window)
 end
 
 local duplicatePath = ("Options > %s > %s"):format(labels.duplicateTo, labels.planTabs[Kind.personal])
-local editDraft = "Edit draft"
+local editDraft = "Edit Draft"
 local planModes = {
     personal = {
         state = "Editable", action = labels.addGuest, run = addGuest,

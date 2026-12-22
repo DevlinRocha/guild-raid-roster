@@ -60,7 +60,7 @@ expect("Fear Ward", "Utility", "PRIEST", 20)
 expect("Innervate", "Utility", "DRUID", 40)
 assert(ns.CoverageEstimate(kings, { class = "PALADIN", level = 20 }, "main") == "Available")
 local hunter = { class = "HUNTER", level = 60, mainSpec = "survival" }
-assert(ns.CoverageCandidate(trueshot, hunter) == "Set spec")
+assert(ns.CoverageCandidate(trueshot, hunter) == "Set Spec")
 hunter.offSpec = "beast_mastery"
 assert(not ns.CoverageCandidate(trueshot, hunter))
 hunter.offSpec = "marksmanship"
@@ -188,7 +188,7 @@ do
     split.slots[11] = { id = "c" }
     wind = report(buffs(), seen[8512])
     assert(wind.covered == 1 and wind.checks == 1 and wind.units[2].status == "Check")
-    assert(report(buffs(2), seen[16190]).units[1].status == "Set spec")
+    assert(report(buffs(2), seen[16190]).units[1].status == "Set Spec")
     guild.people.c.level = 60
     wind = report(buffs(), seen[8512])
     assert(wind.covered == 2 and wind.status == "Available" and wind.checks == 0)
@@ -274,7 +274,7 @@ do
     people[1].level = nil
     assert(pack().covered == 2 and pack().checks == 1 and pack(1).status == "Check")
     people[1].mainSpec = nil
-    assert(pack(1).status == "Set spec" and pack().checks == 0)
+    assert(pack(1).status == "Set Spec" and pack().checks == 0)
     split.bench[1] = { id = 6 }
     people[6] = { class = "DRUID", mainSpec = "feral", level = 60 }
     assert(pack(2).benchStatus == "Assumed" and pack(2).status == "Missing")
@@ -431,7 +431,7 @@ for _, effect in pairs(seen) do
 end
 assert(total == 342)
 local shout = seen[6673]
-assert(shout.rankIDs[7] == 25289 and hover(shout):find("Raid%-wide") and tip.spell == 11551)
+assert(shout.rankIDs[7] == 25289 and hover(shout):find("Raid%-Wide") and tip.spell == 11551)
 assert(ns.CoveragePreviewID(seen[19740]) == 19838 and ns.CoveragePreviewID(seen[19742]) == 19854)
 assert(ns.CoveragePreviewID(seen[8075]) == 10442 and ns.CoveragePreviewID(seen[8835]) == 10627)
 
@@ -459,7 +459,7 @@ end
 -- Spell IDs are not always numerically ordered. The first ID remains the saved key.
 local mark = seen[1126]
 assert(mark.rankIDs[3] == 6756 and mark.rankIDs[4] == 5234)
-assert(hover(mark):find("Coverage from level 1") and tip.spell == 9885)
+assert(hover(mark):find("Coverage from Level 1") and tip.spell == 9885)
 assert(ns.CoverageEstimate(mark, { class = "DRUID", level = 1 }, "main") == "Available")
 assert(ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [1126] = true } } }))
 assert(not ns.Coverage.Enabled(mark, { mode = "Raid", views = { Raid = { [9885] = true } } }))
@@ -481,7 +481,7 @@ local missing = hover(shout)
 assert(not tip.spell and missing:find("unavailable") and missing:find("Warrior"))
 C_Spell.GetSpellName = known
 assert(not hover(shout):find("unavailable") and tip.spell == 11551)
-assert(hover(seen[16190]):find("Party only"))
+assert(hover(seen[16190]):find("Party Only"))
 for key in pairs(sourceCounts) do
     local group = seen[key]
     local lines = hover(group)

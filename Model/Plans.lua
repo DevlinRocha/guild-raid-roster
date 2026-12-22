@@ -301,7 +301,7 @@ end
 function Plans.Export(scope, plan, team)
     local first, last = Plans.TeamBounds(plan, team)
     local title = first and (plan.name .. " · " .. Plans.TeamLabel(plan, team)) or plan.name
-    local size = first and ns.TeamSizeLabel(plan.teamSize) or ("%d-player plan"):format(plan.size)
+    local size = first and ns.PlayerCountLabel(plan.teamSize) or ("%d-player plan"):format(plan.size)
     local lines = { ("# %s (%s)"):format(markdownText(title), size) }
     if plan.savedAt then
         lines[#lines + 1] = ""
@@ -337,7 +337,7 @@ function Plans.Export(scope, plan, team)
     elseif plan.teamSize then
         for number = 1, Plans.TeamCount(plan) do
             local firstSlot, lastSlot = Plans.TeamBounds(plan, number)
-            addSection(("%s (%s)"):format(Plans.TeamLabel(plan, number), ns.TeamSizeLabel(plan.teamSize)), "##")
+            addSection(("%s (%s)"):format(Plans.TeamLabel(plan, number), ns.PlayerCountLabel(plan.teamSize)), "##")
             addGroups(firstSlot, lastSlot, "###")
         end
     else

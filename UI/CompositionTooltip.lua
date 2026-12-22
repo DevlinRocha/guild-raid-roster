@@ -105,12 +105,11 @@ function ns.CreateCompositionTooltip(parent, window)
         local label = class and ns.ClassName(class) or ns.roles[role].name
         local totals = class and window.analysis.classes or window.analysis.roles
         local total = totals[class or role] or 0
-        local unassigned = role == ns.unassignedRole
-        local title = unassigned and ns.CountLabel(total, "unassigned role", "unassigned roles")
-            or ("%s · %d"):format(label, total)
+        local filterable = role ~= ns.noRole
+        local title = role == ns.noRole and ("%d with %s"):format(total, label) or ("%s · %d"):format(label, total)
         local options = window.database.options
         local showNames = total > 0 and (options.expandTooltips or IsShiftKeyDown())
-        local rows = (showNames or not unassigned) and ns.CompositionRows(window.analysis, class, role) or {}
+        local rows = (showNames or filterable) and ns.CompositionRows(window.analysis, class, role) or {}
         if showNames then setPlayerLocations(rows, window) end
 
         local function render(columnText)
@@ -119,9 +118,9 @@ function ns.CreateCompositionTooltip(parent, window)
                 addSpecLine(tip, row, role, options)
                 if showNames then addNameLines(tip, row, columnText) end
             end
-            if total > 0 and not unassigned then tip:AddLine(" ") end
+            if total > 0 and filterable then tip:AddLine(" ") end
             if total > 0 and not showNames then tip:AddLine("Hold Shift to show player names.", unpack(W.colors.tooltipAccent)) end
-            if not unassigned then tip:AddLine("Click to toggle this guild roster filter.", unpack(W.colors.muted)) end
+            if filterable then tip:AddLine("Click to toggle this guild roster filter.", unpack(W.colors.muted)) end
             return W.ShowTooltip(tip, window.frame)
         end
 

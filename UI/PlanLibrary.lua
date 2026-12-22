@@ -11,7 +11,7 @@ local labels = ns.labels.planTabs
 
 local function planDetail(plan, view, includeDate)
     local count, size = Plans.TeamCount(plan), Plans.TeamSize(plan)
-    local detail = count > 1 and ("%d × %d"):format(count, size) or ns.TeamSizeLabel(size)
+    local detail = count > 1 and ("%d × %d"):format(count, size) or ns.PlayerCountLabel(size)
     if includeDate then
         local timestamp = Plans.LibraryDate(plan[dateFields[view]], true)
         if timestamp then detail = timestamp .. "  ·  " .. detail end
@@ -181,7 +181,7 @@ function ns.CreatePlanLibrary(overlay, window)
         elseif view == Kind.deleted then
             empty:SetText("No recently deleted plans.")
         elseif view == Kind.history then
-            empty:SetText(("Save a plan to %s from its Options menu."):format(labels[Kind.history]))
+            empty:SetText(("Open a plan and choose Options > %s."):format(ns.labels.saveToHistory))
         elseif view == Kind.drafts then
             empty:SetText("No guild drafts yet.")
         elseif view == Kind.published then

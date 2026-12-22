@@ -31,11 +31,11 @@ function Window:OpenTeamMenu(owner, team)
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.TeamLabel(plan, team))
         if self:CanEditPlan() then
-            root:CreateButton("Rename team", function()
+            root:CreateButton("Rename Team", function()
                 if current() and self:CanEditPlan() then self.dialogs.team:Open(plan, team) end
             end)
         end
-        root:CreateButton("Copy team as text", function()
+        root:CreateButton("Copy Team as Text", function()
             if current() then self.dialogs.export:Open(Plans.Export(self:PlanScope(), plan, team)) end
         end)
     end)
@@ -46,7 +46,7 @@ function Window:OpenGroupMenu(owner, number)
     if not self:CanEditPlan() or not self:CanClick(owner) then return end
     W.Menu(owner, function(root)
         root:CreateTitle(Plans.GroupLabel(plan, number))
-        root:CreateButton("Rename group", function()
+        root:CreateButton("Rename Group", function()
             if self.plan == plan and self:CanEditPlan() then self.dialogs.group:Open(plan, number) end
         end)
     end)
@@ -102,13 +102,13 @@ function Window:OpenPlayerMenu(owner, id)
             if not position or position.list == Location.bench then
                 local team, group = self.team, self.focusGroup
                 local destination = group and W.FullGroupLabel(plan, group) or team and Plans.TeamLabel(plan, team)
-                local label = destination and ("Add to " .. destination) or "Add to first open slot"
+                local label = destination and ("Add to " .. destination) or "Add to First Open Slot"
                 local add = root:CreateButton(label, function()
                     if current() and self.team == team and self.focusGroup == group then self:AddToFirstOpen(id) end
                 end)
                 add:SetEnabled(Plans.FirstOpen(plan, group, team) ~= nil)
             end
-            local groups = root:CreateButton("Move to group")
+            local groups = root:CreateButton("Move to Group")
             for number = 1, Plans.GroupCount(plan) do
                 local seat = Plans.FirstOpen(plan, number)
                 local label = W.FullGroupLabel(plan, number)
@@ -118,18 +118,18 @@ function Window:OpenPlayerMenu(owner, id)
                 button:SetEnabled(seat ~= nil)
             end
             if not position or position.list ~= Location.bench then
-                root:CreateButton(position and "Move to bench" or "Add to bench", function()
+                root:CreateButton(position and "Move to Bench" or "Add to Bench", function()
                     if current() then self:Move(id, Location.bench) end
                 end)
             end
             root:CreateDivider()
         end
-        root:CreateButton(player.guest and "Edit level and specs" or "Edit specs", function()
+        root:CreateButton(player.guest and "Edit Level and Specs" or "Edit Specs", function()
             if current() and (not plan or self:CanEditPlan()) then self.dialogs.player:Open(player) end
         end)
         if position then
             if ns.HasOffSpec(player) then
-                local toggle = root:CreateCheckbox("Use off-spec", function()
+                local toggle = root:CreateCheckbox("Use Off-Spec", function()
                     return Plans.SpecChoice(player, position.entry) == ns.specChoice.off
                 end, function()
                     if current() then self:ToggleOffSpec(id) end

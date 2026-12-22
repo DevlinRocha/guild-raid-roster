@@ -63,11 +63,12 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
     if kind == Kind.deleted then
         local permission = GuildPlans.writePermission[plan.deletedFrom]
         button("Preview", activateRow, { onlyIn = ns.planMenu.context })
-        button("Restore to " .. labels.planTabs[plan.deletedFrom], function()
+        local destination = plan.deletedFrom == Kind.published and "Published Plans" or labels.planTabs[plan.deletedFrom]
+        button("Restore to " .. destination, function()
             self.dialogs.delete:Open(plan, kind, fromLibrary, ns.planOperation.restore)
         end, { permission = permission })
         root:CreateDivider()
-        button("Delete permanently", function()
+        button("Delete Permanently", function()
             self.dialogs.delete:Open(plan, kind, fromLibrary)
         end, { destructive = true })
         return
@@ -88,7 +89,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         if GuildPlans.Can(Permission.edit) then
             button(labels.backToPlan, function() self:BackToPlan() end, { onlyIn = ns.planMenu.options })
         end
-        local label = GuildPlans.Get(Kind.drafts, plan.id) and "Edit guild draft" or "Edit guild plan"
+        local label = GuildPlans.Get(Kind.drafts, plan.id) and "Edit Guild Draft" or "Edit Guild Plan"
         button(label, function()
             activateRow()
             self:EditGuildDraft(plan.id)
@@ -105,7 +106,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         end
     elseif kind == Kind.working then
         button(labels.publishToGuild, function() self:PublishGuildPlan() end, { permission = Permission.publish, changesPlan = true })
-        button("Save draft", function() self:SaveGuildDraft() end, { permission = Permission.edit, changesPlan = true })
+        button("Save Draft", function() self:SaveGuildDraft() end, { permission = Permission.edit, changesPlan = true })
     end
 
     if kind ~= Kind.working then
@@ -126,7 +127,7 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
 
     if kind == Kind.personal then
         root:CreateDivider()
-        button("Save to " .. labels.planTabs[Kind.history], function()
+        button(labels.saveToHistory, function()
             Plans.SaveHistory(self.database, scope, plan, time())
             self.dialogs.library:Open(Kind.history)
         end)
@@ -140,18 +141,18 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         end, { permission = Permission.publish, changesPlan = true })
     end
 
-    button("Copy as text", function()
+    button("Copy as Text", function()
         self.dialogs.export:Open(Plans.Export(kind == Kind.working and self:PlanScope() or scope, plan))
     end)
     local deleteLabel
     if kind == Kind.drafts then
-        deleteLabel = "Delete guild draft"
+        deleteLabel = "Delete Guild Draft"
     elseif kind == Kind.published then
-        deleteLabel = "Delete published plan"
+        deleteLabel = "Delete Published Plan"
     elseif kind == Kind.personal then
         deleteLabel = labels.deletePlan
     elseif kind == Kind.history then
-        deleteLabel = "Delete history entry"
+        deleteLabel = "Delete History Entry"
     end
     if deleteLabel then
         root:CreateDivider()

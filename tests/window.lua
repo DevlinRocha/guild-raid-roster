@@ -2,11 +2,7 @@
 local ui = dofile("tests/support/ui.lua")
 local ns = dofile("tests/support/load_addon.lua")
 local W, Plans = ns.Widgets, ns.Plans
-for key, title in pairs(ns.labels.titles) do
-    local label = ns.labels[key]
-    assert(label and label:lower() == title:lower(), "Mismatched heading and control for " .. key)
-end
-assert(ns.labels.titles.mainSpec == "Main Spec" and ns.labels.titles.offSpec == "Off-Spec")
+assert(ns.labels.mainSpec == "Main Spec" and ns.labels.offSpec == "Off-Spec")
 time, date = os.time, os.date
 function IsInGuild() return false end
 function GetTime() return 1 end
@@ -120,23 +116,23 @@ end
 -- Counts use the same wording on the bench, on group headers and in compact group tooltips.
 do
     local plan = Plans.New(db, scope, "Reserves", 20)
-    for i, role in ipairs({ "TANK", "HEALER", "HEALER", "MELEE", "RANGED", ns.unassignedRole }) do
+    for i, role in ipairs({ "TANK", "HEALER", "HEALER", "MELEE", "RANGED", ns.noRole }) do
         local guest = Plans.NewGuest(db, scope, "Reserve" .. i, "DRUID", plan)
         guest.mainRole = role
         plan.bench[i] = { id = guest.id }
     end
     window:SelectPlan(plan.id)
-    expectCaption(benchHeader, "1 tank  ·  2 healers  ·  1 melee  ·  1 ranged  ·  1 unassigned")
+    expectCaption(benchHeader, "1 tank  ·  2 healers  ·  1 melee  ·  1 ranged  ·  1 with no role")
     for i = 1, 3 do window:Move(plan.bench[1].id, "slots", i) end
     assert(groups[1].roles:GetText() == "1 tank  ·  2 healers")
-    expectCaption(benchHeader, "0 tanks  ·  0 healers  ·  1 melee  ·  1 ranged  ·  1 unassigned")
+    expectCaption(benchHeader, "0 tanks  ·  0 healers  ·  1 melee  ·  1 ranged  ·  1 with no role")
 end
 
 local dialogs = window.dialogs
-expectCaption(dialogs.plan, "Plan name")
-expectCaption(dialogs.plan, "Team size")
-expectCaption(dialogs.plan, "Team count")
-expectCaption(dialogs.player, "Guest name")
+expectCaption(dialogs.plan, "Plan Name")
+expectCaption(dialogs.plan, "Team Size")
+expectCaption(dialogs.plan, "Team Count")
+expectCaption(dialogs.player, "Guest Name")
 -- Edit a single team into a split plan and back without changing total capacity.
 local plan = Plans.New(db, scope, "Resize", 40)
 local player = Plans.NewGuest(db, scope, "Reserve", "PRIEST", plan)
@@ -167,20 +163,29 @@ do
     function checkbox:GetTooltipFrame() return tip end
     function tip:AddLine(text) self:SetText(text) end
     function menu:CreateCheckbox(label, checked, choose)
-        assert(label == "Use off-spec" and not checked())
+        assert(label == "Use Off-Spec" and not checked())
         toggle = choose
         return checkbox
     end
     function W.Menu(_, populate) populate(menu) end
     local member = Plans.SavePerson(scope, { id = "member", name = "Member", class = "MAGE" }, plan)
     window:OpenPlayerMenu(seat, member.id)
-    assert(actions["Edit specs"] and not actions["Edit level and specs"] and not toggle)
+    assert(actions["Edit Specs"] and not actions["Edit Level and Specs"] and not toggle)
+    assert(actions["Add to Team 1"])
+    window:SetGroup(5)
+    window:OpenPlayerMenu(seat, member.id)
+    assert(actions["Add to Team 2 · Group 1"])
+    Plans.RenameTeam(scope, plan, 2, "iCC")
+    Plans.RenameGroup(scope, plan, 5, "AoE")
+    window:OpenPlayerMenu(seat, member.id)
+    assert(actions["Add to iCC · AoE"] and actions["iCC · AoE"])
+    window:SetTeam(1)
     actions = {}
     window:OpenPlayerMenu(seat, player.id)
     W.Menu = openMenu
-    assert(actions["Edit level and specs"] and not actions["Edit specs"])
-    assert(actions["Copy character name"] and actions["Copy Armory link"])
-    assert(actions["Move to group"] and actions["Move to bench"] and actions["Remove from plan"])
+    assert(actions["Edit Level and Specs"] and not actions["Edit Specs"])
+    assert(actions["Copy Character Name"] and actions["Copy Armory Link"])
+    assert(actions["Move to Group"] and actions["Move to Bench"] and actions["Remove from Plan"])
     local showTooltip = W.ShowTooltip
     W.ShowTooltip = ui.noop
     checkbox.enter(seat, checkbox)
@@ -198,11 +203,11 @@ assert(plan.size == 40 and not plan.teamSize and not window.team)
 assert(plan.slots[21].useOff)
 assert(Plans.TeamCount(plan) == 1 and panes.Composition.caption == "Entire Team")
 
--- Buttons describe actions. The dialogs they open have titles.
-assert(window.planAction:GetText() == "Add guest")
+-- Reuse the command caption as the title. Confirmation questions remain sentences.
+assert(window.planAction:GetText() == "Add Guest")
 window.planAction:OnClick()
 assert(dialogs.overlay.active == dialogs.player)
-assert(dialogs.player.title:GetText() == "Add Guest" and dialogs.player.action:GetText() == "Add guest")
+assert(dialogs.player.title:GetText() == "Add Guest" and dialogs.player.action:GetText() == "Add Guest")
 assert(dialogs.permissions.title:GetText() == "Guild Plan Permissions")
 assert(dialogs.copyArmory.title:GetText() == "Copy Armory Link")
 assert(dialogs.copyName.title:GetText() == "Copy Character Name")

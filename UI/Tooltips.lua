@@ -119,13 +119,13 @@ function W.PlayerTooltip(row, person, member, entry, location, instruction)
     if member then
         tip:AddLine(member.online and ns.labels.online or "Offline", unpack(W.colors.tooltipNote))
     elseif person.guest then
-        tip:AddLine(person.level and "Guest" or "Guest · Default level", unpack(W.colors.tooltipNote))
+        tip:AddLine(person.level and "Guest" or "Guest · Default Level", unpack(W.colors.tooltipNote))
     end
     if location then tip:AddLine(location, unpack(W.colors.tooltipAccent)) end
     local choice = entry and ns.Plans.SpecChoice(person, entry)
     tip:AddLine(" ")
-    local main = ns.labels.mainSpec .. (choice == ns.specChoice.main and " (planned)" or "")
-    local off = ns.labels.offSpec .. (choice == ns.specChoice.off and " (planned)" or "")
+    local main = ns.labels.mainSpec .. (choice == ns.specChoice.main and " (Planned)" or "")
+    local off = ns.labels.offSpec .. (choice == ns.specChoice.off and " (Planned)" or "")
     tip:AddDoubleLine(main, ns.SpecText(person, ns.specChoice.main))
     tip:AddDoubleLine(off, ns.SpecText(person, ns.specChoice.off))
     W.AddWrappedLine(tip, instruction or "Click for options.", W.colors.tooltipNote)

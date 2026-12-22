@@ -35,12 +35,12 @@ function W.CoverageDropdown(parent, window, layout)
             for _, name in ipairs(names) do root:CreateRadio(name, selected, selectMode, name) end
         end
         root:CreateDivider()
-        root:CreateButton("New view", function() window.dialogs.coverage:Open(EditorMode.new) end)
+        root:CreateButton("New View", function() window.dialogs.coverage:Open(EditorMode.new) end)
         if settings.views[settings.mode] then
-            root:CreateButton("Edit view", function() window.dialogs.coverage:Open(EditorMode.edit) end)
-            root:CreateRedHighlightButton("Delete view", function() window.dialogs.coverage:ConfirmDelete() end)
+            root:CreateButton("Edit View", function() window.dialogs.coverage:Open(EditorMode.edit) end)
+            root:CreateRedHighlightButton("Delete View", function() window.dialogs.coverage:ConfirmDelete() end)
         else
-            root:CreateButton("Edit ranks", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
+            root:CreateButton("Edit Ranks", function() window.dialogs.coverage:Open(EditorMode.ranks) end)
         end
     end)
     return button
@@ -49,7 +49,7 @@ end
 local function matchesSearch(effect, contains)
     if contains(effect.name) or contains(effect.short) then return true end
     if not effect.sources then return contains(ns.ClassName(effect.class)) end
-    if contains("Shared utility") then return true end
+    if contains("Shared Utility") then return true end
     for _, source in ipairs(effect.sources) do
         if matchesSearch(source, contains) then return true end
     end
@@ -107,7 +107,7 @@ local function createRankDropdown(row, panel)
         end
         local function addRank(value)
             local rank = value == 0 and effect.tooltipRank or value
-            local label = value == 0 and ("Default (rank %d)"):format(rank) or "Rank " .. rank
+            local label = value == 0 and ("Default (Rank %d)"):format(rank) or "Rank " .. rank
             local item = root:CreateRadio(label, selected, choose, value)
             W.MenuTooltipOn(item, function(tip) W.AddSpellPreview(tip, effect, rank, true) end)
         end
@@ -231,13 +231,13 @@ function ns.CreateCoverageOptions(overlay, window)
     reset:SetPoint("BOTTOMLEFT", 12, 11)
     reset:SetupMenu(function(_, root)
         root:CreateTitle("This Tab Only")
-        root:CreateButton("Reset selections", function() editTab(Coverage.tabAction.selections) end)
-        root:CreateButton("Reset ranks", function() editTab(Coverage.tabAction.ranks) end)
-        root:CreateButton("Reset everything", function() editTab(Coverage.tabAction.everything) end)
+        root:CreateButton("Reset Selections", function() editTab(Coverage.tabAction.selections) end)
+        root:CreateButton("Reset Ranks", function() editTab(Coverage.tabAction.ranks) end)
+        root:CreateButton("Reset Everything", function() editTab(Coverage.tabAction.everything) end)
     end)
-    local clear = W.Button(panel, 86, 24, "Clear tab", function() editTab(Coverage.tabAction.clear) end)
+    local clear = W.Button(panel, 86, 24, "Clear Tab", function() editTab(Coverage.tabAction.clear) end)
     clear:SetPoint("LEFT", reset, "RIGHT", 6, 0)
-    local resetRanks = W.Button(panel, 120, 24, "Reset tab ranks", function() editTab(Coverage.tabAction.ranks) end)
+    local resetRanks = W.Button(panel, 120, 24, "Reset Tab Ranks", function() editTab(Coverage.tabAction.ranks) end)
     resetRanks:SetPoint("BOTTOMLEFT", 12, 11)
 
     function panel:Open(action)
@@ -247,7 +247,7 @@ function ns.CreateCoverageOptions(overlay, window)
         self.selection = not ranksOnly and Coverage.EditSelection(settings) or nil
         self.ranks = Coverage.EditRanks(settings)
         self.title:SetText(editorTitles[action])
-        label:SetText(ranksOnly and "Only spells with multiple ranks are shown." or "View name")
+        label:SetText(ranksOnly and "Only spells with multiple ranks are shown." or "View Name")
         input:SetShown(not ranksOnly)
         input:SetText(self.previous or "")
         showHint()

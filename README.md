@@ -5,31 +5,31 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 ## Getting started
 
 1. Keep the `GuildRaidRoster` folder in `_forever_/Interface/AddOns` and enable **Guild Raid Roster** in the character select AddOns menu. If the game was open when the addon was installed, restart the client so it discovers the new addon.
-2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Plan Library**, select **New plan**, and choose **Team size** and **Team count**.
-3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Choose **Filter → Level → Exactly → Level 60** to show only level 60 players. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a guild member and choose **Edit specs** to set their main spec, off-spec, and roles. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that plan. You can also choose **Use off-spec** in the player menu.
-4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a group slot or the bench back to the left roster to remove them from the plan. Look for **Remove from plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied group slot benches the previous occupant. Click **Add guest** to open the **Add Guest** dialog for someone outside the guild.
-5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename group**. Leave the name blank to restore its default number label.
+2. Type `/grr`, `/rr`, or `/guildraidroster` to open the planner. Open **Plan Library**, select **New Plan**, and choose **Team Size** and **Team Count**.
+3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Choose **Filter → Level → Exactly → Level 60** to show only level 60 players. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a guild member and choose **Edit Specs** to set their main spec, off-spec, and roles. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that plan. You can also choose **Use Off-Spec** in the player menu.
+4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a group slot or the bench back to the left roster to remove them from the plan. Look for **Remove from Plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied group slot benches the previous occupant. Click **Add Guest** to include someone outside the guild.
+5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename Group**. Leave the name blank to restore its default number label.
 6. Right-click a player and choose **Invite** to use WoW’s normal group invite.
-7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to History, delete, or copy the current roster as text. Reducing a plan’s capacity moves players from the removed groups to the bench.
+7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Reducing a plan’s capacity moves players from the removed groups to the bench.
 
 **My Plans** shows the most recently updated plans first. Creating, editing, or restoring a plan moves it to the top and updates the date beside its team layout. Hover over the row for the full local date and time. Opening, locking, or unlocking a plan leaves both its position and date unchanged. Older plans without a recorded date show only their team layout until you edit or restore them.
 
-Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Profiles for both specs are saved locally and reused across plans in the same guild. Each plan stores the selected spec on the player’s assignment. That choice follows the player between teams and the bench. Personal plans duplicated within My Plans start everyone on their main spec. Use **Copy as text** to share an arrangement with another officer.
+Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Profiles for both specs are saved locally and reused across plans in the same guild. Each plan stores the selected spec on the player’s assignment. That choice follows the player between teams and the bench. Personal plans duplicated within My Plans start everyone on their main spec. Use **Copy as Text** to share an arrangement with another officer.
 
 ## Locking a plan
 
-Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add guest** stays visible but disabled. In **My Plans**, a small padlock beside the team layout marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
+Click the toolbar padlock or use **Options** to lock or unlock the open plan. While locked, **Add Guest** stays visible but disabled. In **My Plans**, a small padlock beside the team layout marks locked plans. Right-click a row to lock or unlock it without opening the plan. Hover over a gray padlock to see why the plan is read-only and what you can do next. Personal locks persist across sessions. Shared player profiles are frozen for that lineup while locked and reconnect to the latest profiles when unlocked.
 
 You can still invite players, export, duplicate, or save a history snapshot. Unlock before changing, moving, publishing, or deleting the plan. A lock on an in-progress guild revision applies only to your local work.
 
 ## Guild plans
 
 - In **Drafts** and **Published**, the date beside the team layout shows when that version was last saved or published. Hover over a row for the full local date and time. Saving a draft leaves the published date unchanged.
-- **New plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
-- Choose **Options → Move to Drafts** with **Edit drafts** permission, or **Options → Publish to guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
-- Use **Duplicate to** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
-- The guild leader selects **Permissions** in **Plan Library** to open **Guild Plan Permissions**. Each rank can have **View drafts**, **Edit drafts**, or **Publish** permission. Both **Edit drafts** and **Publish** include draft access. The leader has all three permissions.
-- **Publish to guild** moves a draft to **Published**, where any guild member using the addon can read it. Guild plans open read-only. Editors can click **Edit plan** to start a revision or **Edit draft** to resume a draft. The padlock opens when you start editing. Editors can return to their personal lineup from a shared view with **Options → Back to plan**. Viewers have **Back to plan** on the toolbar. Use **Save draft** to share work in progress with authorized ranks, or **Publish to guild** to release your edits directly. The published lineup updates when a new version is published.
+- **New Plan** is available in **My Plans**, **Drafts**, and **Published**. New plans save automatically in **My Plans** and stay private until you share them.
+- Choose **Options → Move to Drafts** with **Edit Drafts** permission, or **Options → Publish to Guild** with **Publish** permission. Hover over a disabled guild action in Options or the right-click menu to see what access you need.
+- Use **Duplicate To** from **Options** or the right-click menu on any saved plan or history entry. Choose **My Plans** for a personal copy, or **Drafts** to create a separate guild draft with draft-edit permission. Copies of guild and history lineups carry their own player profiles and spec selections.
+- The guild leader selects **Permissions** in **Plan Library** to open **Guild Plan Permissions**. Each rank can have **View Drafts**, **Edit Drafts**, or **Publish** permission. Both **Edit Drafts** and **Publish** include draft access. The leader has all three permissions.
+- **Publish to Guild** moves a draft to **Published**, where any guild member using the addon can read it. Guild plans open read-only. Editors can click **Edit Plan** to start a revision or **Edit Draft** to resume a draft. The padlock opens when you start editing. Editors can return to their personal lineup from a shared view with **Options → Back to Plan**. Viewers have **Back to Plan** on the toolbar. Use **Save Draft** to share work in progress with authorized ranks, or **Publish to Guild** to release your edits directly. The published lineup updates when a new version is published.
 - Right-click a row in **Plan Library** to access its Options actions. Draft editors can delete drafts. Members with **Publish** permission can delete the published version or use **Unpublish** to move it back to **Drafts**. If the plan already has a draft, Unpublish keeps that draft.
 - The addon caches shared plans it receives. For the first permissions sync, the guild leader needs to be online with the addon enabled. **Sync** in either guild tab asks online editors and publishers for their latest plans.
 
@@ -39,11 +39,11 @@ You can still invite players, export, duplicate, or save a history snapshot. Unl
 
 **History** shows when you saved a snapshot. **Recently Deleted** shows when you deleted it. Both tabs show **Today** or **Yesterday** with the local time, then the calendar date for older entries. Search by either label or date. Hover over a deleted snapshot to see when you saved it, when you deleted it, and when it expires.
 
-Personal plans return to **My Plans**. If the name is taken, the restored plan gets a copy suffix. History entries keep their original save date. Restoring a guild draft requires **Edit drafts**, and restoring a published plan requires **Publish**. A deleted draft rejoins its original published plan when that version is unchanged and no newer work exists. Otherwise, it returns as a separate draft. Restoring a publication creates a separate published plan to protect any ongoing revisions. Moving, publishing, and unpublishing plans do not add entries to Recently Deleted.
+Personal plans return to **My Plans**. If the name is taken, the restored plan gets a copy suffix. History entries keep their original save date. Restoring a guild draft requires **Edit Drafts**, and restoring a published plan requires **Publish**. A deleted draft rejoins its original published plan when that version is unchanged and no newer work exists. Otherwise, it returns as a separate draft. Restoring a publication creates a separate published plan to protect any ongoing revisions. Moving, publishing, and unpublishing plans do not add entries to Recently Deleted.
 
 ## Split teams
 
-Set **Team size** and **Team count** when creating a plan or in **Options → Edit plan**. For example, a team size of 20 and a team count of 2 create a 40-player plan. You can have up to four teams of 10, two teams of 20, or one team of 40.
+Set **Team Size** and **Team Count** when creating a plan or in **Options → Edit Plan**. For example, a team size of 20 and a team count of 2 create a 40-player plan. You can have up to four teams of 10, two teams of 20, or one team of 40.
 
 Group numbers restart at **Group 1** for each team. A team of 10 has Groups 1–2, a team of 20 has Groups 1–4, and a team of 40 has Groups 1–8. Custom names stay with their groups. Clearing a name restores that group’s number within its team.
 
@@ -53,7 +53,7 @@ In split plans, you can also click a team header or scroll anywhere above the Co
 
 The Composition and Coverage dropdowns share a fixed 160-pixel width. A count shrinks only if it would overlap the dropdown. Hover over either dropdown or open its menu to read the full name.
 
-Click a group header on the board to focus it. Click it again to see the entire team. Choosing **Entire Team**, **All Teams**, or an individual team also clears group focus. **Add to** targets the focused group, the selected team, or the first open slot across all teams.
+Click a group header on the board to focus it. Click it again to see the entire team. Choosing **Entire Team**, **All Teams**, or an individual team also clears group focus. The **Add to** command targets the focused group, the selected team, or the first open slot across all teams.
 
 For a focused group in a split plan, the dropdown shows both names when they fit, as in **Team 2 · Group 1**. When only one name is custom, the dropdown shortens the default label first. Long custom names can appear as **Midnight Raiders… · G1** or **T2 · Shadow Casters…**. If both names are custom, the dropdown keeps the full group name first, then tries the full team name with a group number, as in **Dusk Vanguard · G1**. If neither fits, it shortens the team to **T2** and shows as much of the group name as fits. Default labels can shorten to **T2 · G1**. Group numbers always refer to the selected team.
 
@@ -61,7 +61,7 @@ Drag one team header onto another team to swap their lineups. Drag characters be
 
 ## Plan history
 
-You can reuse a plan for a recurring raid. When a lineup is ready to keep, choose **Options → Save to History**. This takes a dated snapshot of the planned groups, bench, specs, and roles. Open the **History** tab in **Plan Library** to search or view saved rosters. **Back to plan** returns to the live roster. You can copy or delete a history entry from its Options menu.
+You can reuse a plan for a recurring raid. When a lineup is ready to keep, choose **Options → Save to History**. This takes a dated snapshot of the planned groups, bench, specs, and roles. Open the **History** tab in **Plan Library** to search or view saved rosters. **Back to Plan** returns to the live roster. You can copy or delete a history entry from its Options menu.
 
 ## Add-on settings
 
@@ -69,10 +69,10 @@ Click the gear beside the close button to switch the planner to **Settings**. Cl
 
 Choose **Defaults → Reset** in GRR or confirm **Defaults** for the **Guild Raid Roster** category in WoW’s AddOns settings. Both restore the settings on this page and clear saved roster filters for all guilds. GRR replaces its shortcuts with Ctrl+J in the current binding set. If another action uses Ctrl+J or you’re in combat, your shortcuts stay unchanged. Plans, player profiles, and Coverage views stay intact.
 
-- **Show spec icons** starts on. It uses the planned spec in the guild list, groups, bench, drag preview, and Composition tooltips. Players without a known spec keep their class icon. Turn it off to use class icons throughout these views.
-- **Automatically expand tooltips** starts off. Turn it on to see names when hovering over a class, role, or unassigned role count in Composition, just as if you were holding Shift.
-- **Remember roster filters** starts off. Turning it on saves the current class, role, level, Online, Unassigned, and Coverage filters separately for each guild between sessions. Search text stays temporary. Turning it off clears the saved filters for all guilds and keeps your current selection until you switch guilds or reload.
-- **Default team size** and **Default team count** apply to new plans only. GRR starts with one team of 20 players. If you increase the team size, GRR lowers the team count as needed to stay within the 40-player limit. You can edit any plan’s layout without changing your defaults.
+- **Show Spec Icons** starts on. It uses the planned spec in the guild list, groups, bench, drag preview, and Composition tooltips. Players without a known spec keep their class icon. Turn it off to use class icons throughout these views.
+- **Automatically Expand Tooltips** starts off. Turn it on to see names when hovering over a class, a role, or the **No Role** indicator in Composition, just as if you were holding Shift.
+- **Remember Roster Filters** starts off. Turning it on saves the current class, role, level, Online, Unassigned, and Coverage filters separately for each guild between sessions. Search text stays temporary. Turning it off clears the saved filters for all guilds and keeps your current selection until you switch guilds or reload.
+- **Default Team Size** and **Default Team Count** apply to new plans only. GRR starts with one team of 20 players. If you increase the team size, GRR lowers the team count as needed to stay within the 40-player limit. You can edit any plan’s layout without changing your defaults.
 - **Toggle Guild Raid Roster** opens or closes the planner. GRR assigns Ctrl+J only if it’s free and the action has no shortcut when first checked. Click either shortcut slot and press a key combination, or press Esc to cancel. Right-click a slot to clear it. The settings page leaves shortcuts used by other actions alone.
 
 Roster preferences and new plan defaults apply to all characters on this account. Shortcuts use WoW’s current account or character binding set and also appear under **Esc → Options → Keybindings → Guild Raid Roster**. You can change them outside combat.
@@ -81,13 +81,17 @@ Roster preferences and new plan defaults apply to all characters on this account
 
 The guild API supplies character names, classes, levels, ranks, and online status. Record each player’s main spec and off-spec manually. A spec suggests a default role, and you can override it for hybrid or unusual builds. Open an assigned player's tooltip to see both saved specs and the one selected for the current plan.
 
-Guests without a recorded level count as level 60, including guests in older plans. Their character tooltip marks the default. To set a different level, click the guest's name and choose **Edit level and specs**. Enter a whole number from 1 to 60 or leave the field blank to use 60.
+Player cards in the guild roster, groups, and bench leave the second line blank when the selected build has no spec. The editor and tooltips still show **No Spec**. You can assign a role without choosing a spec, or choose **No Role** to override the default for a known spec.
 
-Choose **Edit specs** for guild members or **Edit level and specs** for guests to see **Coverage Talents** below the roles for each applicable spec. Each side saves its own choices, even when both builds use the same spec. Switching between **Main** and **Off** on the board changes which talents count toward Coverage in the current plan.
+**Filter → Roles → No Role** matches a player whose main build or recorded off-spec has no role. **Filter → Unassigned** shows players who are outside the current plan. Players on the bench count as assigned. You can combine these filters.
+
+Guests without a recorded level count as level 60, including guests in older plans. Their character tooltip marks the default. To set a different level, click the guest's name and choose **Edit Level and Specs**. Enter a whole number from 1 to 60 or leave the field blank to use 60.
+
+Choose **Edit Specs** for guild members or **Edit Level and Specs** for guests to see **Coverage Talents** below the roles for each applicable spec. Each side saves its own choices, even when both builds use the same spec. Switching between **Main** and **Off** on the board changes which talents count toward Coverage in the current plan.
 
 - **Assumed** is the default, including for existing players. The talent counts when the planned spec matches and the player meets the level requirement.
 - **Taken** confirms the talent for that build.
-- **Not taken** excludes the talent for that build.
+- **Not Taken** excludes the talent for that build.
 
 The editor lists all tracked talents for the selected spec, including spells hidden by the current Coverage view. Save to keep the choices for the selected builds. Changing a spec and saving clears the previous build's choices. Talent choices travel with player profiles in guild plans and history.
 
@@ -95,11 +99,11 @@ Tooltips sit flush against the window with their titles aligned to the hovered i
 
 Composition counts assigned players by class and planned role. Players without a role still count toward their class. The shared bench stays separate. Hover over a class or role to highlight matching players in the current selection.
 
-The gold number beside the yellow question mark counts players without a planned role in the current selection. Hover over the number or icon to highlight them on the board. Hold **Shift** to list their names. The indicator disappears when everyone in the selection has a role.
+The gold number beside the yellow question mark counts players with no role in the current selection. Hover over it to see a tooltip such as **2 with No Role** and highlight those players on the board. Hold **Shift** to list their names. The indicator disappears when everyone in the selection has a role.
 
-Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses the same icon as on the board. Missing specs appear as **No spec** with the class icon. A player can still have a role without a recorded spec. Click the class or role to toggle its guild roster filter.
+Hover over a class icon to see counts by planned spec, or a role to see counts by spec and class. Each spec uses the same icon as on the board. These tooltips show **No Spec** with the class icon for a missing spec. Click the class or role to toggle its guild roster filter.
 
-Hold **Shift** or enable **Automatically expand tooltips** to see players under each spec in board order, first by team, then by group number, then alphabetically within each group. Renaming a group replaces **Group 3** with its name, such as **Casters**, without changing its position. **All Teams** also shows the team name, as in **Dusk · Casters**. Focusing a group hides the locations.
+Hold **Shift** or enable **Automatically Expand Tooltips** to see players under each spec in board order, first by team, then by group number, then alphabetically within each group. Renaming a group replaces **Group 3** with its name, such as **Casters**, without changing its position. **All Teams** also shows the team name, as in **Dusk · Casters**. Focusing a group hides the locations.
 
 If the list needs two columns, read down the left column first, then the right. Within each spec, players from the same group stay together unless the tooltip would otherwise be too tall for the screen. With automatic expansion off, release **Shift** to return to counts.
 
@@ -116,9 +120,9 @@ Each planned group or team counts once, including empty ones. A confirmed provid
 
 The **Coverage** dropdown shows the active view beside the availability count. Each plan remembers your last choice and loads it when you return. Fresh plans start on **Recommended**, with 17 buffs, 11 debuffs, and 11 utility rows. **All** lists every individual ability. Your saved views appear alphabetically under **Custom Views**.
 
-To make a raid-specific checklist, select a starting view and choose **New view**. Give it a name such as **Molten Core**, adjust the effects on each tab, and click **Save**. This activates the new view for the current plan and leaves the original intact. You can use the same view for any number of plans.
+To make a raid-specific checklist, select a starting view and choose **New View**. Give it a name such as **Molten Core**, adjust the effects on each tab, and click **Save**. This activates the new view for the current plan and leaves the original intact. You can use the same view for any number of plans.
 
-**Edit view** renames the view or changes its effects for every plan using it. **Cancel** discards your edits. **Delete view** asks for confirmation and switches affected plans to **Recommended**.
+**Edit View** renames the view or changes its effects for every plan using it. **Cancel** discards your edits. **Delete View** asks for confirmation and switches affected plans to **Recommended**.
 
 Your choices stay private, even for guild plans. A draft and its published version use the same selection. Copies and history entries start with the source plan’s view and remember later choices independently. Changing a view leaves the plan’s modification date and position in the library untouched.
 
@@ -126,9 +130,9 @@ When upgrading, existing plans keep the view you were using. An older single **C
 
 In the editor, search by class or spell and select individual abilities or shared utility. Searching for **Kick**, for example, also finds **Interrupts**. Shared utility rows show one icon per provider class in Composition order. Hover over a row to see the class names and abilities.
 
-The **Reset** menu applies to the current tab, including rows hidden by search. **Reset selections** restores the recommended checkboxes, **Reset ranks** removes pinned ranks, and **Reset everything** does both. **Clear tab** unchecks all rows and keeps pinned ranks.
+The **Reset** menu applies to the current tab, including rows hidden by search. **Reset Selections** restores the recommended checkboxes, **Reset Ranks** removes pinned ranks, and **Reset Everything** does both. **Clear Tab** unchecks all rows and keeps pinned ranks.
 
-To adjust tooltip ranks, choose **Edit ranks** on a built-in view or **Edit view** on a custom view. Open a spell’s rank dropdown and hover over any rank to preview its in-game tooltip. Off-white ranks follow **Default** and update with the catalog. Choosing a specific rank turns its label gold and pins it, even if it matches today’s default. Select **Default** to remove the pin. Your choices apply to tooltips across all plans and views on this account and never affect who counts as a provider.
+To adjust tooltip ranks, choose **Edit Ranks** on a built-in view or **Edit View** on a custom view. Open a spell’s rank dropdown and hover over any rank to preview its in-game tooltip. Off-white ranks follow **Default** and update with the catalog. Choosing a specific rank turns its label gold and pins it, even if it matches today’s default. Select **Default** to remove the pin. Your choices apply to tooltips across all plans and views on this account and never affect who counts as a provider.
 
 The list follows the class order in Composition and sorts abilities alphabetically within each class. Shared utility appears together at the top. Each shared row counts players once, even if a player has multiple eligible spells. Conditional providers and the bench are separate from the available count. Hover a shared row to see sources and provider names. Click any row to filter the roster by class, level, and spec. The filter checks both specs and includes incomplete profiles. Coverage counts each assigned player using the spec selected for this plan. Scroll over the tabs to change categories or over a long list to scroll.
 
@@ -137,8 +141,8 @@ Hover an individual ability in **Coverage** or the editor to see its in-game spe
 - **Available** means an assigned player meets the known requirements. Coverage assumes players have learned routine trainer spells once they reach the required level. Every character meets a level 1 requirement, even if their level is unknown.
 - **Assumed** means coverage depends on an unconfirmed talent. It counts toward the team or group fraction.
 - **Check** means a requirement is unresolved. Hover the row and read **What to Verify** for unknown player levels, spell IDs the client could not verify, pet requirements or additional training. These providers do not increase the covered count.
-- **Set spec** means a potential provider has no planned spec recorded.
-- **On bench** means there is a potential reserve. Hover to check any conditions.
+- **Set Spec** means a potential provider has no planned spec recorded.
+- **On Bench** means there is a potential reserve. Hover to check any conditions.
 - **Missing** means the planner found no eligible active provider. The tooltip also lists reserves with incomplete profiles.
 
 The fallback catalog uses normal talent progression, Forever 1.60.1 spell levels, [Blizzard's class overview](https://news.blizzard.com/en-us/article/24303313/world-of-warcraft-forever-deep-dive-panel-recap), and [Forever development notes](https://us.forums.blizzard.com/en/wow/t/wow-forever-beta-development-notes-%E2%80%93-updated-november-2/2360696). The planner cannot inspect other guild members’ learned spells, Legacy unlocks, active pets, or current cooldowns. A paladin can qualify for several blessings but maintain only one per target.
@@ -182,9 +186,9 @@ Use the same terms in code, saved settings, menus, tooltips, and tests.
 | Term | Meaning in GRR | Examples |
 | --- | --- | --- |
 | Raid | The event or a WoW mechanic | A recurring raid, a raid-wide buff |
-| Plan | A saved lineup for an event, including all teams and the bench | Edit plan, Save to History, Delete plan |
-| Team | One lineup within a plan | Team size, team count, Entire Team, All Teams |
-| Group | Five slots within a team | Group 1, move to group |
+| Plan | A saved lineup for an event, including all teams and the bench | Edit Plan, Save to History, Delete Plan |
+| Team | One lineup within a plan | Team Size, Team Count, Entire Team, All Teams |
+| Group | Five slots within a team | Group 1, Move to Group |
 
 Use `Plans.TeamSize(plan)` and `Plans.TeamCount(plan)` to read a layout. A plan with two teams of 20 has a total capacity of 40 in `plan.size`. A single-team plan has a team count of one and omits `plan.teamSize` in storage. Only multi-team plans expose numbered teams. Group numbers restart within each team, while slot and group indices span the plan.
 
@@ -192,14 +196,14 @@ Define supported layouts in `Plans.teamSizeOptions` in `Model/PlanLayout.lua`. U
 
 ### UI capitalization
 
-- Use title case for dialog titles, section headings, tabs, and named views. Examples include **Plan Library**, **Edit Tooltip Ranks**, **My Plans**, **Entire Team**, and **Shared Bench**. Keep short connecting words lowercase, as in **Coverage by Group**.
-- Use sentence case for actions, fields, settings, column labels, and confirmation questions. The **New plan** button opens the **New Plan** dialog. The confirmation **Delete plan?** follows the same casing as the **Delete plan** action. Match the control label when a tooltip repeats it. Use full sentences for tooltip instructions and omit trailing punctuation on action labels.
-- Preserve destination names inside actions. Use **Save to History** and **Move to Drafts** for tabs, and **Publish to guild** for a generic destination. Reuse `ns.labels.planTabs` when referring to tabs by name.
-- Use **Main Spec** and **Off-Spec** as editor headings and **Main spec** and **Off-spec** as tooltip fields. Use **No spec** for missing spec data. Reserve **Unassigned** for roles and roster assignments.
-- Keep count descriptions lowercase, as in **12 shown · 8 online**. Use `ns.CountLabel` for singular and plural forms, as in **1 tank · 2 healers**. In **1 of 2 buffs available**, the total determines the noun.
-- Preserve player-entered text and names supplied by WoW exactly as displayed. Capitalize proper names within actions, as in **Copy Armory link**.
+- Use title case for commands, menu items, setting names, field labels, choices, tabs, column headings, dialog titles, and tooltip headings. Share the same caption wherever it appears, including **Edit Plan**, **Main Spec**, and **Show Spec Icons**.
+- Capitalize the first and last words. Keep short connecting words lowercase in the middle, as in **Save to History**, **Move to Drafts**, **Publish to Guild**, and **Copy as Text**. Capitalize both parts of **Off-Spec** and **Read-Only**.
+- Use sentence case for instructions, errors, and confirmation questions. For example, **Delete Plan** asks **Delete plan?** before making a change. Preserve the spelling of a control name when referring to it in a sentence.
+- Distinguish named choices and tooltip titles from inline counts. Use **20 Players** in a picker and **20 players** in plan details. Use **2 with No Role** and **1 of 2 Buffs Available** as tooltip titles. Keep compact readouts like **12 shown · 8 online** and **1 tank · 2 healers** lowercase.
+- **No Spec** and **No Role** describe a build. **Unassigned** describes a player outside the current plan. Keep the spec line blank on player cards when the selected build has no spec.
+- Preserve player-entered names and text supplied by WoW. Write GRR captions explicitly so names such as **Armory** and abbreviations keep their spelling.
 
-For shared captions with two forms, put the action or field in `ns.labels` and its heading under the same key in `ns.labels.titles`. Write both explicitly so proper names and abbreviations keep their spelling.
+Use `ns.labels` for shared captions, `ns.labels.planTabs` for destinations, and `ns.CountLabel` for singular and plural forms. Use `tests/support/assert_title_case.lua` to check GRR captions in tests. Keep user input and game text out of that check.
 
 ## Code layout
 
@@ -232,7 +236,7 @@ For shared captions with two forms, put the action or field in `ns.labels` and i
 
 Load each shared module before its extensions in `GuildRaidRoster.toc`. Keep helpers used across extensions on `ns.Plans`, `ns.Widgets`, or `ns.Dialogs`. Keep helpers used by only one file local to it. `UI/Summary.lua` owns hover state and highlighting for both panes, so tooltip renderers can focus on their content.
 
-Use the identifiers in `Data/Keys.lua` for comparisons. Changes to saved keys or guild message codes need a compatibility review. To adjust the composition and coverage dropdowns or the unassigned role indicator, edit `style.summary` in `UI/Style.lua`.
+Use the identifiers in `Data/Keys.lua` for comparisons. Changes to saved keys or guild message codes need a compatibility review. To adjust the composition and coverage dropdowns or the **No Role** indicator, edit `style.summary` in `UI/Style.lua`.
 
 ## Saved data
 

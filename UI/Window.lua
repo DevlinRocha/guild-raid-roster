@@ -76,9 +76,9 @@ local function refreshToolbar(self, assignedCount)
     local plan, history = self.plan, self.history
     local label = plan and plan.name or labels.planLibrary
     if self.sharedKind then
-        label = (self.sharedKind == Kind.drafts and "Guild draft · " or "Published · ") .. label
+        label = (self.sharedKind == Kind.drafts and "Guild Draft · " or "Published · ") .. label
     elseif self.guildDraft then
-        label = "Guild revision · " .. label
+        label = "Guild Revision · " .. label
     elseif history and history.deletedAt then
         label = ("Deleted · %s · %s"):format(Plans.DeletedDate(history, true), label)
     elseif history then

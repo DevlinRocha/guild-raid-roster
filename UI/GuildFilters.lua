@@ -3,8 +3,8 @@ local W = ns.Widgets
 
 local levelModes = {
     { key = "exact", label = "Exactly", matches = function(level, limit) return level == limit end },
-    { key = "min", label = "At least", matches = function(level, limit) return level >= limit end },
-    { key = "max", label = "At most", matches = function(level, limit) return level <= limit end },
+    { key = "min", label = "At Least", matches = function(level, limit) return level >= limit end },
+    { key = "max", label = "At Most", matches = function(level, limit) return level <= limit end },
 }
 
 -- Filters contain only saved IDs. Resolve comparison functions and spells locally.
@@ -74,7 +74,7 @@ local function levelChoices(members, selected)
 end
 
 local function addLevelMenu(menu, filters, members, changed)
-    menu:CreateRadio("Any level", function() return not filters.levelMode end, function()
+    menu:CreateRadio("Any Level", function() return not filters.levelMode end, function()
         filters.levelMode, filters.level = nil, nil
         changed()
     end)
@@ -179,7 +179,7 @@ function ns.CreateGuildFilters(parent, width, getMembers, onChange)
         addLevelMenu(root:CreateButton(ns.labels.level), filters, getMembers(), changed)
 
         root:CreateDivider()
-        clear = root:CreateButton("Clear filters", function()
+        clear = root:CreateButton("Clear Filters", function()
             wipe(filters.classes)
             wipe(filters.roles)
             filters.onlineOnly, filters.hideAssigned = false, false

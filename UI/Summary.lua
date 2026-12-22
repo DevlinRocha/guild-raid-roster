@@ -40,7 +40,7 @@ local function setHeaderCount(status, text)
     if label:GetText() == text then return end
     label:SetTextScale(1)
     label:SetText(text)
-    local room = status:GetWidth() - (status.icon and style.unassignedIconSize + style.unassignedIconGap or 0)
+    local room = status:GetWidth() - (status.icon and style.noRoleIconSize + style.noRoleIconGap or 0)
     local width = math.ceil(label:GetUnboundedStringWidth())
     if width > room then label:SetTextScale(room / width) end
 end
@@ -247,7 +247,7 @@ function ns.CreateSummary(panel, window)
 
     local function highlightRole(role)
         window.board:HighlightPlayers(hovered, function(id, plannedRole)
-            if (plannedRole or ns.unassignedRole) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
+            if (plannedRole or ns.noRole) == role and window:IsOnFocusedTeam(id) then return W.colors.cream end
         end)
     end
 
@@ -276,16 +276,16 @@ function ns.CreateSummary(panel, window)
     composition:SetSize(panel:GetWidth(), coverageTop)
     local title = W.Text(composition, W.fonts.heading, W.colors.gold, "Composition")
     title:SetPoint("TOPLEFT", inset + 2, -9)
-    local compositionHeader, unassigned = headerRow(composition, -5, W.colors.gold)
-    title:SetPoint("TOPRIGHT", unassigned, "TOPLEFT", -countGap, 1)
-    unassigned.filterRole = ns.unassignedRole
-    unassigned.icon = unassigned:CreateTexture(nil, "ARTWORK")
-    unassigned.icon:SetSize(style.unassignedIconSize, style.unassignedIconSize)
-    unassigned.icon:SetPoint("RIGHT")
-    unassigned.icon:SetTexture(style.unassignedIcon)
-    unassigned.value:SetPoint("RIGHT", unassigned.icon, "LEFT", -style.unassignedIconGap, 0)
-    bindCompositionCell(unassigned, ns.unassignedRole, highlightRole)
-    unassigned:Hide()
+    local compositionHeader, noRoleIndicator = headerRow(composition, -5, W.colors.gold)
+    title:SetPoint("TOPRIGHT", noRoleIndicator, "TOPLEFT", -countGap, 1)
+    noRoleIndicator.filterRole = ns.noRole
+    noRoleIndicator.icon = noRoleIndicator:CreateTexture(nil, "ARTWORK")
+    noRoleIndicator.icon:SetSize(style.noRoleIconSize, style.noRoleIconSize)
+    noRoleIndicator.icon:SetPoint("RIGHT")
+    noRoleIndicator.icon:SetTexture(style.noRoleIcon)
+    noRoleIndicator.value:SetPoint("RIGHT", noRoleIndicator.icon, "LEFT", -style.noRoleIconGap, 0)
+    bindCompositionCell(noRoleIndicator, ns.noRole, highlightRole)
+    noRoleIndicator:Hide()
     local selector = createCompositionSelector(compositionHeader, window, layout)
     selector:SetPoint("LEFT")
 
@@ -411,10 +411,10 @@ function ns.CreateSummary(panel, window)
         title:SetShown(not plan)
         composition:EnableMouseWheel(ns.Plans.TeamCount(plan) > 1)
         for role, cell in pairs(roleCells) do cell.value:SetText(result.roles[role] or 0) end
-        local unknown = result.roles[ns.unassignedRole] or 0
-        if unknown == 0 and hovered == unassigned then self:ClearHover() end
-        setHeaderCount(unassigned, tostring(unknown))
-        unassigned:SetShown(unknown > 0)
+        local noRoleCount = result.roles[ns.noRole] or 0
+        if noRoleCount == 0 and hovered == noRoleIndicator then self:ClearHover() end
+        setHeaderCount(noRoleIndicator, tostring(noRoleCount))
+        noRoleIndicator:SetShown(noRoleCount > 0)
         selector:SetShown(plan ~= nil)
         selector:Refresh(reset)
         for class, cell in pairs(classCells) do

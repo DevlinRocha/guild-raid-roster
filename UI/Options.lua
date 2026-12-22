@@ -122,7 +122,7 @@ local function createShortcut(panel, top)
         for slot, button in ipairs(buttons) do
             local key = keys[slot]
             button:SetEnabled(not combat)
-            button:SetText(listening == slot and "Press a key…" or (key and GetBindingText(key) or "Unbound"))
+            button:SetText(listening == slot and "Press a Key…" or (key and GetBindingText(key) or "Unbound"))
         end
         W.Color(hint, problem and W.colors.red or W.colors.muted)
         hint:SetText(problem or combat and "Shortcuts cannot be changed in combat."
@@ -249,7 +249,7 @@ function ns.CreateOptions(window, close, pageWidth)
     createDefaults(panel, updateShortcut)
     W.TooltipOn(gear, function(owner)
         if not window.drag then
-            local text = panel:IsShown() and "Back to roster" or ns.labels.title .. " Settings"
+            local text = panel:IsShown() and "Back to Roster" or ns.labels.title .. " Settings"
             W.ShowTooltip(W.Tooltip(owner, text), frame)
         end
     end)

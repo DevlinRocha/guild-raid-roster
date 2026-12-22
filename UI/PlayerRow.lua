@@ -47,7 +47,14 @@ function W.PlayerRow(parent, width, height, window)
     return row
 end
 
-function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
+-- A blank second line marks a missing spec. Plan seats show the role beside the name.
+local function cardDetail(row, person, choice)
+    local spec = person and ns.Spec(person, choice)
+    if not spec then return "" end
+    return row.isPlanSeat and spec[2] or ns.SpecText(person, choice)
+end
+
+function W.UpdatePlayerRow(row, id, person, choice, empty, online)
     if row.playerId ~= id then
         W.HideTooltip(row)
         row:ClearCoverageHover()
@@ -57,7 +64,9 @@ function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
     row.empty:SetShown(not person)
     row.empty:SetText(empty or "")
     row.name:SetShown(person ~= nil)
-    row.detail:SetShown(person ~= nil)
+    local detail = cardDetail(row, person, choice)
+    row.detail:SetText(detail)
+    row.detail:SetShown(detail ~= "")
     row.icon:SetShown(person ~= nil)
     local showPresence = person ~= nil and online ~= nil
     row.presenceBorder:SetShown(showPresence)
@@ -71,6 +80,5 @@ function W.UpdatePlayerRow(row, id, person, choice, detail, empty, online)
         local color = W.ClassColor(person.class)
         if color then row.name:SetTextColor(color.r, color.g, color.b) else W.Color(row.name, W.colors.cream) end
         row.name:SetText(person.name)
-        row.detail:SetText(detail)
     end
 end

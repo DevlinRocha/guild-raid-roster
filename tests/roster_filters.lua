@@ -1,5 +1,6 @@
 -- Drive the actual Filter menu and reconstruct the window with the saved scope.
 local ui = dofile("tests/support/ui.lua")
+local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 local ns = dofile("tests/support/load_addon.lua")
 time, date = os.time, os.date
 function GetTime() return 1 end
@@ -17,6 +18,7 @@ end
 local function menu()
     local root = { SetEnabled = ui.noop, SetScrollMode = ui.noop, CreateDivider = ui.noop }
     function root:CreateButton(label, click)
+        assertTitleCase(label)
         local child = menu()
         self[label] = click or child
         return child
@@ -40,7 +42,7 @@ local filters = open()
 local actions = controls(filters)
 actions.Online()
 actions.Unassigned()
-actions.Level["At least"]["Level 50"]()
+actions.Level["At Least"]["Level 50"]()
 actions.Classes.Mage()
 actions.Roles.Melee()
 filters:ToggleCoverage(effects[6673])
@@ -62,7 +64,7 @@ warrior.level, warrior.mainSpec = 60, "protection"
 assert(not filters:Matches(warrior, warrior, false))
 warrior.mainSpec = "fury"
 assert(filters:Matches(warrior, warrior, false))
-controls(filters).Level["At most"]["Level 59"]()
+controls(filters).Level["At Most"]["Level 59"]()
 assert(not open():Matches(warrior, warrior, false))
 filters = open()
 controls(filters).Level.Exactly["Level 60"]()
@@ -70,7 +72,7 @@ filters = open()
 assert(filters:Matches(warrior, warrior, false))
 warrior.level = 59
 assert(not filters:Matches(warrior, warrior, false))
-controls(filters).Level["Any level"]()
+controls(filters).Level["Any Level"]()
 filters = open()
 assert(filters:Matches(warrior, warrior, false))
 
@@ -82,8 +84,23 @@ assert(scope.rosterFilters.classes.ROGUE == "interrupt")
 db.coverage.mode, db.coverage.planModes[plan.id] = "all", "all"
 filters = open()
 assert(not filters:IsSelected("classes", "ROGUE") and filters:IsSelected("classes", "HUNTER"))
-controls(filters)["Clear filters"]()
-assert(open().caption == "Filter")
+controls(filters)["Clear Filters"]()
+filters = open()
+assert(filters.caption == "Filter")
+
+-- A player on the plan can lack a role. The two filters can also be combined.
+actions = controls(filters)
+assert(actions.Unassigned and actions.Roles["No Role"] and not actions.Roles.Unassigned)
+actions.Roles["No Role"]()
+assert(scope.rosterFilters.roles.UNKNOWN and not scope.rosterFilters.hideAssigned)
+filters = open()
+local noRole = { class = "WARRIOR", mainSpec = "fury", mainRole = "UNKNOWN" }
+assert(filters:Matches(noRole, noRole, true) and not filters:Matches(warrior, warrior, false))
+controls(filters).Unassigned()
+assert(filters:Matches(noRole, noRole, false) and not filters:Matches(noRole, noRole, true))
+controls(filters).Roles["No Role"]()
+assert(filters:Matches(warrior, warrior, false) and not filters:Matches(warrior, warrior, true))
+
 scope.rosterFilters = {
     classes = { MAGE = 6673, PRIEST = 999999, INVALID = true }, roles = { INVALID = true },
     levelMode = "exact", level = 9999999, onlineOnly = "yes",

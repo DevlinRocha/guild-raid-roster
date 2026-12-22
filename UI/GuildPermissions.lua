@@ -17,7 +17,7 @@ function ns.CreateGuildPermissions(overlay, window)
     local detail = W.Text(panel, nil, W.colors.muted, "Editing or publishing also grants draft access.")
     detail:SetPoint("TOPLEFT", 19, -54)
 
-    local rankLabel = W.Text(panel, W.fonts.smallHeading, W.colors.cream, "Guild rank")
+    local rankLabel = W.Text(panel, W.fonts.smallHeading, W.colors.cream, "Guild Rank")
     rankLabel:SetPoint("LEFT", panel, "TOPLEFT", 24, -82)
     for _, action in ipairs(actions) do
         local label = W.Text(panel, W.fonts.smallHeading, W.colors.cream, permissions[action.key])

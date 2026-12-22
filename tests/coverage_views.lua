@@ -1,5 +1,6 @@
 -- Run from the addon directory with Lua 5.1. Stub drawing and exercise the real menu and editor.
 local ui = dofile("tests/support/ui.lua")
+local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 local noop, widget, textWidth = ui.noop, ui.widget, ui.textWidth
 local rows, coverageRows
 local ns = dofile("tests/support/load_addon.lua")
@@ -60,7 +61,10 @@ window:SelectPlan(first.id)
 local editor, filters = window.dialogs.coverage, window.guildList.filters
 local function menu(button)
     local root = { CreateDivider = noop, actions = {} }
-    function root:CreateTitle(label) self.heading = label end
+    function root:CreateTitle(label)
+        assertTitleCase(label)
+        self.heading = label
+    end
     function root:CreateRadio(label, selected, choose, value)
         local index = #self + 1
         self[index] = label
@@ -72,7 +76,10 @@ local function menu(button)
         self.actions[index] = function() choose(value) end
         self[label] = self.actions[index]
     end
-    function root:CreateButton(label, action) self[label] = action end
+    function root:CreateButton(label, action)
+        assertTitleCase(label)
+        self[label] = action
+    end
     root.CreateRedHighlightButton = root.CreateButton
     function root:SetScrollMode(height) self.scroll = height end
     button = button or dropdown
@@ -87,17 +94,17 @@ end
 -- Updating native menu text must not widen either column or restore a long caption.
 local headerStyle = ns.style.summary
 local fixedWidth = headerStyle.dropdownWidth
-local unassigned, available = cells.UNKNOWN, cells[dropdown.parent]
+local noRoleIndicator, available = cells.UNKNOWN, cells[dropdown.parent]
 assert(fixedWidth == 160 and dropdown.caption == "Recommended")
-assert(not unassigned.shown)
-local iconSize = unassigned.icon.width
-assert(iconSize == headerStyle.unassignedIconSize and iconSize > 0
-    and iconSize == unassigned.icon.height and iconSize <= unassigned.height,
-    "The unassigned icon must be square and fit the header")
-assert(unassigned.icon.texture == "Interface\\GossipFrame\\ActiveQuestIcon")
-assert(unassigned.icon.point[1] == "RIGHT")
-assert(unassigned.value.point[2] == unassigned.icon and unassigned.value.point[3] == "LEFT"
-    and unassigned.value.point[4] == -headerStyle.unassignedIconGap)
+assert(not noRoleIndicator.shown)
+local iconSize = noRoleIndicator.icon.width
+assert(iconSize == headerStyle.noRoleIconSize and iconSize > 0
+    and iconSize == noRoleIndicator.icon.height and iconSize <= noRoleIndicator.height,
+    "The no-role icon must be square and fit the header")
+assert(noRoleIndicator.icon.texture == "Interface\\GossipFrame\\ActiveQuestIcon")
+assert(noRoleIndicator.icon.point[1] == "RIGHT")
+assert(noRoleIndicator.value.point[2] == noRoleIndicator.icon and noRoleIndicator.value.point[3] == "LEFT"
+    and noRoleIndicator.value.point[4] == -headerStyle.noRoleIconGap)
 local function countWidth(status)
     return status.value:GetUnboundedStringWidth() + (status.icon and status.icon.width - status.value.point[4] or 0)
 end
@@ -112,7 +119,7 @@ local function checkHeaders()
         assert(button.Text.point[2] == -6, "Keep 4 units before the text and 16 for the arrow")
         assert(button.Text:GetUnboundedStringWidth() <= button.Text.width, "Caption overflow: " .. button.caption)
         local row = button.parent
-        local status = button == teams and unassigned or available
+        local status = button == teams and noRoleIndicator or available
         assert(button.point[1] == "LEFT" and status.point[1] == "RIGHT")
         assert(not row.scale and not button.scale and row.width == 202)
         assert(row.point[1] == "TOP" and row.point[2] == 0)
@@ -120,7 +127,7 @@ local function checkHeaders()
         assert(countWidth(status) <= status.width, "Header overlap: " .. status.value:GetText())
     end
 end
-checkHeaders() -- No unassigned players.
+checkHeaders() -- Everyone has a role.
 -- A custom view can contain any number of effects on each tab, including just one.
 do
     local function expectCount(category, effects, count, expected)
@@ -128,25 +135,25 @@ do
         W.ShowCoverageCount({ available = count }, panel)
         assert(GameTooltip:GetText() == expected, GameTooltip:GetText())
     end
-    expectCount("Buffs", {}, 0, "0 of 0 buffs available")
-    expectCount("Buffs", { 1 }, 1, "1 of 1 buff available")
-    expectCount("Debuffs", { 1 }, 0, "0 of 1 debuff available")
-    expectCount("Debuffs", { 1, 2 }, 1, "1 of 2 debuffs available")
-    expectCount("Utility", { 1 }, 1, "1 of 1 utility effect available")
-    expectCount("Utility", { 1, 2 }, 1, "1 of 2 utility effects available")
+    expectCount("Buffs", {}, 0, "0 of 0 Buffs Available")
+    expectCount("Buffs", { 1 }, 1, "1 of 1 Buff Available")
+    expectCount("Debuffs", { 1 }, 0, "0 of 1 Debuff Available")
+    expectCount("Debuffs", { 1, 2 }, 1, "1 of 2 Debuffs Available")
+    expectCount("Utility", { 1 }, 1, "1 of 1 Utility Effect Available")
+    expectCount("Utility", { 1, 2 }, 1, "1 of 2 Utility Effects Available")
 end
 do
     assert(fixedWidth + textWidth("40/40") + 4 <= dropdown.parent.width)
     window.analysis.roles.UNKNOWN = 40
     for _, report in ipairs(window.analysis.effects) do report.status = "Available" end
     window.summary:Refresh()
-    assert(unassigned.shown and unassigned.value:GetText() == "40" and available.value:GetText() == "17/17")
+    assert(noRoleIndicator.shown and noRoleIndicator.value:GetText() == "40" and available.value:GetText() == "17/17")
     for i = 1, 3 do
-        assert(unassigned.value.color[i] == W.colors.gold[i])
+        assert(noRoleIndicator.value.color[i] == W.colors.gold[i])
         assert(available.value.color[i] == W.colors.muted[i])
     end
     available:OnEnter()
-    assert(GameTooltip:GetText() == "17 of 17 buffs available")
+    assert(GameTooltip:GetText() == "17 of 17 Buffs Available")
     available:OnLeave()
     checkHeaders()
     for i = 1, 10 do first.slots[i] = { id = "unknown" .. i } end
@@ -225,7 +232,7 @@ do
     first.slots = {}
     window:Refresh()
     checkHeaders()
-    assert(not window.analysis.roles.UNKNOWN and not unassigned.shown and teams.caption == "Thursday 漢字 progress…")
+    assert(not window.analysis.roles.UNKNOWN and not noRoleIndicator.shown and teams.caption == "Thursday 漢字 progress…")
 end
 
 -- Composition hovers use the selected lineup and the spec planned for each seat.
@@ -292,24 +299,24 @@ do
     -- Recycling a player row must clear the previous player's tooltip and presence.
     local seat = W.PlayerRow(widget(), 130, ns.style.seatHeight, window)
     seat.isPlanSeat = true
-    W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, "off", "Marksmanship", nil, true)
+    W.UpdatePlayerRow(seat, "Zinn", scope.people.Zinn, "off", nil, true)
     assert(seat.icon.texture == 12345 and seat.presence:IsShown() and not seat.empty:IsShown())
     seat:OnEnter()
     assert(GameTooltip:IsOwned(seat) and GameTooltip:GetText() == "Zinn")
     assert(lines[2][1] == first.teamNames[10][1] .. " · Group 1")
-    assert(lines[4][1] == "Main spec" and lines[5][1] == "Off-spec (planned)")
-    assert(ns.SpecText(scope.people.Vale, "main") == "No spec")
-    assert(ns.SpecText(scope.people.Rune, "main") == "No spec / Tank")
-    W.UpdatePlayerRow(seat, nil, nil, nil, nil, "Open slot")
+    assert(lines[4][1] == "Main Spec" and lines[5][1] == "Off-Spec (Planned)")
+    assert(ns.SpecText(scope.people.Vale, "main") == "No Spec")
+    assert(ns.SpecText(scope.people.Rune, "main") == "No Spec / Tank")
+    W.UpdatePlayerRow(seat, nil, nil, nil, "Open Slot")
     assert(not GameTooltip:IsOwned(seat) and not seat.presence:IsShown() and not seat.icon:IsShown())
-    assert(seat.empty:IsShown() and seat.empty:GetText() == "Open slot")
+    assert(seat.empty:IsShown() and seat.empty:GetText() == "Open Slot")
 
     local hunter, tank = cells.HUNTER, cells.TANK
     hunter:OnEnter()
     assert(GameTooltip:GetText() == "Hunter · 4" and hunter.MODIFIER_STATE_CHANGED == true)
     assert(expect(1, "Beast Mastery", 1) == "Interface\\Icons\\Ability_Hunter_BeastTaming")
     assert(expect(2, "Marksmanship", 2) == "12345")
-    assert(expect(3, "No spec", 1):find("UI-CharacterCreate-Classes", 1, true))
+    assert(expect(3, "No Spec", 1):find("UI-CharacterCreate-Classes", 1, true))
     assert(lines[3][1]:find(":256:256:0:64:64:128|t", 1, true))
     assert(lines[5][1]:find("Shift") and lines[6][1]:find("Click"))
     -- Auto-expand takes the same path as Shift, including after a modifier release.
@@ -329,7 +336,7 @@ do
     hunter:OnEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
     expect(1, "Beast Mastery", 1, "Fenn")
     expect(3, "Marksmanship", 2, "arlen", "Zinn")
-    expect(6, "No spec", 1, "Vale")
+    expect(6, "No Spec", 1, "Vale")
     expectLocation(2, "Group 1")
     expectLocation(7, "Group 2")
     window:ToggleGroup(1)
@@ -355,19 +362,19 @@ do
     assert(GameTooltip:GetText() == "Tank · 4")
     assert(expect(1, "Protection Warrior", 1, "Bram") == "Interface\\Icons\\Ability_Warrior_DefensiveStance")
     assert(lines[1][3] == RAID_CLASS_COLORS.WARRIOR.r)
-    assert(expect(3, "Warrior · No spec", 1, "Rune") == "Interface\\Icons\\ClassIcon_WARRIOR")
+    assert(expect(3, "Warrior · No Spec", 1, "Rune") == "Interface\\Icons\\ClassIcon_WARRIOR")
     expect(5, "Protection Paladin", 1, "Sola")
     expect(7, "Feral Combat Druid", 1, "Oak")
     expectLocation(2, "Thursday 漢字 progression · Group 1")
     expectLocation(8, "Thursday 漢字 progression · Group 2")
     window:ToggleGroup(2)
-    expect(1, "Warrior · No spec", 1, "Rune")
+    expect(1, "Warrior · No Spec", 1, "Rune")
     assert(type(lines[2][2]) == "number")
     window:ToggleGroup(2)
     expectLocation(4, "Group 2")
     shift = false
     tank:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
-    expect(2, "Warrior · No spec", 1)
+    expect(2, "Warrior · No Spec", 1)
     expect(3, "Protection Paladin", 1)
     window:SetTeam(2)
     assert(GameTooltip:GetText() == "Tank · 0" and #lines == 1 and lines[1][1]:find("Click"))
@@ -381,11 +388,11 @@ do
     do
         local colorFor
         function window.board:HighlightPlayers(owner, getColor)
-            assert(owner == unassigned)
+            assert(owner == noRoleIndicator)
             colorFor = getColor
         end
         function window.board:ClearPlayerHighlights(owner)
-            if owner == unassigned then colorFor = nil end
+            if owner == noRoleIndicator then colorFor = nil end
         end
         assign(12, "Birch", "HUNTER", "marksmanship")
         scope.people.Birch.offSpec, scope.people.Birch.offRole = "survival", "UNKNOWN"
@@ -393,47 +400,47 @@ do
         assign(-3, "Spare", "HUNTER")
         window:Refresh()
         window:SetTeam(1)
-        assert(unassigned.shown and unassigned.value:GetText() == "1")
+        assert(noRoleIndicator.shown and noRoleIndicator.value:GetText() == "1")
         window.drag = {}
-        unassigned:OnEnter()
+        noRoleIndicator:OnEnter()
         assert(not colorFor and GameTooltip:IsOwned(teams))
         window.drag = nil
-        unassigned:OnEnter()
-        assert(GameTooltip:GetText() == "1 unassigned role" and #lines == 1 and lines[1][1]:find("Shift"))
+        noRoleIndicator:OnEnter()
+        assert(GameTooltip:GetText() == "1 with No Role" and #lines == 1 and lines[1][1]:find("Shift"))
         db.options.expandTooltips = true
-        unassigned:OnEnter()
-        expect(1, "Hunter · No spec", 1, "Vale")
+        noRoleIndicator:OnEnter()
+        expect(1, "Hunter · No Spec", 1, "Vale")
         db.options.expandTooltips = false
         assert(colorFor("Vale", "UNKNOWN") and not colorFor("Rune", "TANK") and not colorFor("Birch", "UNKNOWN"))
         shift = true
-        unassigned:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
-        expect(1, "Hunter · No spec", 1, "Vale")
+        noRoleIndicator:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
+        expect(1, "Hunter · No Spec", 1, "Vale")
         expectLocation(2, "Group 2")
         window:SetTeam(nil)
-        assert(GameTooltip:GetText() == "2 unassigned roles" and #lines == 4)
+        assert(GameTooltip:GetText() == "2 with No Role" and #lines == 4)
         assert(colorFor("Birch", "UNKNOWN"))
         expect(1, "Survival Hunter", 1, "Birch")
         expectLocation(2, "Team 2 · Group 1")
-        expect(3, "Hunter · No spec", 1, "Vale")
+        expect(3, "Hunter · No Spec", 1, "Vale")
         expectLocation(4, "Thursday 漢字 progression · Group 2")
         window:SetGroup(3)
-        assert(GameTooltip:GetText() == "1 unassigned role" and not colorFor("Vale", "UNKNOWN"))
+        assert(GameTooltip:GetText() == "1 with No Role" and not colorFor("Vale", "UNKNOWN"))
         expect(1, "Survival Hunter", 1, "Birch")
         assert(type(lines[2][2]) == "number")
         shift = false
-        unassigned:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
+        noRoleIndicator:OnEvent("MODIFIER_STATE_CHANGED", "RSHIFT", 0)
         assert(#lines == 1 and lines[1][1]:find("Shift"))
         window:SetGroup(1)
-        assert(not unassigned.shown and not GameTooltip.owner and not colorFor and not unassigned.MODIFIER_STATE_CHANGED)
+        assert(not noRoleIndicator.shown and not GameTooltip.owner and not colorFor and not noRoleIndicator.MODIFIER_STATE_CHANGED)
         first.slots[16] = { id = "missing" }
         window:Refresh()
         window:SetGroup(4)
         shift = true
-        unassigned:OnEnter()
-        assert(colorFor("missing", nil) and GameTooltip:GetText() == "1 unassigned role")
-        expect(1, "Unknown class · No spec", 1, "Unknown character")
-        unassigned:OnLeave()
-        assert(not colorFor and not unassigned.MODIFIER_STATE_CHANGED and not GameTooltip.owner)
+        noRoleIndicator:OnEnter()
+        assert(colorFor("missing", nil) and GameTooltip:GetText() == "1 with No Role")
+        expect(1, "Unknown Class · No Spec", 1, "Unknown Character")
+        noRoleIndicator:OnLeave()
+        assert(not colorFor and not noRoleIndicator.MODIFIER_STATE_CHANGED and not GameTooltip.owner)
         window.board.HighlightPlayers, window.board.ClearPlayerHighlights = nil, nil
     end
 
@@ -573,8 +580,8 @@ do
     print("Passed composition icons, counts, roles, group focus, renamed groups and screen-dependent column breaks")
 end
 
-assert(menu().active == "Recommended" and not menu()["Edit view"])
-menu()["New view"]()
+assert(menu().active == "Recommended" and not menu()["Edit View"])
+menu()["New View"]()
 assert(editor.title:GetText() == "New Coverage View")
 assert(editor.selection.interrupt and not editor.selection[1766])
 rows[6673]:OnClick()
@@ -593,16 +600,16 @@ assert(mc.interrupt and mc[1766] and not mc[6673] and settings.ranks[6673] == 6)
 assert(#window.analysis.effects == 16)
 
 -- New view copies even a custom view. Cancelling changes neither the source nor the global ranks.
-menu()["New view"]()
+menu()["New View"]()
 assert(input:GetText() == "" and editor.selection[1766] and not editor.selection[6673])
 rows[6673]:OnClick()
 editor.ranks[6673] = 3
 input:OnEscapePressed()
 assert(not overlay.active and not mc[6673] and settings.ranks[6673] == 6)
-menu()["New view"]()
+menu()["New View"]()
 submit("Blackwing Lair")
 assert(settings.views["Blackwing Lair"] ~= mc and menu().active == "Blackwing Lair")
-menu()["Edit view"]()
+menu()["Edit View"]()
 assert(editor.title:GetText() == "Edit Coverage View")
 assert(input:GetText() == "Blackwing Lair")
 rows[6673]:OnClick()
@@ -617,41 +624,41 @@ filters:ToggleCoverage(rows[6673].effect)
 assert(filters:IsSelected("classes", "WARRIOR"))
 menu()["Molten Core"]()
 assert(not filters:IsSelected("classes", "WARRIOR") and #window.analysis.effects == 16)
-menu()["Edit view"]()
+menu()["Edit View"]()
 rows[1126]:OnClick()
 editor:Submit()
 mc = settings.views["Molten Core"]
 assert(menu().active == "Molten Core" and not mc[1126] and settings.views.BWL[1126])
 assert(#window.analysis.effects == 15)
 menu().All()
-assert(#window.analysis.effects == #ns.effects.Buffs and not menu()["Delete view"])
-menu()["Edit ranks"]()
+assert(#window.analysis.effects == #ns.effects.Buffs and not menu()["Delete View"])
+menu()["Edit Ranks"]()
 assert(editor.title:GetText() == "Edit Tooltip Ranks")
 assert(not input.shown and not rows[6673].check.shown and not rows[20217])
 editor.ranks[6673] = 5
 editor:Submit()
 assert(settings.mode == "all" and settings.ranks[6673] == 5 and settings.views["Molten Core"] == mc)
-menu()["New view"]()
+menu()["New View"]()
 assert(editor.selection[6673] and editor.selection[1766] and not editor.selection.interrupt)
 overlay:Hide()
 
 menu().BWL()
-menu()["Delete view"]()
+menu()["Delete View"]()
 assert(overlay.active ~= editor and settings.views.BWL)
 assert(overlay.active.title:GetText() == "Delete coverage view?")
 overlay:Hide()
 assert(menu().active == "BWL")
-menu()["Delete view"]()
+menu()["Delete View"]()
 overlay.active:Submit()
 assert(not settings.views.BWL and menu().active == "Recommended")
 assert(settings.views["Molten Core"] == mc and settings.ranks[6673] == 5)
 for i = 1, 15 do
-    menu()["New view"]()
+    menu()["New View"]()
     submit("Raid " .. i)
 end
 assert(menu().scroll and menu().active == "Raid 15")
 local longName = "Blackwing Lair progression group"
-menu()["Edit view"]()
+menu()["Edit View"]()
 submit(longName)
 checkHeaders()
 assert(dropdown.caption == "Blackwing Lair progr…")
@@ -719,7 +726,7 @@ assert(second.updatedAt == stamp and scope.order[1] == first.id)
 
 -- Renames follow every reference. History and copies start with the source's choice,
 -- then remember independent changes. A plan rename does not affect the link.
-menu()["Edit view"]()
+menu()["Edit View"]()
 submit("MC")
 ns.Plans.Edit(scope, first, "Tuesday late", 20, 10)
 window:SelectPlan(first.id)
@@ -743,10 +750,10 @@ window:ViewHistory(saved)
 expectView("Recommended", 17)
 window:SelectPlan(first.id)
 expectView("MC", 15)
-menu()["Delete view"]()
+menu()["Delete View"]()
 overlay.active:Submit()
 expectView("Recommended", 17)
-menu()["New view"]()
+menu()["New View"]()
 rows[6673]:OnClick()
 submit("MC")
 expectView("MC", 16)
@@ -794,7 +801,7 @@ for _, glyphWidth in ipairs({ 5.5, 6, 6.5, 7, 8, 9, 11, 12, 13 }) do
     other.summary:Refresh()
     assert(missing.value:GetText() == "40" and total.value:GetText() == "17/17")
     assert(missing.icon.width == iconSize and missing.icon.height == iconSize,
-        "Changing fonts must leave the unassigned icon size unchanged")
+        "Changing fonts must leave the no-role icon size unchanged")
     assert(countWidth(missing) <= missing.width + 0.001)
     assert(countWidth(total) <= total.width + 0.001)
     other.analysis.roles.UNKNOWN = 1
@@ -903,7 +910,7 @@ do
     assert(not hover(24907, "Assumed", W.colors.orange):find("Level unknown"))
     lines = {}
     W.PlayerTooltip({}, guest)
-    assert(lines[1] == "Level 60 Druid" and lines[2]:find("Default level"))
+    assert(lines[1] == "Level 60 Druid" and lines[2]:find("Default Level"))
     assert(not guest.level, "Reading an old guest must not change the saved profile")
     local snapshot = ns.Plans.ValidateSnapshot(ns.Plans.Snapshot(scope, plan))
     assert(ns.Plans.PlayerLevel(snapshot.people[guest.id]) == 60 and not snapshot.people[guest.id].level)
@@ -937,7 +944,7 @@ do
     local hunter = ns.Plans.NewGuest(db, scope, "Scout", "HUNTER", plan)
     plan.bench[1] = { id = hunter.id }
     window:Refresh()
-    assert(hover(19801, "On bench", W.colors.muted):find("hunter has learned it"))
+    assert(hover(19801, "On Bench", W.colors.muted):find("hunter has learned it"))
     local spell = hover(19244, "Check", W.colors.orange)
     local _, repeats = spell:gsub("Requires an active Felhunter", "")
     assert(repeats == 1)
@@ -947,5 +954,5 @@ end
 print("Passed Check explanations for levels, client spell IDs, pets, shared utility and training")
 
 window:SelectPlan(nil)
-assert(not teams.shown and not available.shown and not unassigned.shown and #menu(teams) == 0)
+assert(not teams.shown and not available.shown and not noRoleIndicator.shown and #menu(teams) == 0)
 print("Passed single-team and multi-team group selection in Composition")

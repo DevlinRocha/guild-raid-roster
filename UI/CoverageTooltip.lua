@@ -54,11 +54,11 @@ function W.CoverageTooltip(owner, effect, ranks, hasCheckDetails)
     local requirement = ns.ClassName(effect.class)
     if effect.spec then
         for _, spec in ipairs(ns.classes[effect.class].specs) do
-            if spec[1] == effect.spec then requirement = spec[2] .. " " .. requirement .. " talent" end
+            if spec[1] == effect.spec then requirement = spec[2] .. " " .. requirement .. " Talent" end
         end
     end
-    local scope = effect.raidWide and "  ·  Raid-wide" or effect.party and "  ·  Party only" or ""
-    local level = #effect.rankIDs > 1 and ("Coverage from level " .. effect.level) or ("Level " .. effect.level .. "+")
+    local scope = effect.raidWide and "  ·  Raid-Wide" or effect.party and "  ·  Party Only" or ""
+    local level = #effect.rankIDs > 1 and ("Coverage from Level " .. effect.level) or ("Level " .. effect.level .. "+")
     W.AddWrappedLine(tip, requirement .. "  ·  " .. level .. scope, W.colors.requirement)
     if effect.note and not (hasCheckDetails and (effect.pet or effect.trained)) then
         tip:AddLine(effect.note, 0.82, 0.77, 0.68, true)
@@ -165,15 +165,15 @@ function W.ShowCoverageReport(row, window)
 end
 
 local effectNouns = {
-    Buffs = { singular = "buff", plural = "buffs" },
-    Debuffs = { singular = "debuff", plural = "debuffs" },
-    Utility = { singular = "utility effect", plural = "utility effects" },
+    Buffs = { singular = "Buff", plural = "Buffs" },
+    Debuffs = { singular = "Debuff", plural = "Debuffs" },
+    Utility = { singular = "Utility Effect", plural = "Utility Effects" },
 }
 
 function W.ShowCoverageCount(owner, window)
     if window.drag or not window.plan then return end
     local noun = effectNouns[window.category]
     local total = ns.CountLabel(#window.analysis.effects, noun.singular, noun.plural)
-    local label = owner.available .. " of " .. total .. " available"
+    local label = owner.available .. " of " .. total .. " Available"
     W.ShowTooltip(W.Tooltip(owner, label), window.frame)
 end

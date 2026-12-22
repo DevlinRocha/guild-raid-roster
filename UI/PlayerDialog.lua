@@ -43,7 +43,7 @@ local function specEditorLayout(parent)
         for _, spec in ipairs(class.specs) do measure(spec[2]) end
     end
 
-    local roles = { false, ns.unassignedRole, unpack(ns.assignedRoles) }
+    local roles = { false, ns.noRole, unpack(ns.assignedRoles) }
     measure(autoRoleLabel())
     for _, role in ipairs(ns.roleOrder) do
         measure(ns.roles[role].name)
@@ -87,7 +87,7 @@ end
 local talentOptions = {
     { label = ns.coverageStatus.assumed, hint = "Count this talent if the player meets the level requirement. Confirm the choice with the player." },
     { label = "Taken", value = true, hint = "Confirm this talent for this spec. Level requirements still apply." },
-    { label = "Not taken", value = false, hint = "Exclude this talent when the player uses this spec." },
+    { label = "Not Taken", value = false, hint = "Exclude this talent when the player uses this spec." },
 }
 local talentHeader, talentPitch = 24, 42
 
@@ -230,7 +230,7 @@ function ns.CreatePlayerDialog(overlay, window)
     level:SetNumeric(true)
     level:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     local levelHint = Dialogs.FieldLabel(panel, ("Leave blank to use level %d for coverage."):format(Plans.maxGuestLevel), nameX, 54)
-    local guestLabel = Dialogs.FieldLabel(panel, "Guest name", nameX, 34)
+    local guestLabel = Dialogs.FieldLabel(panel, "Guest Name", nameX, 34)
     local classLabel = Dialogs.FieldLabel(panel, "Class", classX, 34)
     local input = Dialogs.Input(panel, overlay, layout.width - levelWidth - gap - 5, Plans.maxPlayerNameLength)
     input:SetPoint("TOPLEFT", nameX + 5, -49)
@@ -244,7 +244,7 @@ function ns.CreatePlayerDialog(overlay, window)
     for _, class in ipairs(ns.classOrder) do
         classChoices[#classChoices + 1] = { value = class, label = ns.ClassName(class) }
     end
-    local classPrompt = "Choose a class"
+    local classPrompt = "Choose a Class"
     local classButton = W.Dropdown(panel, layout.width, classPrompt, function(_, root)
         if not panel.draft then return end
         W.Choices(root, classChoices, panel.draft.class, function(class)
@@ -257,8 +257,8 @@ function ns.CreatePlayerDialog(overlay, window)
     classButton:SetPoint("TOPLEFT", classX, -49)
     local guestFields = { guestLabel, classLabel, input, classButton }
 
-    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.titles.mainSpec, layout)
-    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.titles.offSpec, layout)
+    local main = createSpecSection(panel, ns.specChoice.main, ns.labels.mainSpec, layout)
+    local off = createSpecSection(panel, ns.specChoice.off, ns.labels.offSpec, layout)
     off.card:SetPoint("TOPLEFT", main.card, "TOPRIGHT", gap, 0)
 
     function panel:RefreshSelections()
@@ -287,7 +287,7 @@ function ns.CreatePlayerDialog(overlay, window)
         self.isGuest = not player or player.guest == true
         self.draft = { class = player and player.class }
         if player then Plans.CopySpecs(self.draft, player) end
-        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or ns.labels.titles.addGuest)
+        self.title:SetText(player and (player.name .. " · " .. ns.ClassName(player.class)) or ns.labels.addGuest)
         self.action:SetText(player and ns.labels.save or ns.labels.addGuest)
         for _, widget in ipairs(guestFields) do widget:SetShown(player == nil) end
         levelLabel:SetShown(self.isGuest)
@@ -323,7 +323,7 @@ function ns.CreatePlayerDialog(overlay, window)
         if not person then
             local name = Plans.CleanName(input:GetText())
             if name == "" then errorText:SetText("Enter a guest name.") return end
-            if not self.draft.class then errorText:SetText(classPrompt .. ".") return end
+            if not self.draft.class then errorText:SetText("Choose a class.") return end
             local conflict = window:FindPlayerName(name)
             if conflict then errorText:SetText(conflict) return end
             person = Plans.NewGuest(window.database, scope, name, self.draft.class, window.plan, self.draft.level)

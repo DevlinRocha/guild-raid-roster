@@ -42,7 +42,7 @@ end
 
 local function createAssignmentNameDialog(overlay, window, kind, getName, rename, defaultLabel)
     local panel = Dialogs.Create(overlay, 364, 145, ns.labels.save)
-    Dialogs.FieldLabel(panel, kind .. " name", 18, 39)
+    Dialogs.FieldLabel(panel, kind .. " Name", 18, 39)
     local input = Dialogs.Input(panel, overlay, 328, Plans.maxAssignmentNameLength)
     input:SetPoint("TOPLEFT", 18, -54)
     local hint = Dialogs.FieldLabel(panel, nil, 18, 86)
@@ -69,7 +69,7 @@ end
 local function createCopyDialog(overlay, title, width, multiline)
     local panel = Dialogs.Create(overlay, width, multiline and 318 or 120)
     panel.title:SetText(title)
-    Dialogs.FieldLabel(panel, "Ctrl+C to copy", 14, 34)
+    Dialogs.FieldLabel(panel, "Press Ctrl+C to copy.", 14, 34)
 
     local edit, scroll
     if multiline then
@@ -144,8 +144,8 @@ function ns.CreateDialogs(window)
         team = createAssignmentNameDialog(overlay, window, "Team", Plans.TeamName, Plans.RenameTeam),
         delete = ns.CreateDeleteDialog(overlay, window),
         export = createCopyDialog(overlay, "Copy Roster", 492, true),
-        copyName = createCopyDialog(overlay, ns.labels.titles.copyName, 332),
-        copyArmory = createCopyDialog(overlay, ns.labels.titles.copyArmory, 548),
+        copyName = createCopyDialog(overlay, ns.labels.copyName, 332),
+        copyArmory = createCopyDialog(overlay, ns.labels.copyArmory, 548),
         permissions = ns.CreateGuildPermissions(overlay, window),
         library = ns.CreatePlanLibrary(overlay, window),
         coverage = ns.CreateCoverageOptions(overlay, window),

@@ -1,5 +1,6 @@
 -- Exercise both menus through startup, including changes made before the first /grr.
 local ui = dofile("tests/support/ui.lua")
+local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 local create, lastFrame = CreateFrame
 local checks, buttons, native, dropdowns = {}, {}, {}, {}
 local radioButtons = {}
@@ -161,11 +162,13 @@ for name, key in pairs(ns.optionKey) do
     assert(name == key and native[key], "Missing or mismatched setting " .. name)
 end
 assert(category.name == "Guild Raid Roster" and not entry and not window)
-assert(native.showSpecIcons.label == "Show spec icons" and native.showSpecIcons.hint:find("class icons"))
-assert(native.expandTooltips.label == "Automatically expand tooltips" and native.expandTooltips.hint:find("Shift"))
-assert(native.rememberFilters.label == "Remember roster filters" and native.rememberFilters.hint:find("between sessions"))
+assert(native.showSpecIcons.label == "Show Spec Icons" and native.showSpecIcons.hint:find("class icons"))
+assert(native.expandTooltips.label == "Automatically Expand Tooltips" and native.expandTooltips.hint:find("Shift"))
+assert(native.rememberFilters.label == "Remember Roster Filters" and native.rememberFilters.hint:find("between sessions"))
 for _, option in ipairs(ns.optionDefinitions) do
     local setting = native[option.key]
+    assertTitleCase(setting.label)
+    if option.section then assertTitleCase(option.section) end
     assert(ns.optionKey[option.key], "Unknown setting " .. option.key)
     assert(setting.owner == category and setting.label == option.label and setting.hint == option.hint)
     assert(setting.default == option.default and setting:GetValue() == db.options[option.key])
@@ -222,6 +225,7 @@ local function choose(control, setting, value)
     local menu, choices = {}, setting.items
     local index, selected, change = 0, nil, nil
     function menu:CreateRadio(label, isSelected, set, id)
+        assertTitleCase(label)
         index = index + 1
         assert(choices[index].label == label and choices[index].value == id)
         if isSelected(id) then selected = label end
@@ -232,25 +236,25 @@ local function choose(control, setting, value)
     change(value)
     assert(setting:GetValue() == value)
 end
-assert(size.caption == "20 players" and count.caption == "1 team")
-assert(native.defaultTeamSize.label == "Default team size" and native.defaultTeamCount.label == "Default team count")
+assert(size.caption == "20 Players" and count.caption == "1 Team")
+assert(native.defaultTeamSize.label == "Default Team Size" and native.defaultTeamCount.label == "Default Team Count")
 choose(size, native.defaultTeamSize, 10)
 assert(#native.defaultTeamCount.items == 4)
 choose(count, native.defaultTeamCount, 4)
 native.defaultTeamSize:SetValue(20)
-assert(size.caption == "20 players" and count.caption == "2 teams")
+assert(size.caption == "20 Players" and count.caption == "2 Teams")
 assert(#native.defaultTeamCount.items == 2 and db.options.defaultTeamCount == 2)
 choose(size, native.defaultTeamSize, 40)
 assert(#native.defaultTeamCount.items == 1 and native.defaultTeamCount:GetValue() == 1)
 native.defaultTeamSize:SetValue(10)
 native.defaultTeamCount:SetValue(3)
-assert(size.caption == "10 players" and count.caption == "3 teams")
+assert(size.caption == "10 Players" and count.caption == "3 Teams")
 panel.gear:OnClick()
 assert(window.planner:IsVisible() and window.selector.parent:IsVisible() and not panel:IsShown())
 local editor = window.dialogs.plan
 editor:Open()
 assert(editor.teamSize == 10 and editor.teamCount == 3 and editor.capacity == 30)
-assert(labels[editor]["Team size"] and labels[editor]["Team count"])
+assert(labels[editor]["Team Size"] and labels[editor]["Team Count"])
 local sizes, counts = {}, {}
 for _, button in ipairs(radioButtons) do
     if button.parent == editor then
@@ -300,13 +304,25 @@ for _, row in ipairs(rows) do
 end
 local spec = ns.SpecIcons("PRIEST").shadow
 assert(seat.icon.texture == spec and guild.icon.texture == spec)
+assert(seat.detail:GetText() == "Shadow" and guild.detail:GetText() == "Shadow / Ranged")
 assert(bench.icon.texture:find("ClassIcon_PRIEST"))
+assert(not bench.detail:IsShown() and bench.detail:GetText() == "")
+-- An unset spec clears the recycled card line, even when the player has a role.
+priest.offSpec, priest.offRole = nil, "HEALER"
+window:Refresh()
+assert(not seat.detail:IsShown() and seat.detail:GetText() == "" and seat.role:GetText() == "Healer")
+assert(not guild.detail:IsShown() and guild.detail:GetText() == "" and guild.assignment:GetText() == "Group 1")
+assert(ns.SpecText(priest, "off") == "No Spec / Healer")
+priest.offSpec, priest.offRole = "shadow", nil
 guest.mainSpec = "shadow"
 checks[1]:SetChecked(false)
 checks[1]:OnClick()
 assert(not db.options.showSpecIcons and not native.showSpecIcons:GetValue())
 assert(window.plan == plan and window.focusGroup == 1)
 assert(seat.icon.texture == bench.icon.texture and guild.icon.texture:find("ClassIcon_PRIEST"))
+assert(seat.detail:IsShown() and seat.detail:GetText() == "Shadow")
+assert(bench.detail:IsShown() and bench.detail:GetText() == "Shadow")
+assert(guild.detail:IsShown() and guild.detail:GetText() == "Shadow / Ranged")
 panel.gear:OnClick()
 assert(window.plan == plan and window.focusGroup == 1 and window.board:IsVisible())
 window.UpdateDrag = ui.noop
@@ -434,7 +450,7 @@ for _, option in ipairs(ns.optionDefinitions) do
     assert(native[option.key]:GetValue() == option.default and db.options[option.key] == option.default)
 end
 assert(checks[1].checked and not checks[2].checked and not checks[3].checked)
-assert(size.caption == "20 players" and count.caption == "1 team" and #native.defaultTeamCount.items == 2)
+assert(size.caption == "20 Players" and count.caption == "1 Team" and #native.defaultTeamCount.items == 2)
 assert(not scope.rosterFilters and not other.rosterFilters)
 assert(window.plan == previousPlan and previousPlan == plan and plan.slots[1].id == priest.id)
 assert(db.coverage == previousCoverage and scope.people[priest.id] == priest)
@@ -449,7 +465,7 @@ for _, inCombat in ipairs({ false, true }) do
     native.defaultTeamSize:SetValue(40)
     defaults:OnClick()
     reset:OnClick()
-    assert(native.defaultTeamSize:GetValue() == 20 and size.caption == "20 players")
+    assert(native.defaultTeamSize:GetValue() == 20 and size.caption == "20 Players")
     assert(table.concat(keys, ",") == "F8,ALT-G" and saves == previousSaves + 1)
 end
 combat, keys = false, {}
@@ -472,7 +488,7 @@ for _, block in ipairs({ "binding", "override", "combat" }) do
     native.defaultTeamCount:SetValue(4)
     categoryDefaults(category)
     assert(not checks[3].checked and not scope.rosterFilters)
-    assert(size.caption == "20 players" and count.caption == "1 team")
+    assert(size.caption == "20 Players" and count.caption == "1 Team")
     assert(warning and saves == before and table.concat(keys, ",") == "CTRL-G,ALT-J")
 end
 combat, warning = false, nil

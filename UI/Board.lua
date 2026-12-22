@@ -55,15 +55,12 @@ end
 
 local function updateSeat(row, window, entry, empty)
     local person = entry and window.planPeople[entry.id]
-    local detail = ""
     local hasOffSpec = person and ns.HasOffSpec(person)
     local choice = person and Plans.SpecChoice(person, entry)
     local role = person and ns.Role(person, choice)
     row.plannedRole = role
     if person then
-        local spec = ns.Spec(person, choice)
-        detail = spec and spec[2] or ns.labels.noSpec
-        row.role:SetText(role ~= ns.unassignedRole and ns.roles[role].name or "")
+        row.role:SetText(role ~= ns.noRole and ns.roles[role].name or "")
         W.Color(row.role, ns.roles[role].color)
     end
     local toggle = row.specToggle
@@ -81,7 +78,7 @@ local function updateSeat(row, window, entry, empty)
     row.detail:SetPoint("RIGHT", -detailInset, -6)
     row.role:SetShown(person ~= nil)
     local member = entry and not window.history and window.byId[entry.id] or nil
-    W.UpdatePlayerRow(row, entry and entry.id, person, choice, detail,
+    W.UpdatePlayerRow(row, entry and entry.id, person, choice,
         entry and ns.labels.unknownCharacter or empty, member and member.online)
     row.back:SetAlpha(person and 1 or 0.4)
 end
@@ -145,7 +142,7 @@ end
 
 local function countRole(counts, people, entry)
     local person = people[entry.id]
-    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or ns.unassignedRole
+    local role = person and ns.Role(person, Plans.SpecChoice(person, entry)) or ns.noRole
     counts[role] = (counts[role] or 0) + 1
 end
 
@@ -159,7 +156,7 @@ local function benchRoleTally(entries, people)
     local counts, labels = {}, {}
     for _, entry in ipairs(entries) do countRole(counts, people, entry) end
     for _, role in ipairs(ns.roleOrder) do
-        if role ~= ns.unassignedRole or counts[role] then
+        if role ~= ns.noRole or counts[role] then
             labels[#labels + 1] = roleCountLabel(counts, role)
         end
     end
@@ -278,7 +275,7 @@ local function drawGroup(group, window, plan, number, layout)
             countRole(roles, window.planPeople, entry)
         end
         row:SetWidth(width - 2 * cardInset)
-        updateSeat(row, window, entry, "Open slot")
+        updateSeat(row, window, entry, "Open Slot")
     end
     group.countText = filled .. "/" .. ns.groupSize
     group.count:SetText(group.countText)
@@ -366,7 +363,7 @@ function ns.CreateBoard(panel, window, boardHeight)
         W.StepOnWheel(target, stepPage)
     end
     local benchRows, layoutBench = createBenchSeats(benchGrid, window, panel:GetWidth() - 2 * cardInset, stepPage)
-    local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No reserves")
+    local benchEmpty = W.Text(benchGrid, nil, W.colors.faint, "No Reserves")
     benchEmpty:SetPoint("TOP", 0, -13)
 
     local filters = window.guildList.filters

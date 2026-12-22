@@ -22,27 +22,27 @@ end
 ns.optionDefinitions = {
     {
         section = "Roster", key = OptionKey.showSpecIcons, default = true,
-        label = "Show spec icons",
+        label = "Show Spec Icons",
         hint = "Replace class icons with spec icons when a player’s spec is known.",
     },
     {
         key = OptionKey.expandTooltips, default = false,
-        label = "Automatically expand tooltips",
+        label = "Automatically Expand Tooltips",
         hint = "Show names in Composition without holding Shift.",
     },
     {
         key = OptionKey.rememberFilters, default = false,
-        label = "Remember roster filters",
+        label = "Remember Roster Filters",
         hint = "Keep each guild’s filters between sessions. Search text stays temporary.",
     },
     {
         section = "New Plans", key = OptionKey.defaultTeamSize, default = 20, choices = teamSizes,
-        label = "Default team size",
+        label = "Default Team Size",
         hint = "Choose the number of players on each team in a new plan.",
     },
     {
         key = OptionKey.defaultTeamCount, default = 1, choices = teamCounts,
-        label = "Default team count",
+        label = "Default Team Count",
         hint = "Choose how many teams to start with. Team size determines the limit.",
     },
 }

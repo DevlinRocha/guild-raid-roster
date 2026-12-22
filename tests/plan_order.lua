@@ -28,6 +28,7 @@ local now = created
 time = function(fields) return fields and os.time(fields) or now end
 date = os.date
 local ns = dofile("tests/support/load_addon.lua")
+local assertTitleCase = dofile("tests/support/assert_title_case.lua")
 ns.AnalyzePlan = noop
 ns.CreateBoard, ns.CreateSummary, ns.CreateGuildList = widget, widget, widget
 ns.CreateGuildPermissions, ns.CreateCoverageOptions = widget, widget
@@ -270,7 +271,7 @@ library:Open("drafts")
 searchFor("raid", draft.plan)
 local overlay, planDialog = window.dialogs.overlay, window.dialogs.plan
 local planCount, active = #scope.order, window.plan
-library.buttons["New plan"].click()
+library.buttons["New Plan"].click()
 assert(planDialog.title:GetText() == "New Plan")
 assert(overlay.active == planDialog and planDialog.buttons.Back:IsShown())
 planDialog.input:SetText("Unsaved plan")
@@ -361,30 +362,30 @@ do
     window:Move(druid.id, "slots", 1)
     local editor = window.dialogs.player
     editor:Open(druid)
-    local function spec(label, index)
+    local function chooseBuildOption(label, index)
         for _, button in ipairs(toggles) do
             if button.text == label then
                 index = index - 1
                 if index == 0 then button:click() return button.parent end
             end
         end
-        error("Missing spec " .. label)
+        error("Missing build option " .. label)
     end
     local function talent(card, id)
         for _, row in ipairs(talentRows) do
             if row.parent == card and row.shown and row.effect.id == id then return row.options end
         end
     end
-    local main, off = spec("Feral Combat", 1), spec("Feral Combat", 2)
+    local main, off = chooseBuildOption("Feral Combat", 1), chooseBuildOption("Feral Combat", 2)
     local pack, other = talent(main, 17007), talent(off, 17007)
     assert(pack.Assumed.checked and other.Assumed.checked and talent(main, 1238122))
     pack.Taken:click()
-    other["Not taken"]:click()
-    assert(pack.Taken.checked and not pack.Assumed.checked and other["Not taken"].checked)
-    spec("Restoration", 2)
+    other["Not Taken"]:click()
+    assert(pack.Taken.checked and not pack.Assumed.checked and other["Not Taken"].checked)
+    chooseBuildOption("Restoration", 2)
     assert(not talent(off, 17007) and talent(main, 17007).Taken.checked)
-    spec("Feral Combat", 2)
-    assert(talent(off, 17007)["Not taken"].checked)
+    chooseBuildOption("Feral Combat", 2)
+    assert(talent(off, 17007)["Not Taken"].checked)
     editor:Submit()
     assert(druid.mainTalents[17007] and druid.offTalents[17007] == false)
     window:ToggleOffSpec(druid.id)
@@ -415,8 +416,10 @@ do
     assert(plan.lockedPeople.druid.offTalents[17007] == false and saved.offTalents[17007] == false)
     Plans.SetLocked(scope, plan, false)
     editor:Open(druid)
-    spec("No spec", 2)
+    chooseBuildOption("No Role", 1)
+    chooseBuildOption("No Spec", 2)
     editor:Submit()
+    assert(druid.mainRole == "UNKNOWN" and ns.SpecText(druid, "main") == "Feral Combat / No Role")
     assert(not druid.offSpec and not druid.offTalents)
 end
 print("Passed talent controls, cancellation, spec changes, history, snapshot validation and locks")
@@ -584,26 +587,55 @@ do
     window:BeginTeamDrag(2, owner)
     window:EndDrag()
     assert(window.focusGroup == 8 and window.team == 4 and plan.groupNames[8] == "Melee")
-    local menu, actions = widget(), {}
-    function menu:CreateButton(label, action)
-        actions[label] = action or self
+    local menu, destinations, actions = widget(), widget(), {}
+    function destinations:CreateButton(label, action)
+        assertTitleCase(label)
+        actions[label] = action
         return self
+    end
+    function menu:CreateButton(label, action)
+        -- Check the final caption, including any words supplied by the destination.
+        assertTitleCase(label)
+        actions[label] = action or self
+        return action and self or destinations
     end
     menu.CreateRedHighlightButton = menu.CreateButton
     function W.Menu(_, build) build(menu) end
     window:OpenGroupMenu(owner, 8)
-    assert(not actions["Rename group"], "Ignore mouse-up immediately after a drag")
+    assert(not actions["Rename Group"], "Ignore mouse-up immediately after a drag")
     now = now + 1
     window:OpenGroupMenu(owner, 8)
-    assert(actions["Rename group"])
+    assert(actions["Rename Group"])
     window:PopulatePlanMenu(menu, plan, "plans", "options")
-    assert(actions["Edit plan"] and actions["Delete plan"] and actions["Copy as text"])
-    assert(actions["Save to History"] and actions["Move to Drafts"] and actions["Publish to guild"])
-    assert(actions["Duplicate to"] and actions["My Plans"] and actions["Drafts"])
-    assert(actions["Lock plan"])()
+    assert(actions["Edit Plan"] and actions["Delete Plan"] and actions["Copy as Text"])
+    assert(actions["Save to History"] and actions["Move to Drafts"] and actions["Publish to Guild"])
+    assert(actions["Duplicate To"] and actions["My Plans"] and actions["Drafts"])
+    assert(actions["Lock Plan"])()
     assert(plan.locked and not window:CanEditPlan())
     window:SelectPlan(a.id)
-    actions["Rename group"]()
+    actions["Rename Group"]()
     assert(window.dialogs.group.plan ~= plan, "An old menu cannot edit another plan")
+
+    local function expectAction(source, kind, expected)
+        for _, menuType in pairs(ns.planMenu) do
+            actions = {}
+            window:PopulatePlanMenu(menu, source, kind, menuType, yes)
+            assert(actions[expected], "Missing " .. menuType .. " action: " .. expected)
+        end
+    end
+    expectAction(plan, "plans", "Unlock Plan")
+    expectAction(duplicate.plan, "drafts", "Delete Guild Draft")
+    expectAction(restored, "published", "Delete Published Plan")
+    expectAction(saved, "history", "Delete History Entry")
+    expectAction(plan, "working", "Save Draft")
+    for source, label in pairs({
+        plans = "Restore to My Plans", history = "Restore to History",
+        drafts = "Restore to Drafts", published = "Restore to Published Plans",
+    }) do
+        local deleted = {}
+        Plans.KeepDeleted(scope, source, deleted)
+        expectAction(deleted, "deleted", label)
+        Plans.ForgetDeleted(scope, deleted)
+    end
 end
-print("Passed drag focus, click suppression, roster menus, plan locking and stale callbacks")
+print("Passed drag focus, click suppression, plan menus, action casing, locking and stale callbacks")

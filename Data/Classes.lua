@@ -5,13 +5,13 @@ ns.groupSize = 5
 ns.maxLevel = 60
 ns.assignedRoles = { "TANK", "HEALER", "MELEE", "RANGED" }
 ns.roleOrder = { unpack(ns.assignedRoles) }
-ns.roleOrder[#ns.roleOrder + 1] = ns.unassignedRole
+ns.roleOrder[#ns.roleOrder + 1] = ns.noRole
 ns.roles = {
     TANK = { name = "Tank", singular = "tank", plural = "tanks", color = { 0.54, 0.76, 0.95 } },
     HEALER = { name = "Healer", singular = "healer", plural = "healers", color = { 0.54, 0.84, 0.61 } },
     MELEE = { name = "Melee", singular = "melee", color = { 0.95, 0.70, 0.48 } },
     RANGED = { name = "Ranged", singular = "ranged", color = { 0.81, 0.68, 0.95 } },
-    [ns.unassignedRole] = { name = "Unassigned", singular = "unassigned", color = { 0.64, 0.61, 0.55 } },
+    [ns.noRole] = { name = "No Role", singular = "with no role", color = { 0.64, 0.61, 0.55 } },
 }
 
 -- Match the class row on the Forever character creation screen.
@@ -66,7 +66,7 @@ ns.classes = {
 
 function ns.ClassName(token)
     return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[token]
-        or ns.classes[token] and ns.classes[token].name or "Unknown class"
+        or ns.classes[token] and ns.classes[token].name or "Unknown Class"
 end
 
 local specIconsByClass = {}
@@ -106,16 +106,16 @@ function ns.Role(player, choice)
     local override = player[choice .. "Role"]
     if ns.roles[override] then return override end
     local spec = ns.Spec(player, choice)
-    return spec and spec[3] or ns.unassignedRole
+    return spec and spec[3] or ns.noRole
 end
 
 function ns.HasOffSpec(player)
-    return ns.Spec(player, ns.specChoice.off) ~= nil or ns.Role(player, ns.specChoice.off) ~= ns.unassignedRole
+    return ns.Spec(player, ns.specChoice.off) ~= nil or ns.Role(player, ns.specChoice.off) ~= ns.noRole
 end
 
 function ns.SpecText(player, choice)
     local spec = ns.Spec(player, choice)
     local role = ns.Role(player, choice)
-    if not spec and role == ns.unassignedRole then return ns.labels.noSpec end
+    if not spec and role == ns.noRole then return ns.labels.noSpec end
     return (spec and spec[2] or ns.labels.noSpec) .. " / " .. ns.roles[role].name
 end

@@ -13,7 +13,8 @@ ns.planMenu = { context = "context", options = "options" }
 ns.filterGroup = { roles = "roles", classes = "classes" }
 ns.guildPermission = { view = "view", edit = "edit", publish = "publish" }
 ns.specChoice = { main = "main", off = "off" }
-ns.unassignedRole = "UNKNOWN"
+-- This ID is shared by saved profiles, filters and guild plan snapshots.
+ns.noRole = "UNKNOWN"
 
 -- Each preference uses the same key in SavedVariables and both settings menus.
 ns.optionKey = {
@@ -26,6 +27,6 @@ ns.optionKey = {
 
 -- The estimator, roster highlights and summary use the same status values.
 ns.coverageStatus = {
-    available = "Available", assumed = "Assumed", check = "Check", setSpec = "Set spec",
-    missing = "Missing", partial = "Partial", onBench = "On bench",
+    available = "Available", assumed = "Assumed", check = "Check", setSpec = "Set Spec",
+    missing = "Missing", partial = "Partial", onBench = "On Bench",
 }
