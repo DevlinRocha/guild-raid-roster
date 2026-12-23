@@ -64,22 +64,25 @@ function Raid.Read()
     return group
 end
 
+function Raid.MoveProblem(group)
+    if group.raid and not visible(UnitIsGroupLeader("player")) and not visible(UnitIsGroupAssistant("player")) then
+        return "Only the raid leader or an assistant can arrange groups."
+    end
+    if not SetRaidSubgroup or not SwapRaidSubgroup then return "Raid moves are unavailable." end
+end
+
 function Raid.Problem(group, action, job)
     if action ~= Action.invite and not group.raid then return "Join a raid to use this action." end
     if action == Action.import then return end
     if InCombatLockdown() then return "Wait until combat ends, then refresh." end
-    local leader = visible(UnitIsGroupLeader("player"))
     if action == Action.apply then
-        if not leader and not visible(UnitIsGroupAssistant("player")) then
-            return "Only the raid leader or an assistant can arrange groups."
-        end
-        if not SetRaidSubgroup or not SwapRaidSubgroup then return "Raid moves are unavailable." end
+        return Raid.MoveProblem(group)
     else
         if not C_PartyInfo or not C_PartyInfo.InviteUnit then return "Group invites are unavailable." end
         if not group.raid then
             if not C_PartyInfo.ConvertToRaid then return "Raid conversion is unavailable." end
             if #group.members > 1 then
-                if not leader then return "Only the party leader can convert the party to a raid." end
+                if not visible(UnitIsGroupLeader("player")) then return "Only the party leader can convert the party to a raid." end
                 if job and job.converting then return end
                 if C_PartyInfo.AllowedToDoPartyConversion and not C_PartyInfo.AllowedToDoPartyConversion(true) then
                     return "WoW does not allow this party to convert to a raid."
@@ -96,6 +99,11 @@ end
 local moveTimeout, conversionTimeout, inviteTimeout = 5, 30, 65
 local function stop(message)
     return true, message, true
+end
+
+local function requestMove(person, to, other)
+    if other then return pcall(SwapRaidSubgroup, person.index, other.index) end
+    return pcall(SetRaidSubgroup, person.index, to)
 end
 
 -- Return completion, status and an optional failure flag. Never send another
@@ -116,14 +124,8 @@ local function advanceMoves(job, group, now)
     local step = job.steps[job.next]
     if not step then return true, "Raid groups updated. All matched players are in their planned groups." end
     local first, other = group.byGUID[step.guid], group.byGUID[step.swap]
-    local ok
-    if other then
-        ok = pcall(SwapRaidSubgroup, first.index, other.index)
-        expected.byGUID[other.guid].group = first.group
-    else
-        ok = pcall(SetRaidSubgroup, first.index, step.to)
-    end
-    if not ok then return stop("WoW blocked a group change. Refresh to see the remaining moves.") end
+    if not requestMove(first, step.to, other) then return stop("WoW blocked a group change. Refresh to see the remaining moves.") end
+    if other then expected.byGUID[other.guid].group = first.group end
     expected.byGUID[first.guid].group = step.to
     job.deadline, job.next = now + moveTimeout, job.next + 1
     return false, ("Arranging groups… %d of %d changes confirmed."):format(job.next - 2, #job.steps)
@@ -133,13 +135,106 @@ local function inviteProgress(job)
     return ns.CountLabel(job.sent, "invite requested", "invites requested") .. ns.separator .. job.skipped .. " skipped"
 end
 
+-- Re-evaluate one step at a time, since more players may join during a move.
+-- Only swap two unsettled invitees. Never evict an existing raid member.
+local function nextPlacement(group, arrivals)
+    local counts, misplaced = {}, {}
+    for _, person in ipairs(group.members) do
+        counts[person.group] = (counts[person.group] or 0) + 1
+        if arrivals[person.guid] then misplaced[person.group] = person end
+    end
+    local candidate, swap
+    for _, person in ipairs(group.members) do
+        local to = arrivals[person.guid]
+        if to then
+            if (counts[to] or 0) < ns.groupSize then return person end
+            local other = misplaced[to]
+            if other then
+                if arrivals[other.guid] == person.group then return person, other end
+                candidate, swap = person, other
+            end
+        end
+    end
+    return candidate, swap
+end
+
+-- Capture party acceptances too, even when conversion takes longer than
+-- the remaining invitation window. Bind name-only guests to their live GUID.
+local function acceptInvite(job, person, now)
+    local key = job.invited[person.guid] and person.guid or normalizeName(person.fullName)
+    local invite = job.invited[key]
+    if not invite then return false end
+    if job.arrivals then
+        if now > invite.expires then return false end
+        job.arrivals[person.guid] = invite.group
+        job.invited[key] = nil
+    end
+    return true
+end
+
+-- Invitations outlive the sending queue. Retire each invitee once their
+-- placement is confirmed so a later manual move stays in effect.
+local function advancePlacements(job, group, now)
+    local problem = Raid.MoveProblem(group)
+    if problem then return stop(problem) end
+    local arrivals = job.arrivals
+    for _, person in ipairs(group.members) do acceptInvite(job, person, now) end
+    local step = job.pendingMove
+    if step then
+        local first, other = group.byGUID[step.guid], group.byGUID[step.swap]
+        if not first or (step.swap and not other) then return stop("A player left during a group change.") end
+        if first.group ~= step.to or (other and other.group ~= step.from) then
+            if now >= step.deadline then return stop("WoW did not confirm the group change. Check the raid groups.") end
+            return false, "Waiting for WoW to confirm the group change…"
+        end
+        job.pendingMove = nil
+    end
+    local blocked = 0
+    for guid, to in pairs(arrivals) do
+        local person = group.byGUID[guid]
+        if not person or person.group == to then
+            arrivals[guid] = nil
+            if person then job.placed = job.placed + 1 end
+        else
+            blocked = blocked + 1
+        end
+    end
+    if blocked > 0 then
+        local first, other = nextPlacement(group, arrivals)
+        if first then
+            local to = arrivals[first.guid]
+            if not requestMove(first, to, other) then return stop("WoW blocked an invitee's group change.") end
+            job.pendingMove = {
+                guid = first.guid, swap = other and other.guid, from = first.group, to = to, deadline = now + moveTimeout,
+            }
+            return false, ("Moving %s to group %d…"):format(first.fullName, to)
+        end
+    end
+    if job.targets[job.next] then return end -- Continue sending the batch.
+    local waiting, deadline = 0, now
+    for _, invite in pairs(job.invited) do
+        if invite.expires > now then
+            waiting, deadline = waiting + 1, math.max(deadline, invite.expires)
+        end
+    end
+    local progress = inviteProgress(job) .. ns.separator .. job.placed .. " placed"
+    if waiting > 0 then
+        return false, ("%s · Waiting for %d to join (%ds)"):format(progress, waiting, math.ceil(deadline - now))
+    end
+    if blocked > 0 then
+        return stop(("%s. Full groups blocked %d. Review %s."):format(progress, blocked, ns.labels.raidActions[Action.apply]))
+    end
+    if job.placed < job.sent then progress = progress .. ns.separator .. (job.sent - job.placed) .. " absent" end
+    return true, progress
+end
+
 local function advanceInvites(job, group, byId, now)
     local size = #group.members
     if not group.raid and size > 1 then
         -- Only convert the original party or one formed by this batch.
         for _, person in ipairs(group.members) do
-            if not job.group.byGUID[person.guid] and not job.invited[person.guid]
-                and not job.invited[normalizeName(person.fullName)] then
+            if not job.group.byGUID[person.guid] and not (job.arrivals and job.arrivals[person.guid])
+                and not acceptInvite(job, person, now) then
                 return stop("The party changed unexpectedly. Refresh before converting it.")
             end
         end
@@ -163,6 +258,10 @@ local function advanceInvites(job, group, byId, now)
         end
     else
         job.inRaid = true
+        if job.arrivals then
+            local done, text, failed = advancePlacements(job, group, now)
+            if done ~= nil then return done, text, failed end
+        end
         if not job.targets[job.next] then return true, inviteProgress(job) end
         if size >= Plans.maxPlayers then return stop("The raid is full. " .. inviteProgress(job)) end
     end
@@ -178,9 +277,9 @@ local function advanceInvites(job, group, byId, now)
     if not joined and name and normalizeName(name) == target.key
         and (not member or not target.guid or not member.guid or member.guid == target.guid) then
         if not pcall(C_PartyInfo.InviteUnit, name) then return stop("WoW blocked an invitation. " .. inviteProgress(job)) end
-        job.invited[target.guid or target.key] = true
         job.sent, job.batch = job.sent + 1, job.batch + 1
         job.deadline = now + inviteTimeout
+        job.invited[target.guid or target.key] = { group = target.group, expires = job.deadline }
     else
         job.skipped = job.skipped + 1
     end
@@ -192,6 +291,7 @@ function Raid.Start(preview)
     return {
         action = preview.action, group = preview.group, steps = preview.steps, targets = preview.targets,
         next = 1, sent = 0, skipped = 0, batch = 0, invited = {},
+        arrivals = preview.placeOnJoin and {} or nil, placed = 0,
         inRaid = preview.group.raid, wasGrouped = #preview.group.members > 1,
     }
 end

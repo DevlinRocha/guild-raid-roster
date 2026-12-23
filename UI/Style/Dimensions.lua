@@ -74,6 +74,7 @@ style.dialog = {
 style.raidDialog = {
     width = 536, height = 424, planTop = 32, teamWidth = 196, summaryTop = 66,
     listTop = 92, listHeight = 228, detailWidth = 224, statusTop = 332, actionWidth = 128,
+    placementHeight = style.control.checkboxSize + gap.md,
 }
 style.planDialog = {
     width = 400, height = 210, nameTop = 40, inputTop = 55, sizeTop = 88, countTop = 114,

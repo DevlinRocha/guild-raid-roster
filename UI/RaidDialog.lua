@@ -58,6 +58,15 @@ function ns.CreateRaidDialog(overlay, window)
         panel:RefreshPreview()
     end)
     refresh:SetPoint("BOTTOMLEFT", dialog.footerInset, dialog.footerBottom)
+    local placement = W.Checkbox(panel)
+    placement:SetPoint("BOTTOMLEFT", dialog.inset, dialog.footerBottom + ns.style.control.buttonHeight + gap.md)
+    local placementLabel = W.Text(placement, W.fonts.text, W.colors.text, labels.placeOnJoin)
+    placementLabel:SetPoint("LEFT", placement, "RIGHT", gap.xs, 0)
+    placement:SetHitRectInsets(0, -gap.xs - placementLabel:GetUnboundedStringWidth(), 0, 0)
+    placement:SetScript("OnClick", function(self)
+        panel.placeOnJoin = self:GetChecked() == true
+        panel:RefreshPreview()
+    end)
 
     local function message(text, color)
         W.Color(status, color)
@@ -73,7 +82,7 @@ function ns.CreateRaidDialog(overlay, window)
         if panel.mode == Action.import and not window:CanEditPlan() then
             return { rows = {}, problem = window:EditHint() or "This plan is read-only." }
         end
-        return Sync.Preview(panel.mode, panel.scope, panel.plan, panel.team, window.members)
+        return Sync.Preview(panel.mode, panel.scope, panel.plan, panel.team, window.members, panel.placeOnJoin)
     end
 
     function panel:RefreshPreview(preview)
@@ -84,6 +93,7 @@ function ns.CreateRaidDialog(overlay, window)
         list:SetItems(self.preview.rows, true, metrics.listHeight - 2 * W.listInset)
         message(self.preview.problem or self.preview.hint, self.preview.problem and W.colors.hint or W.colors.muted)
         local convertOnly = self.preview.targets and #self.preview.targets == 0 and not self.preview.problem
+        placement:SetEnabled(self.preview.targets ~= nil and #self.preview.targets > 0)
         self.action:SetText(convertOnly and labels.convertToRaid or confirm[self.mode])
         self.action:SetEnabled(not self.preview.problem)
         cancel:SetText(labels.cancel)
@@ -92,6 +102,10 @@ function ns.CreateRaidDialog(overlay, window)
     function panel:Open(plan, mode)
         if self.job or plan ~= window.plan then return end
         self.mode, self.plan, self.scope, self.team = mode, plan, window:PlanScope(), window.team
+        self.placeOnJoin = false
+        placement:SetChecked(false)
+        placement:SetShown(mode == Action.invite)
+        self:SetHeight(metrics.height + (mode == Action.invite and metrics.placementHeight or 0))
         self.title:SetText(labels.raidActions[mode])
         planLabel:SetText(plan.name)
         planLabel:SetWidth(metrics.width - 2 * dialog.inset - (plan.teamSize and metrics.teamWidth + gap.md or 0))
@@ -105,6 +119,7 @@ function ns.CreateRaidDialog(overlay, window)
         panel.job = nil
         refresh:SetEnabled(true)
         teamPicker:SetEnabled(true)
+        placement:SetEnabled(true)
     end
     panel:SetScript("OnHide", stop)
 
@@ -148,6 +163,7 @@ function ns.CreateRaidDialog(overlay, window)
         self.action:SetEnabled(false)
         refresh:SetEnabled(false)
         teamPicker:SetEnabled(false)
+        placement:SetEnabled(false)
         self:SetScript("OnUpdate", advance)
         advance(self, requestInterval)
     end

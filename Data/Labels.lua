@@ -43,6 +43,7 @@ ns.labels = {
     },
     applyChanges = "Apply Changes", updatePlan = "Update Plan", inviteAll = "Invite All",
     convertToRaid = "Convert to Raid",
+    placeOnJoin = "Place Invitees in Assigned Groups",
     deletePublishedPlan = "Delete Published Plan", deleteHistoryEntry = "Delete History Entry",
     deletePermanently = "Delete Permanently",
     restoreTo = {

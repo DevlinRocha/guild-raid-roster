@@ -292,12 +292,152 @@ do
 end
 print("Passed solo invitations, conversion, pending accepts, unrelated parties, timeouts and invite permissions")
 
+local function placePreview(plan, team)
+    return Sync.Preview(Action.invite, scope, plan, team, {}, true)
+end
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    assign(plan, 6, character("Manual"))
+    local job = start(preview(Action.invite, plan))
+    assert(not tick(job))
+    units[2] = character("Manual", 1)
+    assert(tick(job) and moves == 0 and units[2].group == 1)
+
+    -- A still-open batch must not act on expired invites or send a move twice.
+    units[2] = nil
+    job = start(placePreview(plan))
+    assert(not tick(job))
+    units[2] = character("Manual", 1)
+    assert(tick(job, 66) and moves == 0)
+    units[2] = nil
+    job = start(placePreview(plan))
+    assert(not tick(job))
+    units[2], stall = character("Manual", 1), true
+    assert(not tick(job) and moves == 1)
+    expectStop(job, 6)
+    assert(moves == 1)
+end
+
+do
+    reset(false)
+    local plan = newPlan(20, 10)
+    assign(plan, 1, character("Otherteam"))
+    assign(plan, 11, self)
+    assign(plan, 16, character("First"))
+    local result = placePreview(plan, 2)
+    assert(result.placeOnJoin and result.targets[1].group == 2 and result.rows[2].detail:find("Group 2"))
+    assert(not Sync.Same(result, preview(Action.invite, plan, 2)))
+    local job = start(result)
+    assert(not tick(job) and #invites == 1 and moves == 0)
+    units[2] = character("First", 1)
+    assert(not tick(job, 64) and converted == 1 and moves == 0)
+    assert(not tick(job, 2) and converted == 1 and moves == 0)
+    raid = true
+    assert(not tick(job) and moves == 1 and units[2].group == 2)
+    local done, _, failed = tick(job)
+    assert(done and not failed and job.placed == 1)
+end
+
+-- New arrivals can change indices while a move is awaiting acknowledgement.
+-- An invitee who is already settled must not be moved again.
+do
+    reset(true)
+    local plan = newPlan(10)
+    assign(plan, 6, character("Early"))
+    assign(plan, 7, character("Later"))
+    assign(plan, 8, character("Absent"))
+    assign(plan, 9, self)
+    local job = start(placePreview(plan))
+    assert(not tick(job) and #invites == 1)
+    units[2] = character("Early", 1)
+    stall = true
+    assert(not tick(job) and moves == 1 and #invites == 1)
+    units[2], units[4] = character("Unrelated", 1), units[2]
+    assert(not tick(job) and moves == 1)
+    units[4].group, stall = 2, false
+    assert(not tick(job) and job.placed == 1 and #invites == 2)
+    units[4].group = 1
+    assert(not tick(job) and #invites == 3 and moves == 1)
+    local done, message = tick(job)
+    assert(not done and message:find("Waiting"))
+    units[3] = character("Later", 1)
+    assert(not tick(job) and moves == 2 and units[3].group == 2)
+    assert(not tick(job) and job.placed == 2)
+    assert(self.group == 1 and units[2].group == 1 and units[4].group == 1)
+    done, message = tick(job, 66)
+    assert(done and message:find("1 absent") and moves == 2)
+end
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    assign(plan, 1, character("Left"))
+    assign(plan, 6, character("Right"))
+    for i = 2, 8 do units[i] = character("Existing" .. i, i <= 4 and 1 or 2) end
+    local job = start(placePreview(plan))
+    assert(not tick(job) and not tick(job))
+    units[9], units[10] = character("Right", 1), character("Left", 2)
+    assert(not tick(job) and moves == 1)
+    assert(tick(job) and job.placed == 2 and units[9].group == 2 and units[10].group == 1)
+    units[9], units[10] = nil, character("Existing", 2)
+    plan.slots[1] = nil
+    job = start(placePreview(plan))
+    assert(not tick(job))
+    units[9] = character("Right", 1)
+    local done, message, failed = tick(job)
+    assert(done and failed and message:find("Full groups") and moves == 1 and units[10].group == 2)
+end
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    local guest = Plans.NewGuest(db, scope, "Visitor-Away", "PRIEST", plan)
+    plan.slots[6] = { id = guest.id }
+    leader = false
+    assert(placePreview(plan).problem and not preview(Action.invite, plan).problem)
+    assistant = true
+    local job = start(placePreview(plan))
+    assert(not tick(job))
+    units[2] = character("Visitor", 1)
+    assert(not tick(job) and moves == 0)
+    units[3] = character("Visitor", 1, "Away")
+    assert(not tick(job) and moves == 1 and units[3].group == 2 and units[2].group == 1)
+    assert(tick(job) and job.placed == 1)
+    units[3] = nil
+    job = start(placePreview(plan))
+    assert(not tick(job))
+    units[3] = character("Visitor", 1, "Away")
+    combat = true
+    expectStop(job)
+    combat = false
+    units[3] = nil
+    job = start(placePreview(plan))
+    assert(not tick(job))
+    units[3] = character("Visitor", 1, "Away")
+    assistant = false
+    expectStop(job)
+    assert(moves == 1)
+end
+print("Passed invitee placement, late conversion, timing, split teams, full groups, guests and permission loss")
+
 do
     reset(true)
     local plan = newPlan(10)
     assign(plan, 6, self)
     assign(plan, 7, character("Guest"))
+    local createCheck, controls = ns.Widgets.Checkbox, {}
+    function ns.Widgets.Checkbox(parent, ...)
+        local check = createCheck(parent, ...)
+        controls[parent] = check
+        function check:SetChecked(value) self.checked = value end
+        function check:GetChecked() return self.checked end
+        function check:SetEnabled(value) self.enabled = value end
+        return check
+    end
     local window = ns.CreateWindow(db)
+    ns.Widgets.Checkbox = createCheck
     window.frame:Show()
     window:SetRoster(ns.personalScope, nil, scope, {}, {}, 0)
     window:SelectPlan(plan.id)
@@ -309,8 +449,9 @@ do
     menu.CreateRedHighlightButton = menu.CreateButton
     window.manage:populate(menu)
     local dialog = window.dialogs.raid
+    local check = assert(controls[dialog])
     actions[labels.raidActions[Action.apply]]()
-    assert(dialog.preview and moves == 0)
+    assert(dialog.preview and moves == 0 and not check:IsShown())
     units[2] = character("Arrival", 1)
     dialog:Submit()
     assert(moves == 0 and not dialog.job)
@@ -319,13 +460,18 @@ do
     dialog:OnUpdate(1)
     assert(not dialog.job)
     actions[labels.raidActions[Action.invite]]()
-    assert(#invites == 0)
+    assert(#invites == 0 and check:IsShown() and not check:GetChecked() and check.enabled)
+    check:SetChecked(true)
+    check:OnClick()
+    assert(dialog.preview.placeOnJoin and #invites == 0)
     dialog:Submit()
-    assert(#invites == 1 and dialog.job)
+    assert(#invites == 1 and dialog.job and dialog.job.arrivals and not check.enabled)
     dialog:OnHide()
     assert(not dialog.job and not rawget(dialog, "OnUpdate"))
+    actions[labels.raidActions[Action.invite]]()
+    assert(not dialog.preview.placeOnJoin and not check:GetChecked())
     actions[labels.raidActions[Action.import]]()
-    assert(not dialog.preview.problem)
+    assert(not dialog.preview.problem and not check:IsShown())
     Plans.SetLocked(scope, plan, true)
     dialog:Submit()
     assert(plan.slots[7] and dialog.preview.problem)

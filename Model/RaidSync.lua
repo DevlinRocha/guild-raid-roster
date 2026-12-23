@@ -247,27 +247,38 @@ local function prepareInvites(preview)
         elseif #targets >= available then
             reason = "No raid space"
         else
-            targets[#targets + 1] = { id = target.id, guid = target.guid, fullName = name, key = normalizeName(name) }
+            targets[#targets + 1] = {
+                id = target.id, guid = target.guid or item.player.guid, fullName = name,
+                key = normalizeName(name), group = item.group,
+            }
         end
         if reason then skipped = skipped + 1 end
-        addRow(preview, name, reason or "Invite", reason and "muted" or "accent")
+        local detail = ns.labels.invite
+        if preview.placeOnJoin then detail = detail .. ns.separator .. ns.labels.group .. " " .. item.group end
+        addRow(preview, name, reason or detail, reason and "muted" or "accent")
     end
     preview.targets = targets
     preview.summary = ("%d to invite  ·  %d skipped  ·  %d in group"):format(#targets, skipped, #group.members)
     if #targets == 0 then
+        preview.placeOnJoin = false
         if group.raid or not canConvert then return "No assigned players are eligible for an invitation." end
         preview.hint = "Convert your existing party to a raid. No additional invitations will be sent."
     elseif group.raid then
-        preview.hint = "Invite assigned players only. The bench and current groups stay unchanged."
+        preview.hint = preview.placeOnJoin and "Only players invited by this batch will move."
+            or "Invite assigned players only. The bench and current groups stay unchanged."
     elseif #group.members > 1 then
         preview.hint = "Convert your existing party to a raid, then send invitations. Current members stay in the raid."
     else
         preview.hint = "Invite up to four players first. Once someone joins, convert to a raid and invite the rest."
     end
+    if preview.placeOnJoin then
+        preview.hint = preview.hint .. " Keep this open while invitees join."
+        return Raid.MoveProblem(group)
+    end
 end
 
-function Sync.Preview(action, scope, plan, team, members)
-    local preview = { action = action, rows = {} }
+function Sync.Preview(action, scope, plan, team, members, placeOnJoin)
+    local preview = { action = action, rows = {}, placeOnJoin = action == Action.invite and placeOnJoin == true }
     if plan.teamSize and not Plans.TeamBounds(plan, team) then
         preview.problem = "Select a team to preview this action."
         return preview
@@ -297,6 +308,7 @@ end
 
 function Sync.Same(before, after)
     if not before or before.problem or after.problem or before.summary ~= after.summary or before.hint ~= after.hint
+        or before.placeOnJoin ~= after.placeOnJoin
         or before.first ~= after.first or before.last ~= after.last or #before.rows ~= #after.rows
         or #before.group.members ~= #after.group.members or before.group.raid ~= after.group.raid then return false end
     for _, person in ipairs(before.group.members) do

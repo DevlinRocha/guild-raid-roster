@@ -24,7 +24,11 @@ Open **Options → Raid Sync** or right-click a plan in **Plan Library**. Choose
 - **Apply Plan to Raid** moves or swaps current raiders into their assigned groups. You need to be raid leader or assistant and out of combat. Missing players stay in the plan. An unplanned raider may need to swap out of a full group. Check those moves in the preview. No one is kicked or invited by this action.
 - **Update Plan from Raid** copies live groups into an unlocked personal plan or an editable guild revision. It retains specs, promotes matching reserves, adds new guild members or guests, and benches absent players. Other teams stay intact. Resolve any assignments that overlap another team or exceed the selected team’s group count before importing. Use **Save Draft** or **Publish to Guild** separately to share a revision.
 
-When inviting from solo play, GRR starts with up to four invitations. Once someone accepts, GRR requests raid conversion and waits for WoW to confirm it before inviting the rest. If nobody joins within 65 seconds, GRR tries the next batch. If you already lead a party, GRR requests conversion first. Accept any additional prompts from WoW. Once players have joined, use **Apply Plan to Raid** to arrange them.
+When inviting from solo play, GRR starts with up to four invitations. Once someone accepts, GRR requests raid conversion and waits for WoW to confirm it before inviting the rest. If nobody joins within 65 seconds, GRR tries the next batch. If you already lead a party, GRR requests conversion first. Accept any additional prompts from WoW.
+
+To arrange players as they join, check **Place Invitees in Assigned Groups** in the invitation preview. Review the group beside each name, then click **Invite All**. The checkbox starts off each time you open the dialog. Keep it open while GRR waits up to 65 seconds per invitation. Players who joined the initial party move after raid conversion. You must be raid leader or assistant and out of combat.
+
+GRR can swap two new arrivals who still need placement. It leaves existing raiders and players already placed alone, including anyone you move manually afterward. If a group is full or someone accepts after the wait ends, use **Apply Plan to Raid** to review the remaining moves.
 
 Keep the dialog open while GRR works. **Cancel** or closing the window stops future requests. Completed moves and invitations already sent remain in effect. Use **Refresh** to check progress after an interruption. If the lineup changes before you confirm, GRR refreshes the preview for another review.
 
