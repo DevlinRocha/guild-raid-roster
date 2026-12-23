@@ -98,6 +98,12 @@ events:SetScript("OnEvent", function(self, event, arg)
             end
             if window and window.frame:IsShown() then
                 window.options:Refresh()
+                if key == OptionKey.placeOnJoin then
+                    local raid = window.dialogs.raid
+                    if raid.mode == ns.raidAction.invite and window.dialogs.overlay.active == raid then
+                        raid:RefreshPreview()
+                    end
+                end
                 if key == OptionKey.showSpecIcons or key == OptionKey.expandTooltips then window:Refresh() end
             end
         end)

@@ -222,7 +222,11 @@ assert(-first.point[3] + first.height <= window.sidePaneHeight, "Shortcut row fa
 assert(first.point[3] == second.point[3] and first.point[2] + second.width < second.point[2])
 assert(not window.selector.parent:IsVisible() and panel.gear:IsVisible() and defaults:IsVisible())
 assert(defaults:GetText() == labels.defaults and defaults.point[1] == "TOPRIGHT" and not reset:IsVisible())
-assert(#checks == 3 and checks[1].checked and checks[2].checked and not checks[3].checked)
+assert(#checks == 4 and checks[1].checked and checks[2].checked and not checks[3].checked)
+assert(checks[4].checked == false and native.placeOnJoin:GetValue() == false)
+checks[4]:SetChecked(true)
+checks[4]:OnClick()
+assert(native.placeOnJoin:GetValue() and db.options.placeOnJoin)
 checks[2]:SetChecked(false)
 checks[2]:OnClick()
 assert(native.expandTooltips:GetValue() == false and db.options.expandTooltips == false)
@@ -295,6 +299,33 @@ window:SetRoster(ns.personalScope, nil, scope, { priest }, { mira = priest }, 0)
 assert(window.guildList.label:GetText() == "1 shown  ·  0 online")
 window:SelectPlan(plan.id)
 window:SetGroup(1)
+do
+    -- Isolate the roster APIs while exercising real startup and setting callbacks.
+    local raid, placement = window.dialogs.raid
+    for _, button in ipairs(radioButtons) do
+        if button.parent == raid then placement = button end
+    end
+    assert(placement)
+    function placement:SetChecked(value) self.checked = value end
+    function placement:GetChecked() return self.checked end
+    local preview = ns.RaidSync.Preview
+    function ns.RaidSync.Preview(_, _, _, _, _, place)
+        return { rows = {}, placeOnJoin = place, hint = "" }
+    end
+    raid:Open(plan, ns.raidAction.invite)
+    assert(placement.checked and raid.preview.placeOnJoin)
+    native.placeOnJoin:SetValue(false)
+    assert(not placement.checked and not raid.preview.placeOnJoin and not checks[4].checked)
+    placement:SetChecked(true)
+    placement:OnClick()
+    assert(native.placeOnJoin:GetValue() and checks[4].checked and raid.preview.placeOnJoin)
+    window.dialogs.overlay:Hide()
+    raid:Open(plan, ns.raidAction.invite)
+    assert(placement.checked and raid.preview.placeOnJoin and not raid.job)
+    window.dialogs.overlay:Hide()
+    ns.RaidSync.Preview = preview
+end
+print("Passed placement preference synchronization across the invite preview and both settings menus")
 editor:Open(plan)
 assert(editor.teamSize == 10 and editor.teamCount == 1 and editor.capacity == 10)
 window.dialogs.overlay:Hide()
@@ -455,7 +486,7 @@ assert(panel:IsVisible() and not reset:IsVisible() and defaults:GetText() == lab
 for _, option in ipairs(ns.optionDefinitions) do
     assert(native[option.key]:GetValue() == option.default and db.options[option.key] == option.default)
 end
-assert(checks[1].checked and not checks[2].checked and not checks[3].checked)
+assert(checks[1].checked and not checks[2].checked and not checks[3].checked and not checks[4].checked)
 assert(size.caption == "20 Players" and count.caption == "1 Team" and #native.defaultTeamCount.items == 2)
 assert(not scope.rosterFilters and not other.rosterFilters)
 assert(window.plan == previousPlan and previousPlan == plan and plan.slots[1].id == priest.id)
@@ -490,10 +521,11 @@ for _, block in ipairs({ "binding", "override", "combat" }) do
     overrides[defaultKey] = block == "override" and "OTHER" or nil
     combat, warning = block == "combat", nil
     native.rememberFilters:SetValue(true)
+    native.placeOnJoin:SetValue(true)
     native.defaultTeamSize:SetValue(10)
     native.defaultTeamCount:SetValue(4)
     categoryDefaults(category)
-    assert(not checks[3].checked and not scope.rosterFilters)
+    assert(not checks[3].checked and not checks[4].checked and not scope.rosterFilters)
     assert(size.caption == "20 Players" and count.caption == "1 Team")
     assert(warning and saves == before and table.concat(keys, ",") == "CTRL-G,ALT-J")
 end

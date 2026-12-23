@@ -5,6 +5,11 @@ local OptionKey = ns.optionKey
 local settings = {}
 local keybindEvent = "Settings.UpdateKeybinds"
 
+-- Use the registered setting so every control sees the same saved value and notifications.
+function ns.SetOption(key, value)
+    settings[key]:SetValue(value)
+end
+
 local function dropdownChoices(option, options)
     return function()
         local choices = Settings.CreateControlTextContainer()
@@ -77,7 +82,7 @@ local function createCheck(panel, top, key)
     local check = W.Checkbox(panel, metrics.checkSize)
     check:SetPoint("TOPRIGHT", -panel.inset - controlWidth + metrics.checkSize, -top - gap.xxs)
     check:SetHitRectInsets(controlWidth - width, 0, -gap.xs, -gap.xs)
-    check:SetScript("OnClick", function(self) settings[key]:SetValue(self:GetChecked() == true) end)
+    check:SetScript("OnClick", function(self) ns.SetOption(key, self:GetChecked() == true) end)
     return function() check:SetChecked(settings[key]:GetValue()) end
 end
 
@@ -85,7 +90,7 @@ local function createDropdown(panel, top, option, options)
     local key = option.key
     local control = W.Dropdown(panel, controlWidth, "", function(_, root)
         W.Choices(root, option.choices(options), options[key], function(value)
-            settings[key]:SetValue(value)
+            ns.SetOption(key, value)
         end)
     end)
     control:SetPoint("TOPRIGHT", -panel.inset, -top - metrics.controlTop)

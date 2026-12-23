@@ -10,6 +10,12 @@ assert(first.version == 3 and first.nextId == 1 and first.coverage.mode == ns.co
 assert(first.scopes ~= second.scopes and first.window ~= second.window and first.coverage.views ~= second.coverage.views)
 assert(first.options ~= second.options and first.options.showSpecIcons and first.options.expandTooltips == false)
 assert(not first.options.rememberFilters and first.options.defaultTeamSize == 20 and first.options.defaultTeamCount == 1)
+assert(first.options.placeOnJoin == false and second.options.placeOnJoin == false)
+second.options.placeOnJoin = true
+assert(Database.Initialize(second).options.placeOnJoin == true and first.options.placeOnJoin == false)
+second.options.placeOnJoin = false
+assert(Database.Initialize(second).options.placeOnJoin == false)
+assert(Database.Initialize({ options = { placeOnJoin = "true" } }).options.placeOnJoin == false)
 second.options.defaultTeamSize, second.options.defaultTeamCount = 10, 4
 second.options.showSpecIcons, second.options.expandTooltips = false, true
 assert(Database.Initialize(second) == second and not second.options.showSpecIcons and second.options.expandTooltips)

@@ -1,6 +1,7 @@
 local _, ns = ...
 local W, Plans, Raid, Sync = ns.Widgets, ns.Plans, ns.RaidGroup, ns.RaidSync
 local Action, labels = ns.raidAction, ns.labels
+local placementKey = ns.optionKey.placeOnJoin
 local metrics, dialog, gap = ns.style.raidDialog, ns.style.dialog, ns.style.spacing
 local confirm = {
     [Action.apply] = labels.applyChanges, [Action.import] = labels.updatePlan, [Action.invite] = labels.inviteAll,
@@ -64,8 +65,7 @@ function ns.CreateRaidDialog(overlay, window)
     placementLabel:SetPoint("LEFT", placement, "RIGHT", gap.xs, 0)
     placement:SetHitRectInsets(0, -gap.xs - placementLabel:GetUnboundedStringWidth(), 0, 0)
     placement:SetScript("OnClick", function(self)
-        panel.placeOnJoin = self:GetChecked() == true
-        panel:RefreshPreview()
+        ns.SetOption(placementKey, self:GetChecked() == true)
     end)
 
     local function message(text, color)
@@ -82,7 +82,8 @@ function ns.CreateRaidDialog(overlay, window)
         if panel.mode == Action.import and not window:CanEditPlan() then
             return { rows = {}, problem = window:EditHint() or "This plan is read-only." }
         end
-        return Sync.Preview(panel.mode, panel.scope, panel.plan, panel.team, window.members, panel.placeOnJoin)
+        return Sync.Preview(panel.mode, panel.scope, panel.plan, panel.team, window.members,
+            window.database.options[placementKey])
     end
 
     function panel:RefreshPreview(preview)
@@ -93,7 +94,10 @@ function ns.CreateRaidDialog(overlay, window)
         list:SetItems(self.preview.rows, true, metrics.listHeight - 2 * W.listInset)
         message(self.preview.problem or self.preview.hint, self.preview.problem and W.colors.hint or W.colors.muted)
         local convertOnly = self.preview.targets and #self.preview.targets == 0 and not self.preview.problem
-        placement:SetEnabled(self.preview.targets ~= nil and #self.preview.targets > 0)
+        -- Allow preselection before a team is chosen or the roster refreshes.
+        -- Submit remains gated by the current preview.
+        placement:SetChecked(window.database.options[placementKey])
+        placement:SetEnabled(true)
         self.action:SetText(convertOnly and labels.convertToRaid or confirm[self.mode])
         self.action:SetEnabled(not self.preview.problem)
         cancel:SetText(labels.cancel)
@@ -102,8 +106,6 @@ function ns.CreateRaidDialog(overlay, window)
     function panel:Open(plan, mode)
         if self.job or plan ~= window.plan then return end
         self.mode, self.plan, self.scope, self.team = mode, plan, window:PlanScope(), window.team
-        self.placeOnJoin = false
-        placement:SetChecked(false)
         placement:SetShown(mode == Action.invite)
         self:SetHeight(metrics.height + (mode == Action.invite and metrics.placementHeight or 0))
         self.title:SetText(labels.raidActions[mode])

@@ -36,6 +36,11 @@ ns.optionDefinitions = {
         hint = "Keep each guild’s filters between sessions. Search text stays temporary.",
     },
     {
+        key = OptionKey.placeOnJoin, default = false,
+        label = ns.labels.placeOnJoin,
+        hint = "Move invitees to their planned groups as they join. The invite preview shares this setting.",
+    },
+    {
         section = "New Plans", key = OptionKey.defaultTeamSize, default = 20, choices = teamSizes,
         label = "Default Team Size",
         hint = "Choose the number of players on each team in a new plan.",

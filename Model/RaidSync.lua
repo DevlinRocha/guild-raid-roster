@@ -1,6 +1,7 @@
 local _, ns = ...
 local Action, Plans, Raid = ns.raidAction, ns.Plans, ns.RaidGroup
 local normalizeName = ns.Guild.NormalizeName
+local characterName = ns.Party.CharacterName
 local Sync = {}
 ns.RaidSync = Sync
 
@@ -14,13 +15,13 @@ local function lookup(people)
     local byGUID, byName = {}, {}
     for _, person in ipairs(people) do
         if person.guid then byGUID[person.guid] = person end
-        local key = normalizeName(person.fullName or person.name)
+        local key = normalizeName(characterName(person))
         if byName[key] ~= nil then byName[key] = false else byName[key] = person end
     end
     return function(person)
         local found = byGUID[person.guid]
         if found then return found end
-        found = byName[normalizeName(person.fullName or person.name)]
+        found = byName[normalizeName(characterName(person))]
         if found == false or (found and person.guid and found.guid and person.guid ~= found.guid) then
             return nil, "Check the character name and realm for " .. person.name .. " before syncing."
         end
@@ -41,7 +42,7 @@ local function readAssignments(preview, scope, plan, members)
         local target = member or player
         local person, reason = live(target)
         if reason then return reason end
-        local key = normalizeName(target.fullName or target.name)
+        local key = normalizeName(characterName(target))
         if seen[key] or (person and matched[person.guid]) then
             return "More than one assignment matches " .. target.name .. ". Check the plan before syncing."
         end
@@ -229,20 +230,28 @@ function Sync.Import(database, scope, plan, preview, guildScope)
     return true
 end
 
+-- Forever uses "First Last". Keep single names and older realm-qualified
+-- entries working while rejecting placeholder text, numbers and markup.
+local namePart = "[^%s%p%d%c]+"
+local function validInviteName(name)
+    local character = name:match("^([^-]+)%-%S+$") or name
+    return character:match("^" .. namePart .. " " .. namePart .. "$") or character:match("^" .. namePart .. "$")
+end
+
 local function prepareInvites(preview)
     local group, targets, skipped = preview.group, {}, 0
     local available = Plans.maxPlayers - #group.members
     local canConvert = false
     for _, item in ipairs(preview.assigned) do
         local target = item.member or item.player
-        local name = target.fullName or target.name
+        local name = characterName(target)
         local reason
         if item.live then
             reason = item.live.guid == group.self and "Your character" or "Already grouped"
             canConvert = canConvert or item.live.guid ~= group.self
         elseif item.member and not item.member.online then
             reason = "Offline"
-        elseif not name:match("^[^%s%p%d%c]+$") and not name:match("^[^%s%p%d%c]+%-%S+$") then
+        elseif not validInviteName(name) then
             reason = "Check character name"
         elseif #targets >= available then
             reason = "No raid space"

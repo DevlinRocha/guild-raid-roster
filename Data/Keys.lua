@@ -30,6 +30,7 @@ ns.optionKey = {
     showSpecIcons = "showSpecIcons",
     expandTooltips = "expandTooltips",
     rememberFilters = "rememberFilters",
+    placeOnJoin = "placeOnJoin",
     defaultTeamSize = "defaultTeamSize",
     defaultTeamCount = "defaultTeamCount",
 }

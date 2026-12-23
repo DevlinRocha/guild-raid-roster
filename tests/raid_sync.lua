@@ -26,7 +26,15 @@ local function unit(token)
 end
 function UnitFullName(token)
     local player = unit(token)
-    if player then return player.name, player.realm end
+    if player then
+        local first, surname = player.name:match("^(%S+) (%S+)$")
+        if first then return first, surname end
+        return player.name, player.realm
+    end
+end
+function GetUnitName(token)
+    local player = unit(token)
+    return player and player.fullName
 end
 function UnitGUID(token)
     local player = unit(token)
@@ -296,6 +304,70 @@ local function placePreview(plan, team)
     return Sync.Preview(Action.invite, scope, plan, team, {}, true)
 end
 
+-- Forever uses two-part names, including the guild roster's full name,
+-- the invitation payload, and the second value returned by UnitFullName.
+do
+    reset(false)
+    local plan = newPlan(10)
+    local online, offline = character("Élan Stone"), character("Élan River")
+    local roster = { online, offline }
+    function GetNumGuildMembers() return #roster end
+    function GetGuildRosterInfo(index)
+        local member = roster[index]
+        return member.fullName, "Member", 1, 60, nil, nil, nil, nil, index == 1, nil, member.class,
+            nil, nil, nil, nil, nil, member.guid
+    end
+    function Ambiguate(name) return name end
+    local members, byId = ns.Guild.Read(scope)
+    assign(plan, 6, byId[online.id])
+    assign(plan, 7, byId[offline.id])
+    local result = Sync.Preview(Action.invite, scope, plan, nil, members, true)
+    assert(#result.targets == 1, "Online Forever member skipped: " .. result.rows[1].detail)
+    assert(result.rows[2].detail == labels.offline and result.placeOnJoin)
+    local job = start(result)
+    assert(not tick(job, 1, byId) and invites[1] == online.fullName)
+    units[2] = character(online.fullName, 1)
+    assert(Raid.Read().byGUID[online.guid].fullName == online.fullName)
+    local getName = GetUnitName
+    GetUnitName = nil
+    assert(Raid.Read().byGUID[online.guid].fullName == online.fullName)
+    GetUnitName = getName
+    assert(not tick(job) and converted == 1)
+    raid = true
+    assert(Raid.Read().byGUID[online.guid].fullName == online.fullName)
+    assert(not tick(job) and moves == 1 and units[2].group == 2)
+    assert(tick(job) and job.placed == 1 and #invites == 1)
+end
+
+do
+    reset(false)
+    local plan = newPlan(10)
+    local guest = Plans.NewGuest(db, scope, "River Stone", "PRIEST", plan)
+    plan.slots[6] = { id = guest.id }
+    local job = start(placePreview(plan))
+    assert(not tick(job) and invites[1] == guest.name)
+    units[2] = character("River Stone", 1)
+    assert(not tick(job) and converted == 1)
+    raid = true
+    units[3] = character("River Vale", 1)
+    assert(not tick(job) and moves == 1 and units[2].group == 2 and units[3].group == 1)
+    assert(tick(job) and job.placed == 1)
+    local result = preview(Action.import, plan)
+    assert(Sync.Import(db, scope, plan, result, scope))
+    assert(plan.slots[6].id == guest.id)
+    assert(scope.people[plan.slots[2].id].fullName == "River Vale")
+    reset(true)
+    local saved = newPlan(10)
+    local old = Plans.NewGuest(db, scope, "River Vale", "PRIEST", saved)
+    old.fullName = "River Vale-Vale"
+    saved.slots[1] = { id = old.id }
+    local invalid = Plans.NewGuest(db, scope, "Reserve 2?", "DRUID", saved)
+    saved.slots[2] = { id = invalid.id }
+    job = start(placePreview(saved))
+    assert(#job.targets == 1 and not tick(job) and invites[1] == "River Vale")
+end
+print("Passed Forever guild and guest names through invitations, conversion, placement and import")
+
 do
     reset(true)
     local plan = newPlan(10)
@@ -426,7 +498,8 @@ do
     reset(true)
     local plan = newPlan(10)
     assign(plan, 6, self)
-    assign(plan, 7, character("Guest"))
+    local guest = character("Gale Willow")
+    assign(plan, 7, guest)
     local createCheck, controls = ns.Widgets.Checkbox, {}
     function ns.Widgets.Checkbox(parent, ...)
         local check = createCheck(parent, ...)
@@ -450,6 +523,13 @@ do
     window.manage:populate(menu)
     local dialog = window.dialogs.raid
     local check = assert(controls[dialog])
+    -- This suite omits Core and the WoW settings registry. The full callback
+    -- path between the three controls is exercised in tests/options.lua.
+    function ns.SetOption(key, value)
+        assert(key == ns.optionKey.placeOnJoin)
+        db.options[key] = value
+        dialog:RefreshPreview()
+    end
     actions[labels.raidActions[Action.apply]]()
     assert(dialog.preview and moves == 0 and not check:IsShown())
     units[2] = character("Arrival", 1)
@@ -463,22 +543,40 @@ do
     assert(#invites == 0 and check:IsShown() and not check:GetChecked() and check.enabled)
     check:SetChecked(true)
     check:OnClick()
-    assert(dialog.preview.placeOnJoin and #invites == 0)
+    assert(dialog.preview.placeOnJoin and db.options.placeOnJoin and #invites == 0)
     dialog:Submit()
     assert(#invites == 1 and dialog.job and dialog.job.arrivals and not check.enabled)
     dialog:OnHide()
     assert(not dialog.job and not rawget(dialog, "OnUpdate"))
     actions[labels.raidActions[Action.invite]]()
+    assert(dialog.preview.placeOnJoin and check:GetChecked() and #invites == 1)
+    check:SetChecked(false)
+    check:OnClick()
+    assert(db.options.placeOnJoin == false)
+    window.dialogs.overlay:Hide()
+    actions[labels.raidActions[Action.invite]]()
     assert(not dialog.preview.placeOnJoin and not check:GetChecked())
+    guest.online = false
+    window.members, window.byId = { guest }, { [guest.id] = guest }
+    dialog:RefreshPreview()
+    assert(dialog.preview.problem and #dialog.preview.targets == 0 and check.enabled)
+    check:SetChecked(true)
+    check:OnClick()
+    assert(db.options.placeOnJoin and check:GetChecked())
+    dialog:Submit()
+    assert(not dialog.job and #invites == 1)
+    guest.online = true
+    dialog:RefreshPreview()
+    assert(dialog.preview.placeOnJoin and #dialog.preview.targets == 1 and check:GetChecked())
     actions[labels.raidActions[Action.import]]()
-    assert(not dialog.preview.problem and not check:IsShown())
+    assert(not dialog.preview.problem and not check:IsShown() and db.options.placeOnJoin)
     Plans.SetLocked(scope, plan, true)
     dialog:Submit()
     assert(plan.slots[7] and dialog.preview.problem)
     Plans.SetLocked(scope, plan, false)
     dialog:RefreshPreview()
     dialog:Submit()
-    assert(not plan.slots[7] and plan.bench[1].id == "Player-Guest" and plan.slots[1])
+    assert(not plan.slots[7] and plan.bench[1].id == guest.id and plan.slots[1])
     assert(not window.dialogs.overlay:IsShown())
 end
 print("Passed Raid Sync menus, confirmation previews, revalidation, cancellation and plan lock checks")

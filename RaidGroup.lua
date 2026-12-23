@@ -10,18 +10,26 @@ end
 local normalizeName = ns.Guild.NormalizeName
 
 local incomplete = "WoW has not provided a complete group roster. Refresh when it is available."
-local function readUnit(unit, index, name, group, level, class)
-    local character, realm = UnitFullName(unit)
-    character, realm = visible(character), visible(realm)
-    name = visible(name) or character
+local function unitName(unit, rosterName)
+    -- Forever's UnitFullName returns first name and surname, not a realm.
+    local name = GetUnitName and visible(GetUnitName(unit))
+    if name and name ~= "" and name ~= UNKNOWNOBJECT and name ~= UNKNOWN then return name end
+    name = visible(rosterName)
+    if name then return name end
+    local first, surname = UnitFullName(unit)
+    first, surname = visible(first), visible(surname)
+    if first and surname and surname ~= "" then return first .. " " .. surname end
+    return first
+end
+
+local function readUnit(unit, index, rosterName, group, level, class)
+    local name = unitName(unit, rosterName)
     if not name or name == "" or name == UNKNOWNOBJECT or name == UNKNOWN then return end
-    local fullName = name
-    if realm and realm ~= "" and not name:find("-", 1, true) then fullName = name .. "-" .. realm end
     local guid = visible(UnitGUID(unit))
     if not guid or guid == "" then return end
     level = visible(level)
     return {
-        guid = guid, name = name, fullName = fullName, group = group, index = index,
+        guid = guid, name = name, fullName = name, group = group, index = index,
         class = visible(class), level = Plans.ValidGuestLevel(level) and level or nil,
     }
 end

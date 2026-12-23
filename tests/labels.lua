@@ -31,6 +31,7 @@ local settingNames = {
     [Key.showSpecIcons] = "Show Spec Icons",
     [Key.expandTooltips] = "Expand Composition Tooltips",
     [Key.rememberFilters] = "Remember Roster Filters",
+    [Key.placeOnJoin] = labels.placeOnJoin,
     [Key.defaultTeamSize] = "Default Team Size",
     [Key.defaultTeamCount] = "Default Team Count",
 }

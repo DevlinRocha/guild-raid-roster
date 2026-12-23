@@ -2,6 +2,14 @@ local _, ns = ...
 local Party = {}
 ns.Party = Party
 
+function Party.CharacterName(player)
+    local name = player.fullName or player.name
+    -- Older raid imports could append the surname as a realm a second time.
+    local first, surname, suffix = name:match("^(%S+) (%S+)%-(%S+)$")
+    if surname and surname == suffix then return first .. " " .. surname end
+    return name
+end
+
 function Party.GetInviteTarget(player, member)
     if not C_PartyInfo or not C_PartyInfo.InviteUnit then return nil, "Group invites are unavailable." end
     local target = member or player
@@ -23,5 +31,5 @@ function Party.GetInviteTarget(player, member)
     if C_PartyInfo.CanInvite and not C_PartyInfo.CanInvite() then
         return nil, "You cannot invite players to this group."
     end
-    return target.fullName or target.name
+    return Party.CharacterName(target)
 end
