@@ -11,6 +11,7 @@ ns.planLocation = { slots = "slots", bench = "bench" }
 ns.dropTarget = { teams = "teams", groups = "groups", remove = "remove" }
 ns.planOperation = { restore = "restore", unpublish = "unpublish" }
 ns.planMenu = { context = "context", options = "options" }
+ns.raidAction = { apply = "apply", import = "import", invite = "invite" }
 ns.filterGroup = { roles = "roles", classes = "classes" }
 ns.levelMode = { exact = "exact", minimum = "min", maximum = "max" }
 ns.guildPermission = { view = "view", edit = "edit", publish = "publish" }

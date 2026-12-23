@@ -114,6 +114,23 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         button(labels.saveDraft, function() self:SaveGuildDraft() end, { permission = Permission.edit, changesPlan = true })
     end
 
+    if kind ~= Kind.history then
+        local raid = root:CreateButton(labels.raidSync)
+        local Action = ns.raidAction
+        for _, mode in ipairs({ Action.invite, Action.apply, Action.import }) do
+            local caption = labels.raidActions[mode]
+            if mode == Action.import and shared then
+                W.DisableMenuItem(raid:CreateButton(caption, function() end),
+                    "Start a revision or duplicate this plan before importing a raid.")
+            else
+                button(caption, function()
+                    activateRow()
+                    if self.plan == plan then self.dialogs.raid:Open(plan, mode) end
+                end, { parent = raid, changesPlan = mode == Action.import })
+            end
+        end
+    end
+
     if kind ~= Kind.working then
         local duplicate = root:CreateButton(labels.duplicate)
         button(labels.planTabs[Kind.personal], function()

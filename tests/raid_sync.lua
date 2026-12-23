@@ -1,0 +1,338 @@
+-- Exercise real dialog callbacks and the group APIs against a changing roster.
+local ui = dofile("tests/support/ui.lua")
+local ns = dofile("tests/support/load_addon.lua")
+local Plans, Raid, Sync = ns.Plans, ns.RaidGroup, ns.RaidSync
+local Action, labels = ns.raidAction, ns.labels
+local raid, units, self, now, combat, leader, assistant, blocked, instance
+local invites, converted, moves, stall
+time, date = os.time, os.date
+LE_PARTY_CATEGORY_INSTANCE = 2
+function IsInGuild() return false end
+function GetTime() return now end
+function GetNormalizedRealmName() return "Home" end
+function IsInGroup(category) assert(category == LE_PARTY_CATEGORY_INSTANCE) return instance end
+function IsInRaid() return raid end
+function UnitIsGroupLeader() return leader end
+function UnitIsGroupAssistant() return assistant end
+function InCombatLockdown() return combat end
+function GetNumGroupMembers()
+    local count = 0
+    for _ in pairs(units) do count = count + 1 end
+    return (not raid and count == 1) and 0 or count
+end
+local function unit(token)
+    if token == "player" then return self end
+    return units[tonumber(token:match("%d+")) + (raid and 0 or 1)]
+end
+function UnitFullName(token)
+    local player = unit(token)
+    if player then return player.name, player.realm end
+end
+function UnitGUID(token)
+    local player = unit(token)
+    return player and player.guid
+end
+function GetRaidRosterInfo(index)
+    local person = units[index]
+    if person then return person.fullName, 0, person.group, 60, nil, person.class end
+end
+
+local function character(name, group, realm)
+    local fullName = realm and name .. "-" .. realm or name
+    return {
+        guid = "Player-" .. fullName, id = "Player-" .. fullName, class = "PRIEST",
+        name = name, fullName = fullName, realm = realm, group = group, online = true,
+    }
+end
+local function reset(isRaid)
+    raid, self = isRaid, character("Leader", 1)
+    units = { self }
+    now, leader, assistant, blocked, combat, instance = 0, true, false, false, false, false
+    invites, converted, moves, stall = {}, 0, 0, false
+end
+C_PartyInfo = {
+    CanInvite = function() return not blocked end,
+    AllowedToDoPartyConversion = function(toRaid) assert(toRaid) return not blocked end,
+    InviteUnit = function(name)
+        assert(not combat and not blocked and (raid or #units == 1))
+        invites[#invites + 1] = name
+    end,
+    ConvertToRaid = function()
+        assert(not raid and #units >= 2 and leader)
+        converted = converted + 1
+    end,
+}
+function SetRaidSubgroup(index, to)
+    moves = moves + 1
+    local count = 0
+    for _, person in pairs(units) do if person.group == to then count = count + 1 end end
+    assert(count < 5 and units[index].group ~= to)
+    if not stall then units[index].group = to end
+end
+function SwapRaidSubgroup(first, second)
+    moves = moves + 1
+    local a, b = units[first], units[second]
+    assert(a.group ~= b.group)
+    if not stall then a.group, b.group = b.group, a.group end
+end
+
+local db = assert(ns.Database.Initialize())
+local scope = ns.Database.GetScope(db, ns.personalScope)
+local function newPlan(size, teamSize)
+    return Plans.New(db, scope, "Sync", size, teamSize)
+end
+local function assign(plan, index, player)
+    Plans.SavePerson(scope, player, plan)
+    local entry = { id = player.id }
+    if index then plan.slots[index] = entry else plan.bench[#plan.bench + 1] = entry end
+    return entry
+end
+local function preview(action, plan, team, members)
+    return Sync.Preview(action, scope, plan, team, members or {})
+end
+local function start(result)
+    assert(not result.problem, result.problem)
+    return Raid.Start(result)
+end
+local function tick(job, seconds, byId)
+    now = now + (seconds or 1)
+    return Raid.Advance(job, byId or {})
+end
+local function expectStop(job, seconds)
+    local done, _, failed = tick(job, seconds)
+    assert(done and failed, "Expected the operation to stop")
+end
+
+-- Thirty-nine players, holes in the roster and a full 40-player permutation.
+for _, size in ipairs({ 39, 40 }) do
+    reset(true)
+    local plan = newPlan(40)
+    for index = 2, size do units[index] = character("Raider" .. index, math.ceil(index / 5)) end
+    for index = 1, size do assign(plan, index, units[(index * 7) % size + 1]) end
+    if size == 39 then units[40], units[2] = units[2], nil end
+    local result = preview(Action.apply, plan)
+    local job = start(result)
+    assert(moves == 0 and #result.steps > 0)
+    for i = 1, #result.steps do
+        assert(not tick(job))
+        -- Invalidate the previous raid indices on every response.
+        units[1], units[40] = units[40], units[1]
+    end
+    local done, _, failed = tick(job)
+    assert(done and not failed and moves == #result.steps)
+    local live = assert(Raid.Read())
+    for index = 1, size do
+        assert(live.byGUID[plan.slots[index].id].group == math.ceil(index / 5))
+    end
+    assert(#preview(Action.apply, plan).steps == 0)
+end
+
+-- A full group can displace an extra through another full group. The
+-- unplanned players who started in the middle group should all stay there.
+do
+    reset(true)
+    local plan = newPlan(20)
+    for index = 2, 11 do units[index] = character("Other" .. index, math.ceil(index / 5)) end
+    assign(plan, 1, units[6])
+    assign(plan, 6, units[11])
+    local result = preview(Action.apply, plan)
+    local job = start(result)
+    for i = 1, #job.steps do assert(not tick(job)) end
+    assert(tick(job))
+    assert(units[6].group == 1 and units[11].group == 2)
+    for index = 7, 10 do assert(units[index].group == 2) end
+end
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    assign(plan, 6, self)
+    assign(plan, 7, character("Missing"))
+    for index = 2, 6 do units[index] = character("Extra" .. index, 2) end
+    local result = preview(Action.apply, plan)
+    assert(#result.steps == 1 and result.steps[1].swap and result.summary:find("1 missing"))
+    assert(result.summary:find("2 to move") and result.summary:find("5 unplanned"))
+    leader = false
+    assert(preview(Action.apply, plan).problem)
+    assistant, stall = true, true
+    local job = start(preview(Action.apply, plan))
+    assert(not tick(job) and not tick(job) and moves == 1)
+    expectStop(job, 5)
+    assert(moves == 1)
+    job = start(preview(Action.apply, plan))
+    units[6] = character("Replacement", 2)
+    expectStop(job)
+    job = start(preview(Action.apply, plan))
+    combat = true
+    expectStop(job)
+    assert(moves == 1)
+    instance = true
+    assert(preview(Action.import, plan).problem)
+end
+
+do
+    reset(true)
+    local plan = newPlan(20, 10)
+    local other = assign(plan, 1, character("Other"))
+    local absent = assign(plan, 11, character("Absent"))
+    absent.useOff = true
+    local same = assign(plan, 15, self)
+    local reserve = assign(plan, nil, character("Reserve"))
+    units[2], units[3] = character("Healer", 2), character("Newcomer", 1, "Away")
+    units[4] = character("Member", 2)
+    local guild = { units[4] }
+    local healer = assign(plan, nil, units[2])
+    healer.useOff = true
+    scope.people[healer.id].offSpec = "shadow"
+    plan.groupNames[3] = "Casters"
+    local nextId = db.nextId
+    assert(preview(Action.import, plan).problem)
+    local result = preview(Action.import, plan, 2, guild)
+    assert(not result.problem and db.nextId == nextId and plan.bench[2] == healer and plan.slots[11] == absent)
+    assert(Sync.Import(db, scope, plan, result, scope))
+    assert(plan.slots[1] == other and plan.slots[15] == same and plan.groupNames[3] == "Casters")
+    assert(#plan.bench == 2 and plan.bench[1] == reserve and plan.bench[2] == absent and absent.useOff)
+    assert(plan.slots[16] == healer and healer.useOff and scope.people[healer.id].offSpec == "shadow")
+    local guest = scope.people[plan.slots[11].id]
+    assert(guest.guest and guest.guid == units[3].guid and guest.fullName == "Newcomer-Away")
+    assert(plan.slots[17].id == units[4].id and db.nextId == nextId + 1)
+    assert(Plans.ValidateSnapshot(Plans.Snapshot(scope, plan)))
+    assert(preview(Action.import, plan, 2, guild).problem)
+    units[5] = character("Overflow", 3)
+    assert(preview(Action.import, plan, 2, guild).problem:find("larger team"))
+    units[5] = character("Other", 1)
+    assert(preview(Action.import, plan, 2, guild).problem:find("assigned"))
+    assert(plan.slots[1] == other)
+end
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    local guest = Plans.NewGuest(db, scope, "Mage", "MAGE", plan)
+    plan.slots[6] = { id = guest.id }
+    units[2], units[3] = character("Mage", 1, "Away"), character("Mage", 1)
+    local result = preview(Action.apply, plan)
+    assert(#result.steps == 1 and result.steps[1].guid == units[3].guid)
+    guest.guid = "Player-Unrelated"
+    assert(preview(Action.apply, plan).problem)
+    guest.guid = units[2].guid
+    assert(preview(Action.apply, plan).steps[1].guid == units[2].guid)
+    local bad = units[2].guid
+    function issecretvalue(value) return value == bad end
+    assert(preview(Action.import, plan).problem)
+    issecretvalue = nil
+end
+print("Passed live raid matching, swaps, stale indices, combat, permissions, split teams, imports and bench preservation")
+
+do
+    reset(false)
+    local plan = newPlan(20, 10)
+    assign(plan, 1, character("Anotherteam"))
+    assign(plan, nil, character("Benched"))
+    assign(plan, 11, self)
+    local offline = character("Offline")
+    offline.online = false
+    assign(plan, 12, offline)
+    local names = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot" }
+    for index, name in ipairs(names) do assign(plan, 12 + index, character(name)) end
+    local result = preview(Action.invite, plan, 2, { offline })
+    assert(#result.targets == 6 and #invites == 0 and converted == 0)
+    local job = start(result)
+    for i = 1, 6 do assert(not tick(job)) end
+    assert(#invites == 4 and converted == 0)
+    units[2] = character("Alpha", 1)
+    assert(not tick(job) and not tick(job))
+    assert(converted == 1 and #invites == 4)
+    raid = true
+    units[3] = character("Echo", 1)
+    assert(not tick(job) and not tick(job))
+    local done, _, failed = tick(job)
+    assert(done and not failed and #invites == 5 and invites[5] == "Foxtrot")
+    assert(job.skipped == 1 and converted == 1)
+    reset(false)
+    job = start(preview(Action.invite, plan, 2, { offline }))
+    assert(not tick(job))
+    units[2] = character("Stranger", 1)
+    expectStop(job)
+    assert(converted == 0)
+    reset(false)
+    units[2] = character("Bravo", 1)
+    leader = false
+    assert(preview(Action.invite, plan, 2).problem)
+    leader = true
+    job = start(preview(Action.invite, plan, 2, { offline }))
+    assert(not tick(job) and converted == 1 and #invites == 0)
+    expectStop(job, 31)
+    assert(#invites == 0 and converted == 1)
+    raid = true
+    job = start(preview(Action.invite, plan, 2, { offline }))
+    assert(not tick(job) and invites[1] == "Alpha" and converted == 1)
+    blocked = true
+    expectStop(job)
+    assert(#invites == 1)
+    reset(false)
+    job = start(preview(Action.invite, plan, 2, { offline }))
+    for i = 1, 4 do assert(not tick(job)) end
+    blocked = true -- Pending invitations temporarily fill the party.
+    assert(not tick(job))
+    blocked = false
+    assert(not tick(job, 66) and invites[5] == "Echo")
+    units[2] = character("Echo", 1)
+    units[2].guid = nil
+    assert(not tick(job) and #invites == 5 and converted == 0)
+    units[2].guid = units[2].id
+    assert(not tick(job) and converted == 1)
+    blocked = true -- The conversion request is in flight.
+    assert(not tick(job) and converted == 1)
+    blocked, raid = false, true
+    local changed = character("Foxtrot")
+    changed.online = false
+    assert(not tick(job, 1, { [changed.id] = changed }))
+    assert(tick(job) and job.skipped == 1 and #invites == 5)
+end
+print("Passed solo invitations, conversion, pending accepts, unrelated parties, timeouts and invite permissions")
+
+do
+    reset(true)
+    local plan = newPlan(10)
+    assign(plan, 6, self)
+    assign(plan, 7, character("Guest"))
+    local window = ns.CreateWindow(db)
+    window.frame:Show()
+    window:SetRoster(ns.personalScope, nil, scope, {}, {}, 0)
+    window:SelectPlan(plan.id)
+    local menu, actions = ui.widget(), {}
+    function menu:CreateButton(label, callback)
+        if callback then actions[label] = callback end
+        return self
+    end
+    menu.CreateRedHighlightButton = menu.CreateButton
+    window.manage:populate(menu)
+    local dialog = window.dialogs.raid
+    actions[labels.raidActions[Action.apply]]()
+    assert(dialog.preview and moves == 0)
+    units[2] = character("Arrival", 1)
+    dialog:Submit()
+    assert(moves == 0 and not dialog.job)
+    dialog:Submit()
+    assert(moves == 1 and dialog.job)
+    dialog:OnUpdate(1)
+    assert(not dialog.job)
+    actions[labels.raidActions[Action.invite]]()
+    assert(#invites == 0)
+    dialog:Submit()
+    assert(#invites == 1 and dialog.job)
+    dialog:OnHide()
+    assert(not dialog.job and not rawget(dialog, "OnUpdate"))
+    actions[labels.raidActions[Action.import]]()
+    assert(not dialog.preview.problem)
+    Plans.SetLocked(scope, plan, true)
+    dialog:Submit()
+    assert(plan.slots[7] and dialog.preview.problem)
+    Plans.SetLocked(scope, plan, false)
+    dialog:RefreshPreview()
+    dialog:Submit()
+    assert(not plan.slots[7] and plan.bench[1].id == "Player-Guest" and plan.slots[1])
+    assert(not window.dialogs.overlay:IsShown())
+end
+print("Passed Raid Sync menus, confirmation previews, revalidation, cancellation and plan lock checks")

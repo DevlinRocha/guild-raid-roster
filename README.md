@@ -9,12 +9,24 @@ Guild Raid Roster is an in-game guild raid planner for Forever client interface 
 3. The guild list sorts from highest level to lowest, with names in alphabetical order within each level. Choose **Filter → Level → Exactly → Level 60** to show only level 60 players. Combine that with name or class search, the role filter, or the **Online** toggle before dragging players into groups. Click a guild member and choose **Edit Specs** to set their main spec, off-spec, and roles. After assigning someone with an off-spec, click **Main** or **Off** on their roster slot to switch specs for that plan. You can also choose **Use Off-Spec** in the player menu.
 4. Drop players on the bench to reserve them. Drag a planned player onto another to swap them. Drag a player from a group slot or the bench back to the left roster to remove them from the plan. Look for **Remove from Plan** before releasing. Dropping outside the window or over Composition or Coverage cancels the drag. Dropping a new guild member on an occupied group slot benches the previous occupant. Click **Add Guest** to include someone outside the guild. Enter their name and choose a class from **Select Class**.
 5. Drag a group header onto another group to swap their players and names. Right-click a group header and choose **Rename Group**. Leave the name blank to restore its default number label.
-6. Right-click a player and choose **Invite** to use WoW’s normal group invite.
+6. Right-click a player and choose **Invite** for a single invite. Use **Options → Raid Sync** to invite the team, arrange the live raid, or bring the live groups into your plan.
 7. Click the plan name to search and switch between rosters. The **Options** menu lets you rename, resize, duplicate, save to history, delete, or copy the current roster as text. Reducing a plan’s capacity moves players from the removed groups to the bench.
 
 **My Plans** shows the most recently updated plans first. Creating, editing, or restoring a plan moves it to the top and updates the date beside its team layout. Hover over the row for the full local date and time. Opening, locking, or unlocking a plan leaves both its position and date unchanged. Older plans without a recorded date show only their team layout until you edit or restore them.
 
 Plans save automatically to WoW's account-wide SavedVariables and are filed by guild. Profiles for both specs are saved locally and reused across plans in the same guild. Each plan stores the selected spec on the player’s assignment. That choice follows the player between teams and the bench. Personal plans duplicated within My Plans start everyone on their main spec. Choose **Copy as Text** to open **Copy Roster**. Press **Ctrl+C** to copy the highlighted lineup.
+
+## Raid Sync
+
+Open **Options → Raid Sync** or right-click a plan in **Plan Library**. Choose an action and check the player list before confirming. In a split plan, check the team dropdown. Each action covers one whole team, even when you have a single group in focus. If you were viewing **All Teams**, choose a team first. Raid group numbers start at 1 for the selected team.
+
+- **Invite Assigned Players** skips your character, the bench, current group members and guild members known to be offline. The preview lists who will get an invite and who will be skipped. Use a character name for each guest, including the realm for a guest on another realm. WoW handles delivery and acceptance.
+- **Apply Plan to Raid** moves or swaps current raiders into their assigned groups. You need to be raid leader or assistant and out of combat. Missing players stay in the plan. An unplanned raider may need to swap out of a full group. Check those moves in the preview. No one is kicked or invited by this action.
+- **Update Plan from Raid** copies live groups into an unlocked personal plan or an editable guild revision. It retains specs, promotes matching reserves, adds new guild members or guests, and benches absent players. Other teams stay intact. Resolve any assignments that overlap another team or exceed the selected team’s group count before importing. Use **Save Draft** or **Publish to Guild** separately to share a revision.
+
+When inviting from solo play, GRR starts with up to four invitations. Once someone accepts, GRR requests raid conversion and waits for WoW to confirm it before inviting the rest. If nobody joins within 65 seconds, GRR tries the next batch. If you already lead a party, GRR requests conversion first. Accept any additional prompts from WoW. Once players have joined, use **Apply Plan to Raid** to arrange them.
+
+Keep the dialog open while GRR works. **Cancel** or closing the window stops future requests. Completed moves and invitations already sent remain in effect. Use **Refresh** to check progress after an interruption. If the lineup changes before you confirm, GRR refreshes the preview for another review.
 
 ## Locking a plan
 
@@ -225,6 +237,7 @@ Use `ns.labels` for shared captions, `ns.labels.planTabs` for destinations, and 
 | `Data/Options.lua`, `UI/Options.lua` | Shared display preferences, defaults, in-window menu, and AddOns settings |
 | `GuildPlans.lua` | Rank permissions and draft and published plan sync |
 | `Guild.lua`, `Party.lua` | Guild roster snapshots and in-game invite eligibility |
+| `RaidGroup.lua`, `Model/RaidSync.lua` | Live group snapshots, invitation and move queues, plan matching, previews, and imports |
 | `Data/Keys.lua` | Shared identifiers for settings, plans, permissions, roles, filters, and coverage |
 | `Data/Limits.lua` | Input lengths for searches, view names, levels, and text fields |
 | `Data/Icons.lua` | Shared artwork, role atlases, fallback textures, and button states |
@@ -240,6 +253,7 @@ Use `ns.labels` for shared captions, `ns.labels.planTabs` for destinations, and 
 | `UI/Widgets.lua` | Shared controls, icons, buttons, tabs, inputs, and scrolling lists |
 | `UI/Dropdowns.lua`, `UI/Tooltips.lua`, `UI/PlayerRow.lua` | Menu controls, tooltip positioning and hover behavior, and reusable player rows |
 | `UI/Dialogs.lua` | Dialog frames, shared fields, overlay navigation, renaming, and copying text |
+| `UI/RaidDialog.lua` | Raid sync team selection, confirmation, progress, and cancellation |
 | `UI/PlanDialog.lua`, `UI/PlayerDialog.lua` | Plan creation, editing and confirmations, plus guest and player editing |
 | `UI/PlanLibrary.lua`, `UI/GuildPermissions.lua`, `UI/CoverageOptions.lua` | Plan browsing, permissions, and coverage settings |
 | `UI/CompositionTooltip.lua`, `UI/CoverageTooltip.lua` | Composition columns, spell previews, and coverage reports |
@@ -306,6 +320,8 @@ Run each top-level `tests/*.lua` file from the add-on directory in a separate Lu
 When run as scripts, the suites check for quoted table lookups that repeat a known caption. The check reports the file and line. If a test uses a custom name that happens to match a caption, assign the fixture name to a local variable and use it for the lookup.
 
 `tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported team layouts. `tests/options.lua` checks page navigation, menu synchronization, new plan defaults, and both shortcut slots. `tests/roster_filters.lua` checks saved filter restoration and clearing. `tests/guild_sync.lua` replays guild messages locally.
+
+`tests/raid_sync.lua` simulates raid moves with changing indices, imports, invite batches, conversion, and the confirmation dialog. It never connects to a live raid.
 
 ### Guild sync follow-up
 

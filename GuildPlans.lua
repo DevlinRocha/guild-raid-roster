@@ -21,11 +21,7 @@ local context, onChange, enabled
 local outgoing, incoming, scheduled = {}, {}, false
 local sequence = 0
 
-local function normalizeName(name)
-    local character, realm = name:match("^([^-]+)%-(.+)$")
-    if not character then character, realm = name, GetNormalizedRealmName() or "" end
-    return (character .. "-" .. realm:gsub("%s+", "")):lower()
-end
+local normalizeName = ns.Guild.NormalizeName
 
 local function memberFor(name)
     return context and name and context.members[normalizeName(name)]

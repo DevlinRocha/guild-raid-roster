@@ -144,6 +144,7 @@ function ns.CreateDialogs(window)
     return {
         overlay = overlay,
         plan = ns.CreatePlanDialog(overlay, window),
+        raid = ns.CreateRaidDialog(overlay, window),
         player = ns.CreatePlayerDialog(overlay, window),
         group = createAssignmentNameDialog(overlay, window, labels.group,
             Plans.GroupName, Plans.RenameGroup, Plans.DefaultGroupLabel),

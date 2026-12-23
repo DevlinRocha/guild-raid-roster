@@ -24,6 +24,8 @@ Model\Composition.lua
 Guild.lua
 GuildPlans.lua
 Party.lua
+RaidGroup.lua
+Model\RaidSync.lua
 Armory.lua
 UI\Style\Theme.lua
 UI\Style\Colors.lua
@@ -37,6 +39,7 @@ UI\PlayerRow.lua
 UI\CompositionTooltip.lua
 UI\CoverageTooltip.lua
 UI\Dialogs.lua
+UI\RaidDialog.lua
 UI\PlanDialog.lua
 UI\PlayerDialog.lua
 UI\PlanLibrary.lua

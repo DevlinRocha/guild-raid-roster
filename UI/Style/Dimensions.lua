@@ -71,6 +71,10 @@ style.dialog = {
     copyLabelLeft = 14, copyLabelTop = 34, copyInputTop = 52, exportTop = 53, exportBottom = 42,
     scrollInset = 5, scrollRight = 26, exportTextInset = 62, exportTextHeight = 212,
 }
+style.raidDialog = {
+    width = 536, height = 424, planTop = 32, teamWidth = 196, summaryTop = 66,
+    listTop = 92, listHeight = 228, detailWidth = 224, statusTop = 332, actionWidth = 128,
+}
 style.planDialog = {
     width = 400, height = 210, nameTop = 40, inputTop = 55, sizeTop = 88, countTop = 114,
     messageTop = 143, choiceLeft = 86, confirmTop = 45, deleteHeight = 128, recoveryHeight = 166,

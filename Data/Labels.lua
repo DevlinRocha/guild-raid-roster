@@ -35,6 +35,14 @@ ns.labels = {
     publishToGuild = "Publish to Guild", unpublish = "Unpublish",
     editDraft = "Edit Draft", editGuildDraft = "Edit Guild Draft", editGuildPlan = "Edit Guild Plan",
     saveDraft = "Save Draft", deleteGuildDraft = "Delete Guild Draft",
+    raidSync = "Raid Sync", selectTeam = "Select Team", refresh = "Refresh",
+    raidActions = {
+        [ns.raidAction.apply] = "Apply Plan to Raid",
+        [ns.raidAction.import] = "Update Plan from Raid",
+        [ns.raidAction.invite] = "Invite Assigned Players",
+    },
+    applyChanges = "Apply Changes", updatePlan = "Update Plan", inviteAll = "Invite All",
+    convertToRaid = "Convert to Raid",
     deletePublishedPlan = "Delete Published Plan", deleteHistoryEntry = "Delete History Entry",
     deletePermanently = "Delete Permanently",
     restoreTo = {

@@ -2,6 +2,13 @@ local _, ns = ...
 local Guild = {}
 ns.Guild = Guild
 
+-- Guild messages, raid units and guests can all omit the home realm.
+function Guild.NormalizeName(name)
+    local character, realm = name:match("^([^-]+)%-(.+)$")
+    if not character then character, realm = name, GetNormalizedRealmName() or "" end
+    return (character .. "-" .. realm:gsub("%s+", "")):lower()
+end
+
 local function visible(value)
     if not issecretvalue or not issecretvalue(value) then return value end
 end
