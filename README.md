@@ -30,11 +30,13 @@ To arrange players as they join, check **Place Invitees in Assigned Groups** in 
 
 After confirming, click **Hide** or close the planner. Invitations, raid conversion, and any automatic placement continue in the background. You can switch or edit plans without changing the players or groups you confirmed. GRR reports the result in chat if the progress window is closed.
 
-Open **Options → Raid Sync → Invite Progress** or type `/grr invites` to check progress. **Stop Invites** or `/grr invites stop` stops the remaining requests and automatic placement. Invitations already sent and moves already made stay in effect. Only one batch can run at a time. Entering combat, changing guilds, reloading the UI, or logging out ends the batch.
+Start invitations outside combat. If you enter combat, GRR pauses the batch and its countdowns. When combat ends, GRR checks the live roster and your permissions, then resumes automatically. With automatic placement enabled, GRR also places invitees who joined during combat. It skips anyone who joined before their invitation went out.
+
+Open **Options → Raid Sync → Invite Progress** or type `/grr invites` to check progress. You can use **Stop Invites** or `/grr invites stop` even while paused. Invitations already sent and moves already made stay in effect. Only one batch can run at a time. Changing guilds, reloading the UI, or logging out ends the batch.
 
 GRR can swap two new arrivals who still need placement. It leaves existing raiders and players already placed alone, including anyone you move manually afterward. If a group is full or someone accepts after the wait ends, use **Apply Plan to Raid** to review the remaining moves.
 
-For **Apply Plan to Raid**, wait for invitations to finish or stop them first. Keep the dialog open while GRR rearranges the raid. Closing it stops the remaining moves. If the lineup changes before you confirm a Raid Sync action, GRR refreshes the preview for another review.
+For **Apply Plan to Raid**, wait for invitations to finish or stop them first. Keep the dialog open while GRR rearranges the raid. Closing it or entering combat stops the remaining moves. If the lineup changes before you confirm a Raid Sync action, GRR refreshes the preview for another review.
 
 ## Locking a plan
 
@@ -330,7 +332,7 @@ When run as scripts, the suites check for quoted table lookups that repeat a kno
 
 `tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported team layouts. `tests/options.lua` checks page navigation, menu synchronization, new plan defaults, and both shortcut slots. `tests/roster_filters.lua` checks saved filter restoration and clearing. `tests/guild_sync.lua` replays guild messages locally.
 
-`tests/raid_sync.lua` simulates raid moves with changing indices, imports, confirmation previews, background invites, raid conversion, placement, and cancellation. It never connects to a live raid.
+`tests/raid_sync.lua` simulates raid moves with changing indices, imports, confirmation previews, background invites, raid conversion, placement, combat pauses, and cancellation. It never connects to a live raid.
 
 ### Guild sync follow-up
 

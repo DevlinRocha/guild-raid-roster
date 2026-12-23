@@ -198,8 +198,10 @@ function ns.CreateRaidDialog(overlay, window)
             end
             local done, text, failed = Raid.Advance(batch.job, window.byId)
             if done then return finishInvites(batch, text, failed) end
-            batch.status = text
-            if panel.job == batch.job then message(text, W.colors.accent) end
+            if text ~= batch.status then
+                batch.status = text
+                if panel.job == batch.job then message(text, W.colors.accent) end
+            end
             C_Timer.After(requestInterval, tick)
         end
         tick()

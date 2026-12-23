@@ -66,11 +66,12 @@ C_PartyInfo = {
         invites[#invites + 1] = name
     end,
     ConvertToRaid = function()
-        assert(not raid and #units >= 2 and leader)
+        assert(not combat and not raid and #units >= 2 and leader)
         converted = converted + 1
     end,
 }
 function SetRaidSubgroup(index, to)
+    assert(not combat)
     moves = moves + 1
     local count = 0
     for _, person in pairs(units) do if person.group == to then count = count + 1 end end
@@ -78,6 +79,7 @@ function SetRaidSubgroup(index, to)
     if not stall then units[index].group = to end
 end
 function SwapRaidSubgroup(first, second)
+    assert(not combat)
     moves = moves + 1
     local a, b = units[first], units[second]
     assert(a.group ~= b.group)
@@ -482,17 +484,52 @@ do
     assert(not tick(job))
     units[3] = character("Visitor", 1, "Away")
     combat = true
-    expectStop(job)
-    combat = false
-    units[3] = nil
-    job = start(placePreview(plan))
-    assert(not tick(job))
-    units[3] = character("Visitor", 1, "Away")
-    assistant = false
+    assert(not tick(job) and moves == 1)
+    assert(placePreview(plan).problem:find("combat"))
+    combat, assistant = false, false
     expectStop(job)
     assert(moves == 1)
 end
 print("Passed invitee placement, late conversion, timing, split teams, full groups, guests and permission loss")
+
+-- A long fight can span an acceptance, a conversion or a pending move.
+-- None of those requests should be repeated when the roster becomes readable.
+do
+    reset(false)
+    local plan = newPlan(10)
+    assign(plan, 6, character("River Pine"))
+    local job = start(placePreview(plan))
+    local function fight()
+        combat = true
+        local done, status, failed = tick(job)
+        assert(not done and not failed and status:find("Paused"))
+        assert(not tick(job, 120))
+        combat = false
+    end
+    assert(not tick(job))
+    units[2] = character("River Pine", 1)
+    fight()
+    assert(#invites == 1 and converted == 0 and moves == 0)
+    assert(not tick(job) and converted == 1)
+    fight()
+    assert(not tick(job) and converted == 1)
+    raid, stall = true, true
+    assert(not tick(job) and moves == 1)
+    fight()
+    assert(not tick(job) and moves == 1)
+    units[2].group = 2
+    assert(tick(job) and job.placed == 1 and #invites == 1 and converted == 1 and moves == 1)
+
+    -- Pause the remaining wait, without restarting the full 65 seconds.
+    reset(true)
+    job = start(placePreview(plan))
+    assert(not tick(job) and not tick(job, 60))
+    fight()
+    assert(not tick(job, 2))
+    local done, status = tick(job, 5)
+    assert(done and status:find("1 absent") and #invites == 1)
+end
+print("Passed repeated combat pauses, pending requests and remaining invite time")
 
 do
     reset(true)
@@ -682,7 +719,11 @@ do
     dialog:Open(pending, Action.invite)
     dialog:Submit()
     assert(#invites == 1 and not window.invites.job.arrivals)
+    combat = true
+    runTimer()
+    assert(window.invites.status:find("Paused") and #invites == 1 and dialog.job == window.invites.job)
     closeButton:OnClick()
+    combat = false
     window:SelectPlan(plan.id)
     dialog:Open(plan, Action.import)
     local importPreview, before = assert(dialog.preview), #notices
@@ -693,20 +734,44 @@ do
     assert(#notices == before + 1 and notices[#notices]:find("2 invites requested"))
     closeButton:OnClick()
 
-    -- Stop safely when combat starts or the guild changes while hidden.
-    for _, reason in ipairs({ "combat", "guild" }) do
+    -- Keep one timer while hidden. Recheck live membership on resume and
+    -- respect cancellation or a guild change even during a pause.
+    for _, reason in ipairs({ "resume", "cancel", "guild" }) do
         reset(true)
         window.frame:Show()
         local fresh = newPlan(10)
-        assign(fresh, 1, character("Aster Willow"))
-        assign(fresh, 2, character("Thorn Ash"))
+        assign(fresh, 6, character("Aster Willow"))
+        assign(fresh, 7, character("Thorn Ash"))
+        assign(fresh, 8, character("Ash Stone"))
+        db.options.placeOnJoin = true
         window:SelectPlan(fresh.id)
         dialog:Open(fresh, Action.invite)
         dialog:Submit()
         window.frame:Hide()
-        if reason == "combat" then combat = true else window.scope = {} end
+        local active, noticeCount = assert(window.invites), #notices
+        combat, instance = true, true
         runTimer()
-        assert(not window.invites and #invites == 1 and #timers == 0 and moves == 0)
+        assert(window.invites == active and active.status:find("Paused") and #timers == 1)
+        units[2] = character(invites[1], 1)
+        units[3] = character("Thorn Ash", 1)
+        runTimer(90)
+        assert(#invites == 1 and moves == 0 and #notices == noticeCount and #timers == 1)
+        if reason == "resume" then
+            combat, instance = false, false
+            runTimer()
+            assert(units[2].group == 2 and moves == 1 and not active.status:find("Paused"))
+            runTimer()
+            runTimer()
+            assert(#invites == 2 and invites[2] == "Ash Stone" and active.job.skipped == 1)
+            units[4] = character("Ash Stone", 2)
+            runTimer()
+            assert(notices[#notices]:find("2 placed") and moves == 1 and units[3].group == 1)
+        else
+            if reason == "cancel" then dialog:StopInvites() else window.scope = {} end
+            runTimer()
+            assert(#invites == 1 and moves == 0)
+        end
+        assert(not window.invites and #timers == 0)
     end
     print = log
 end

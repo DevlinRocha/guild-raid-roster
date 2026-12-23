@@ -298,24 +298,39 @@ end
 function Raid.Start(preview)
     return {
         action = preview.action, group = preview.group, steps = preview.steps, targets = preview.targets,
-        next = 1, sent = 0, skipped = 0, batch = 0, invited = {},
+        next = 1, sent = 0, skipped = 0, batch = 0, invited = {}, pausedSeconds = 0,
         arrivals = preview.placeOnJoin and {} or nil, placed = 0,
         inRaid = preview.group.raid, wasGrouped = #preview.group.members > 1,
     }
 end
 
 function Raid.Advance(job, byId)
+    local now = GetTime()
+    if job.action == Action.invite then
+        -- The background timer keeps ticking. Freeze all batch deadlines on
+        -- one clock and read the live roster only after combat ends.
+        if InCombatLockdown() then
+            job.pausedAt = job.pausedAt or now
+            return false, inviteProgress(job) .. ". Paused until combat ends."
+        end
+        if job.pausedAt then
+            job.pausedSeconds = job.pausedSeconds + (now - job.pausedAt)
+            job.pausedAt = nil
+        end
+        now = now - job.pausedSeconds
+    end
+
     local group, problem = Raid.Read()
     -- Unit data can briefly disappear as someone joins or the party converts.
     -- Never issue a request with an incomplete snapshot.
     if problem == incomplete and not InCombatLockdown() then
-        job.rosterDeadline = job.rosterDeadline or GetTime() + moveTimeout
-        if GetTime() < job.rosterDeadline then return false, "Waiting for the group roster…" end
+        job.rosterDeadline = job.rosterDeadline or now + moveTimeout
+        if now < job.rosterDeadline then return false, "Waiting for the group roster…" end
     end
     job.rosterDeadline = nil
     problem = problem or Raid.Problem(group, job.action, job)
     if problem then return stop(problem) end
-    if job.action == Action.apply then return advanceMoves(job, group, GetTime()) end
+    if job.action == Action.apply then return advanceMoves(job, group, now) end
     if job.inRaid and not group.raid then return stop("You left the raid. Remaining invites stopped.") end
-    return advanceInvites(job, group, byId, GetTime())
+    return advanceInvites(job, group, byId, now)
 end
