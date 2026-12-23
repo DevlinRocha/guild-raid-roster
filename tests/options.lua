@@ -461,6 +461,21 @@ native.rememberFilters:SetValue(false)
 assert(not scope.rosterFilters)
 print("Passed filter opt-in, per-guild isolation and disabling persistence with the window closed")
 
+do
+    local slash, log, messages = SlashCmdList.GUILDRAIDROSTER, print, {}
+    print = function(text) messages[#messages + 1] = text end
+    assert(not window.frame:IsShown())
+    window.invites = { job = {}, title = "Tuesday", status = "Waiting for someone to join" }
+    slash("invites")
+    assert(window.invites and messages[1]:find("Tuesday") and messages[1]:find("Waiting"))
+    slash("  INVITES STOP  ")
+    assert(not window.invites and messages[2]:find("Stopped"))
+    slash("invites")
+    assert(messages[3]:find("no active") and not window.frame:IsShown())
+    print = log
+end
+print("Passed invitation status and stop commands with the planner closed")
+
 -- The former Back button position must be safe to click twice or leave via the gear.
 GuildRaidRoster_Toggle()
 panel.gear:OnClick()

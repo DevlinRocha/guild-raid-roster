@@ -36,6 +36,8 @@ ns.labels = {
     editDraft = "Edit Draft", editGuildDraft = "Edit Guild Draft", editGuildPlan = "Edit Guild Plan",
     saveDraft = "Save Draft", deleteGuildDraft = "Delete Guild Draft",
     raidSync = "Raid Sync", selectTeam = "Select Team", refresh = "Refresh",
+    inviteProgress = "Invite Progress", stopInvites = "Stop Invites", hide = "Hide",
+    invitesRunning = "Stop the active invitations or wait for them to finish before rearranging the raid.",
     raidActions = {
         [ns.raidAction.apply] = "Apply Plan to Raid",
         [ns.raidAction.import] = "Update Plan from Raid",

@@ -26,11 +26,15 @@ Open **Options → Raid Sync** or right-click a plan in **Plan Library**. Choose
 
 When inviting from solo play, GRR starts with up to four invitations. Once someone accepts, GRR requests raid conversion and waits for WoW to confirm it before inviting the rest. If nobody joins within 65 seconds, GRR tries the next batch. If you already lead a party, GRR requests conversion first. Accept any additional prompts from WoW.
 
-To arrange players as they join, check **Place Invitees in Assigned Groups** in the invitation preview. GRR remembers your last choice across plans, characters, and sessions, even if you cancel the preview. Review the group beside each name, then click **Invite All**. Keep the dialog open while GRR waits up to 65 seconds per invitation. Players who joined the initial party move after raid conversion. You must be raid leader or assistant and out of combat.
+To arrange players as they join, check **Place Invitees in Assigned Groups** in the invitation preview. GRR remembers your last choice across plans, characters, and sessions, even if you cancel the preview. Review the group beside each name, then click **Invite All**. GRR waits up to 65 seconds per invitation for players to join. Players who joined the initial party move after raid conversion. You must be raid leader or assistant and out of combat.
+
+After confirming, click **Hide** or close the planner. Invitations, raid conversion, and any automatic placement continue in the background. You can switch or edit plans without changing the players or groups you confirmed. GRR reports the result in chat if the progress window is closed.
+
+Open **Options → Raid Sync → Invite Progress** or type `/grr invites` to check progress. **Stop Invites** or `/grr invites stop` stops the remaining requests and automatic placement. Invitations already sent and moves already made stay in effect. Only one batch can run at a time. Entering combat, changing guilds, reloading the UI, or logging out ends the batch.
 
 GRR can swap two new arrivals who still need placement. It leaves existing raiders and players already placed alone, including anyone you move manually afterward. If a group is full or someone accepts after the wait ends, use **Apply Plan to Raid** to review the remaining moves.
 
-Keep the dialog open while GRR works. **Cancel** or closing the window stops future requests. Completed moves and invitations already sent remain in effect. Use **Refresh** to check progress after an interruption. If the lineup changes before you confirm, GRR refreshes the preview for another review.
+For **Apply Plan to Raid**, wait for invitations to finish or stop them first. Keep the dialog open while GRR rearranges the raid. Closing it stops the remaining moves. If the lineup changes before you confirm a Raid Sync action, GRR refreshes the preview for another review.
 
 ## Locking a plan
 
@@ -326,7 +330,7 @@ When run as scripts, the suites check for quoted table lookups that repeat a kno
 
 `tests/window.lua` builds the full planner and checks the board, dropdowns, player rows, and dialogs across the supported team layouts. `tests/options.lua` checks page navigation, menu synchronization, new plan defaults, and both shortcut slots. `tests/roster_filters.lua` checks saved filter restoration and clearing. `tests/guild_sync.lua` replays guild messages locally.
 
-`tests/raid_sync.lua` simulates raid moves with changing indices, imports, invite batches, conversion, and the confirmation dialog. It never connects to a live raid.
+`tests/raid_sync.lua` simulates raid moves with changing indices, imports, confirmation previews, background invites, raid conversion, placement, and cancellation. It never connects to a live raid.
 
 ### Guild sync follow-up
 

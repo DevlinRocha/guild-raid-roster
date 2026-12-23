@@ -500,7 +500,27 @@ do
     assign(plan, 6, self)
     local guest = character("Gale Willow")
     assign(plan, 7, guest)
+    local timers, notices = {}, {}
+    local log = print
+    print = function(text) notices[#notices + 1] = text end
+    C_Timer = { After = function(delay, callback)
+        assert(delay > 0)
+        timers[#timers + 1] = callback
+    end }
+    local function runTimer(seconds)
+        now = now + (seconds or 1)
+        local callback = assert(table.remove(timers, 1), "Missing background timer")
+        callback()
+    end
     local createCheck, controls = ns.Widgets.Checkbox, {}
+    local createButton, cancelButtons = ns.Widgets.Button, {}
+    local stopButton
+    function ns.Widgets.Button(parent, width, height, label, ...)
+        local button = createButton(parent, width, height, label, ...)
+        if label == labels.stopInvites then stopButton = button end
+        if label == labels.cancel then cancelButtons[parent] = button end
+        return button
+    end
     function ns.Widgets.Checkbox(parent, ...)
         local check = createCheck(parent, ...)
         controls[parent] = check
@@ -511,6 +531,17 @@ do
     end
     local window = ns.CreateWindow(db)
     ns.Widgets.Checkbox = createCheck
+    ns.Widgets.Button = createButton
+    -- The basic UI stubs don't send OnHide. Simulate the window-to-overlay
+    -- chain so the same handlers run as on closing the planner in game.
+    for _, frame in ipairs({ window.frame, window.dialogs.overlay, window.dialogs.raid }) do
+        local hide = frame.Hide
+        function frame:Hide()
+            if not self:IsShown() then return end
+            hide(self)
+            self:OnHide()
+        end
+    end
     window.frame:Show()
     window:SetRoster(ns.personalScope, nil, scope, {}, {}, 0)
     window:SelectPlan(plan.id)
@@ -522,6 +553,9 @@ do
     menu.CreateRedHighlightButton = menu.CreateButton
     window.manage:populate(menu)
     local dialog = window.dialogs.raid
+    -- The widget stub supplies a no-op for every missing capitalized method.
+    dialog.Cancel = false
+    local closeButton = assert(cancelButtons[dialog])
     local check = assert(controls[dialog])
     -- This suite omits Core and the WoW settings registry. The full callback
     -- path between the three controls is exercised in tests/options.lua.
@@ -545,9 +579,29 @@ do
     check:OnClick()
     assert(dialog.preview.placeOnJoin and db.options.placeOnJoin and #invites == 0)
     dialog:Submit()
-    assert(#invites == 1 and dialog.job and dialog.job.arrivals and not check.enabled)
-    dialog:OnHide()
-    assert(not dialog.job and not rawget(dialog, "OnUpdate"))
+    assert(#invites == 1 and dialog.job and dialog.job.arrivals and not check:IsShown())
+    local batch = window.invites
+    assert(batch.job == dialog.job and #timers == 1 and closeButton:GetText() == labels.hide)
+    closeButton:OnClick()
+    assert(not dialog.job and not rawget(dialog, "OnUpdate") and not dialog:IsShown())
+    assert(window.invites == batch and notices[#notices]:find("/grr invites stop"))
+    runTimer()
+    assert(batch.status:find("Waiting") and #timers == 1)
+    actions = {}
+    window.manage:populate(menu)
+    assert(not actions[labels.raidActions[Action.invite]])
+    actions[labels.raidActions[Action.apply]]()
+    assert(not dialog:IsShown() and window.invites == batch)
+    actions[labels.inviteProgress]()
+    assert(dialog.job == batch.job and stopButton:IsShown() and #timers == 1)
+    dialog:Submit()
+    assert(#invites == 1 and #timers == 1)
+    stopButton:OnClick()
+    assert(not window.invites and not dialog.job and closeButton:GetText() == labels.done)
+    closeButton:OnClick()
+    actions = {}
+    window.manage:populate(menu)
+    assert(not actions[labels.inviteProgress])
     actions[labels.raidActions[Action.invite]]()
     assert(dialog.preview.placeOnJoin and check:GetChecked() and #invites == 1)
     check:SetChecked(false)
@@ -578,5 +632,83 @@ do
     dialog:Submit()
     assert(not plan.slots[7] and plan.bench[1].id == guest.id and plan.slots[1])
     assert(not window.dialogs.overlay:IsShown())
+
+    -- A cancelled timer must not advance a new batch. Close the entire planner,
+    -- convert a solo invite, place both players and finish while hidden.
+    reset(false)
+    local split = newPlan(20, 10)
+    assign(split, 11, self)
+    assign(split, 16, character("Amber Stone"))
+    assign(split, 17, character("Briar Willow"))
+    window:SelectPlan(split.id)
+    window:SetTeam(2)
+    dialog:Open(split, Action.invite)
+    dialog:Submit()
+    batch = assert(window.invites)
+    assert(#timers == 2 and #invites == 1 and invites[1] == "Amber Stone")
+    window.frame:Hide()
+    assert(not dialog:IsShown() and not dialog.job and window.invites == batch)
+    runTimer()
+    assert(#timers == 1 and #invites == 1)
+    units[2] = character("Amber Stone", 1)
+    runTimer()
+    assert(converted == 1 and moves == 0)
+    raid = true
+    runTimer()
+    assert(units[2].group == 2 and moves == 1)
+    window.frame:Show()
+    window:SelectPlan(plan.id)
+    db.options.placeOnJoin = false
+    split.slots[17] = nil
+    dialog:Open(plan, Action.invite)
+    assert(dialog.job == batch.job and dialog.title:GetText() == labels.inviteProgress)
+    assert(#timers == 1 and #invites == 1)
+    window.frame:Hide()
+    runTimer()
+    assert(invites[2] == "Briar Willow")
+    units[3] = character("Briar Willow", 1)
+    runTimer()
+    runTimer()
+    assert(units[3].group == 2 and moves == 2 and not window.invites and #timers == 0)
+    assert(notices[#notices]:find("2 placed") and not window.frame:IsShown())
+
+    -- Sending without placement can finish during an unrelated import preview.
+    reset(true)
+    window.frame:Show()
+    local pending = newPlan(10)
+    assign(pending, 1, character("Thorn Ash"))
+    assign(pending, 2, character("Aster Willow"))
+    window:SelectPlan(pending.id)
+    dialog:Open(pending, Action.invite)
+    dialog:Submit()
+    assert(#invites == 1 and not window.invites.job.arrivals)
+    closeButton:OnClick()
+    window:SelectPlan(plan.id)
+    dialog:Open(plan, Action.import)
+    local importPreview, before = assert(dialog.preview), #notices
+    runTimer()
+    runTimer()
+    assert(#invites == 2 and moves == 0 and not window.invites and #timers == 0)
+    assert(dialog:IsShown() and dialog.preview == importPreview and closeButton:GetText() == labels.cancel)
+    assert(#notices == before + 1 and notices[#notices]:find("2 invites requested"))
+    closeButton:OnClick()
+
+    -- Stop safely when combat starts or the guild changes while hidden.
+    for _, reason in ipairs({ "combat", "guild" }) do
+        reset(true)
+        window.frame:Show()
+        local fresh = newPlan(10)
+        assign(fresh, 1, character("Aster Willow"))
+        assign(fresh, 2, character("Thorn Ash"))
+        window:SelectPlan(fresh.id)
+        dialog:Open(fresh, Action.invite)
+        dialog:Submit()
+        window.frame:Hide()
+        if reason == "combat" then combat = true else window.scope = {} end
+        runTimer()
+        assert(not window.invites and #invites == 1 and #timers == 0 and moves == 0)
+    end
+    print = log
 end
+print("Passed background invites, party conversion, placement, reattachment and cancellation")
 print("Passed Raid Sync menus, confirmation previews, revalidation, cancellation and plan lock checks")

@@ -119,7 +119,11 @@ function Window:PopulatePlanMenu(root, plan, kind, menuType, rowCurrent)
         local Action = ns.raidAction
         for _, mode in ipairs({ Action.invite, Action.apply, Action.import }) do
             local caption = labels.raidActions[mode]
-            if mode == Action.import and shared then
+            if mode == Action.invite and self.invites then
+                button(labels.inviteProgress, function() self.dialogs.raid:ShowInvites() end, { parent = raid })
+            elseif mode == Action.apply and self.invites then
+                W.DisableMenuItem(raid:CreateButton(caption, function() end), labels.invitesRunning)
+            elseif mode == Action.import and shared then
                 W.DisableMenuItem(raid:CreateButton(caption, function() end),
                     "Start a revision or duplicate this plan before importing a raid.")
             else

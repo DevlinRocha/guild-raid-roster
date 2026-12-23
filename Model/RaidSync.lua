@@ -281,7 +281,7 @@ local function prepareInvites(preview)
         preview.hint = "Invite up to four players first. Once someone joins, convert to a raid and invite the rest."
     end
     if preview.placeOnJoin then
-        preview.hint = preview.hint .. " Keep this open while invitees join."
+        preview.hint = preview.hint .. " Placement continues in the background."
         return Raid.MoveProblem(group)
     end
 end

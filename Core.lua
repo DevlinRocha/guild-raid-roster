@@ -51,6 +51,17 @@ end
 
 local function handleSlashCommand(message)
     local command, action = (message or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if command == "invites" then
+        local batch = window and window.invites
+        if not batch then
+            print("GRR has no active invitations.")
+        elseif action == "stop" then
+            window.dialogs.raid:StopInvites()
+        else
+            print("GRR" .. ns.separator .. batch.title .. ns.separator .. batch.status .. "  /grr invites stop")
+        end
+        return
+    end
     if command ~= "validate" then return GuildRaidRoster_Toggle() end
 
     if action == "" then
